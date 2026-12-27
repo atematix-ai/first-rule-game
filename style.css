@@ -78,3 +78,5 @@ body.hid::after{content:"";position:fixed;inset:0;z-index:4;pointer-events:none;
 
 #cine.live.vid{background:#000}#cine video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:0}@media(max-aspect-ratio:1/1){#cine.vid video{height:62%;top:19%;object-fit:cover}}
 body.hid #hud,body.hid #sub{z-index:5}.mash{white-space:nowrap}
+
+.how{max-width:620px;margin:10px auto;padding:10px 14px;border:1px solid #5d5a4a;background:#14181a;text-align:start}.how p{margin:0 0 6px}.how b{color:var(--warm)}.how summary{cursor:pointer;color:var(--warm);min-height:28px;padding:4px 0}.how summary:focus-visible{outline:2px solid var(--warm);outline-offset:2px}.how ol{margin:6px 0 0;padding-inline-start:22px;line-height:1.75}

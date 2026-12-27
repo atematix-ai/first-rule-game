@@ -3,7 +3,8 @@ import * as A from './audio.js';
 export const $=s=>document.querySelector(s);
 export const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
-export const ltr=t=>String(t).replace(/\d(?: \d)+|[\d:]+█+/g,m=>`<bdi dir="ltr">${m}</bdi>`);
+// يعزل الأرقام المتتابعة داخل النص العربي. لا يلمس وسوم HTML ولا الرسوم
+export const ltr=t=>String(t).replace(/<svg[\s\S]*?<\/svg>|<[^>]+>|\d(?: \d)+|[\d:]+█+/g,m=>m[0]==='<'?m:`<bdi dir="ltr">${m}</bdi>`);
 let subQ=[],subT=0,subE=0,held=false;
 // إيقاف الترجمة مؤقتًا: يُحفظ الزمن الباقي للسطر الحالي
 export function holdSub(v){if(v===held)return;held=v;if(v){clearTimeout(subT);subE-=performance.now()}else if(subT){subE=Math.max(60,subE);subT=setTimeout(next,subE);subE+=performance.now()}else if(subQ.length)next()}

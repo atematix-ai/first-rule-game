@@ -23,18 +23,20 @@ export class Host{
   // من أوقف لعبته مؤقتًا لا يُختطف ولا يُحسب عليه شيء، والباقون يكملون
   free(){const S=this.S,F=S.names.map((_,i)=>i).filter(i=>S.on[i]&&S.taken?.s!==i),A=F.filter(i=>!S.pz?.[i]);return A.length?A:F}
   n(){return this.S.names.length||1}
-  begin(ch){const S=this.S;S.ch=ch;S.ph='play';S.order=planChapter(S.seed,ch);S.solved={};S.tries={};S.hints={};S.open={};S.peak=null;S.taken=null;S.ord=null;S.dr={};S.ps={};S.kd=0;S.pd=0;S.st={t0:S.now,wrong:0,hint:0,light:0};S.pn=this.n();S.facts.names=[...S.names];this.log('ch',ch);this.say('chapter',ch);
-    const r=new Rng(S.seed+':ev:'+ch);S.file=r.chance(.2)?1:0;S.kat=ch===1?0:ch===2?5:ch===4?4:r.i(2,3);S.pat=ch===2?3:ch===4?2:4===S.kat?2:S.kat===3?4:3}
+  begin(ch){const S=this.S;S.ch=ch;S.ph='play';S.order=planChapter(S.seed,ch);S.solved={};S.tries={};S.hints={};S.open={};S.peak=null;S.taken=null;S.tkc=0;S.queue=[];S.ord=null;S.dr={};S.ps={};S.kd=0;S.pd=0;S.st={t0:S.now,wrong:0,hint:0,light:0};S.pn=this.n();S.facts.names=[...S.names];this.log('ch',ch);this.say('chapter',ch);
+    const r=new Rng(S.seed+':ev:'+ch);S.file=r.chance(.2)?1:0;S.kat=ch===1||this.n()===1&&ch%2?0:ch===2?5:ch===4?4:r.i(2,3);S.pat=ch===2?3:ch===4?2:4===S.kat?2:S.kat===3?4:3}
   solvedN(){return Object.keys(this.S.solved).length}
-  addCnt(k=1){const S=this.S;S.cnt+=k;this.say('click',S.cnt);if(S.cnt>=5){S.cnt=0;this.log('cnt',5);this.say('five');const f=this.free();if(S.ch>1&&f.length)this.queueTake(this.isolated(f))}}
+  addCnt(k=1){const S=this.S;S.cnt+=k;this.say('click',S.cnt);if(S.cnt>=5){S.cnt=0;this.log('cnt',5);this.say('five');const f=this.free();if(this.canTake()&&f.length)this.queueTake(this.isolated(f))}}
   // إحصاء لكل لاعب: أخطاء، اختطافات، أضواء
   stat(s,k){const p=this.S.ps??={};if(s==null||s<0)return;(p[s]??=[0,0,0])[k]++}
   isolated(f){return(this.iso&&f.includes(this.iso()))?this.iso():f[Math.floor(this.rnd()*f.length)]}
-  dim(s){const S=this.S;if(s==null||S.lights[s]==null)return;S.lights[s]--;S.st.light++;this.stat(s,2);this.log('light',s);this.say('light',s);if(S.lights[s]<=0){S.lights[s]=0;this.queueTake(s)}else this.addCnt()}
-  queueTake(s){const S=this.S;if(!S.queue.includes(s)&&S.taken?.s!==s)S.queue.push(s)}
-  take(s){const S=this.S,r=new Rng(`${S.seed}:take:${++S.kn}`),ids=Object.keys(SOLO),un=ids.filter(q=>!(S.qs||[]).includes(q)),q=r.pick(un.length?un:ids);S.qs=[...(S.qs||[]),q];
+  // اختطاف واحد على الأكثر في كل فصل، ولا اختطاف في الفصل الأول. وبعده لا ينطفئ آخر ضوء
+  canTake(){const S=this.S;return S.ch>1&&!S.tkc&&!S.taken&&!S.queue.length}
+  dim(s){const S=this.S;if(s==null||S.lights[s]==null)return;if(S.lights[s]<=1&&!this.canTake())return this.addCnt();S.lights[s]--;S.st.light++;this.stat(s,2);this.log('light',s);this.say('light',s);if(S.lights[s]<=0){S.lights[s]=0;this.queueTake(s)}else this.addCnt()}
+  queueTake(s){if(this.canTake())this.S.queue.push(s)}
+  take(s){const S=this.S,r=new Rng(`${S.seed}:take:${++S.kn}`),ids=Object.keys(SOLO),un=ids.filter(q=>!(S.qs||[]).includes(q)),q=r.pick(un.length?un:ids);S.qs=[...(S.qs||[]),q];S.tkc=1;S.lt=s;
     S.taken={s,q,k:S.kn,cell:r.i(1,8),end:S.now+(this.n()===2?600:480)};this.stat(s,1);if(S.facts.taken.length<6)S.facts.taken.push(s);this.log('take',s);this.say('take',s)}
-  release(how){const S=this.S,t=S.taken;if(!t)return;S.taken=null;S.lights[t.s]=Math.min(3,Math.max(2,S.lights[t.s])+(how==='done'?1:0));if(how==='time'||how==='fifth'||this.rnd()<.45)S.mod[t.s]=1;if(how==='fifth')S.facts.fifth=t.s;this.log('back',t.s);this.say('back',t.s,how)}
+  release(how){const S=this.S,t=S.taken;if(!t)return;S.taken=null;S.lights[t.s]=Math.min(3,Math.max(2,S.lights[t.s])+(how==='done'?1:0));if(this.n()>1&&(how==='time'||how==='fifth'))S.mod[t.s]=1;if(how==='fifth')S.facts.fifth=t.s;this.log('back',t.s);this.say('back',t.s,how)}
   finish(id,how){const S=this.S;if(S.solved[id])return;S.solved[id]=how;if(how===2){S.gaps++;this.log('gap',id)}else{S.facts.solved.push(id);this.log('solve',id)}this.say(how===2?'gap':'solved',id);
     const n=this.solvedN();if(n===S.pat)S.pd=S.now+6;if(n===S.kat)S.kd=S.now+(S.pat===n?14:9);else if(S.ch>1&&n<5&&!S.ord&&this.rnd()<.5){const f=this.free();if(f.length)S.ord={s:f[Math.floor(this.rnd()*f.length)],k:Math.floor(this.rnd()*ORDERS.length),end:S.now+75}}
     if(n===5)S.ph=S.ch===5?'vote':'code';if(S.ph==='vote')this.say('vote')}
@@ -47,10 +49,10 @@ export class Host{
     case'open':if(P&&!S.open[id])S.open[id]=Math.max(1,Math.round(S.now));break;
     case'solve':{if(S.ph!=='play'||!P||S.solved[id]||!S.order.includes(id)||S.taken&&this.n()>1||(P.last&&this.solvedN()<4))break;const g=genPuzzle(S,id,S.pn),a=String(d.a),ok=g.check?g.check(a):a===g.sol,first=!S.tries[id];
       if(ok){if(P.last&&0);if(d.bet&&first){for(const i in S.lights)if(S.lights[i]>0)S.lights[i]=Math.min(3,S.lights[i]+1);this.say('betwin')}const heal=g.heal||(g.bonus&&g.bonus(a)?1:0);if(heal){S.gaps=Math.max(0,S.gaps-heal);this.say('heal')}this.finish(id,1);if(g.won)this.say('won',id)}
-      else{S.tries[id]=(S.tries[id]||0)+1;S.st.wrong++;this.stat(s,0);this.say('wrong',id,s);if(d.bet&&first){this.addCnt(2)}else if(g.fail==='light')this.dim(s);else if(g.fail==='count')this.addCnt();else if(g.fail==='gap'){S.gaps++;this.say('gapadd')}else this.say('dark',id);if(P.star>=3&&g.fail==='light');
+      else{S.tries[id]=(S.tries[id]||0)+1;S.st.wrong++;this.stat(s,0);const pass=first&&!d.bet;this.say('wrong',id,s,pass?1:0);if(d.bet&&first){this.addCnt(2)}else if(pass);else if(g.fail==='light')this.dim(s);else if(g.fail==='count')this.addCnt();else if(g.fail==='gap'){S.gaps++;this.say('gapadd')}else this.say('dark',id);if(P.star>=3&&g.fail==='light');
         if(P.kind==='anchor'&&S.tries[id]>=3&&(S.hints[id]||0)>=3)this.finish(id,2)}break}
-    case'hint':if(P&&!S.solved[id]&&(S.hints[id]||0)<3){S.hints[id]=(S.hints[id]||0)+1;S.st.hint++;this.log('hint',id);this.say('hint',id);this.addCnt()}break;
-    case'skip':if(P&&P.kind==='var'&&!S.solved[id]&&(S.hints[id]||0)>=2&&S.now-(S.open[id]||S.now)>=600)this.finish(id,2);break;
+    case'hint':if(P&&!S.solved[id]&&(S.hints[id]||0)<3){S.hints[id]=(S.hints[id]||0)+1;S.st.hint++;this.log('hint',id);this.say('hint',id);if(S.hints[id]>2)this.addCnt()}break;
+    case'skip':if(P&&S.ph==='play'&&S.order.includes(id)&&!(S.taken&&this.n()>1)&&!(P.last&&this.solvedN()<4)&&!S.solved[id]&&(S.hints[id]||0)>=3)this.finish(id,2);break;
     case'after':if(d.key&&S.facts[d.key]==null&&['door','lights','file5','dup'].includes(d.key)){S.facts[d.key]=d.val|0;this.say('after',d.key,d.val|0)}break;
     case'code':if(S.ph==='code'){const f=fragLock(S,S.ch);if(d.a===f.sol){S.codes[S.ch-1]=FRAG_CODE(S.seed,S.ch);S.ph='card';S.st.t1=S.now;S.queue=[];S.taken=null;this.say('code')}else{this.addCnt();this.say('wrong','code',s)}}break;
     case'next':if(S.ph==='card')this.begin(S.ch+1);break;
@@ -71,7 +73,7 @@ export class Host{
     if(S.taken&&!S.on[S.taken.s])this.release('found');
     if(S.peak){const F=this.free();if(S.now>S.peak.end||F.every(i=>S.peak.r[i]!=null)){for(const i of F)if(!S.peak.r[i]){if(S.lights[i]>1)this.dim(i);else this.addCnt()}if(F.some(i=>S.peak.r[i]===1))this.log('peak',S.peak.k);S.peak=null;this.say('peakend')}return}
     if(S.pd&&S.now>S.pd&&!S.taken){S.pd=0;S.peak={k:S.ch,end:S.now+PEAKS[S.ch].s+6,r:{}};this.say('peak',S.ch);return}
-    if(S.kd&&S.now>S.kd&&!S.pd){S.kd=0;const f=this.free(),nw=f.filter(i=>!S.facts.taken.includes(i));if(f.length)this.queueTake((nw.length?nw:f)[Math.floor(this.rnd()*(nw.length||f.length))])}
+    if(S.kd&&S.now>S.kd&&!S.pd){S.kd=0;const f=this.free(),nw=f.filter(i=>!S.facts.taken.includes(i)),ot=f.filter(i=>i!==S.lt),A=nw.length?nw:ot.length?ot:f;if(f.length)this.queueTake(A[Math.floor(this.rnd()*A.length)])}
     if(!S.taken){const j=S.queue.findIndex(i=>!S.pz?.[i]);if(j>=0){const [q]=S.queue.splice(j,1);if(S.on[q])this.take(q)}}
     if(S.ord&&S.now>S.ord.end)S.ord=null}
 }

@@ -8,7 +8,7 @@ puzzle('5.1',{kind:'anchor',star:4,room:'stations',title:'المحطات الخ�
   const d=facts.door??0;Q.push(['قراركم أمام الباب الذي لم يوجد',['افتحوه','ارفضوا','ابحثوا عن طريق آخر']]);A.push(d);
   const w=facts.taken||[],dn=facts.names||['W-01'];const o=dn.map((x,i)=>x);o.push('لا أحد');Q.push(['أول من نُقل إلى الجناح الهادئ',o]);A.push(w.length?w[0]:o.length-1);
   Q.push([L('W-05')+': ماذا قال لكم الشاهد الخامس الليلة؟',r.shuf(['لا تعدّونا','لم يكن هناك أحد','اتركوا النور'])]);A.push(Q[4][1].indexOf('لم يكن هناك أحد'));
-  return{wall:['المحطة الخامسة تكذب','هل سمعتم أحدًا فعلًا؟'],ev:{see:scr(ul(Q.map(q=>q[0]+'؟')),'شاشات المحطات'),hear:say('GUIDE:','أجيبوا بما حدث، لا بما كُتب.','السجل ينصحكم بهذه الإجابات:',...Q.map((q,i)=>`${ORD[i]}: ${q[1][(A[i]+1)%q[1].length].replace(/<[^>]+>/g,'')}`)),
+  return{wall:['المحطة الخامسة تكذب','هل سمعتم أحدًا فعلًا؟'],ev:{see:scr(ul(Q.map(q=>q[0].replace(/؟$/,'')+'؟')),'شاشات المحطات'),hear:say('GUIDE:','أجيبوا بما حدث، لا بما كُتب.','السجل ينصحكم بهذه الإجابات:',...Q.map((q,i)=>`${ORD[i]}: ${q[1][(A[i]+1)%q[1].length].replace(/<[^>]+>/g,'')}`)),
    rec:doc('شظايا هذه الليلة',S.length?ul(range(1,4).map(c=>`الفصل ${c}: ${S.filter(i=>+i[0]===c).slice(1).map(tt).join('، ')||'لا شيء'}<br><small>حُلّ قبلها: ████</small>`)):'<p>لا شظايا.</p>'),
    know:doc('دفترك',`<p>لا أحد غيرك يعرف ما فعلته الليلة. GUIDE يقرأ من سجل مصحح.</p><p>نصيحة عن المحطة الخامسة ${WL}.</p>`)},
    lock:{type:'assign',rows:Q,label:'أجيبوا في المحطات الخمس'},sol:A.join('-'),fail:'light',
