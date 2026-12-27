@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>القاعدة الأولى</title>
+<meta name="claude:search" content="لعبة رعب نفسي تعاونية ثلاثية الأبعاد من منظور الشخص الأول، من لاعب إلى أربعة لاعبين. خمسة فصول وخمسون لغزًا داخل منشأة أبحاث مهجورة، مع اختطاف ومطاردات وتصويت أخير. The First Rule: co-op first-person horror puzzle game in Arabic, dark cinematic look.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.webgpu.js","three/webgpu":"./lib/three.webgpu.js","three/tsl":"./lib/three.tsl.js"}}</script>
+</head><body>
+<canvas id="view" aria-label="مشهد اللعبة"></canvas>
+<div id="hud" hidden>
+ <div id="top"><div id="lights" aria-label="أضواء الشارة"></div><div id="goal"></div><div id="cnt" aria-label="العدّاد"></div></div>
+ <div id="mates"></div><div id="cross"></div><div id="prompt"></div><div id="order"></div><div id="timer"></div>
+ <div id="acts"><button id="bn" aria-label="الدفتر" aria-keyshortcuts="N"><kbd>N</kbd> الدفتر</button><button id="bf" aria-label="الكشاف" aria-keyshortcuts="F"><kbd>F</kbd> الكشاف</button><button id="bm" aria-label="القائمة" aria-keyshortcuts="M"><kbd>M</kbd> القائمة</button></div>
+ <div id="stick"><i></i></div><div id="tb"><button id="tu">تفاعل</button><button id="tf">كشاف</button><button id="tr">اركض</button></div>
+</div>
+<div id="sub" aria-live="polite"></div><div id="toast" role="status"></div><div id="fade"></div>
+<div id="cine" hidden></div>
+<section id="card" hidden></section>
+<section id="panel" role="dialog" aria-modal="true" aria-labelledby="ptitle" hidden><div class="box"><header><h2 id="ptitle"></h2><button id="pclose"><kbd>Esc</kbd> إغلاق</button></header><div id="pbody"></div></div></section>
+<main id="menu"><div class="in">
+ <h1>القاعدة الأولى</h1><p class="lead">أربعة أصدقاء في منشأة أُغلقت منذ 2004. العدّاد يقول إنهم خمسة.</p>
+ <label>اسمك<input id="nm" maxlength="14" autocomplete="off" placeholder="W-01"></label>
+ <div class="btns"><button id="solo" class="pri" disabled>العب وحدك</button><button id="host" disabled>أنشئ غرفة لأصحابك</button></div>
+ <div class="joinr"><label>رمز الغرفة<input id="code" maxlength="8" autocomplete="off" dir="ltr"></label><button id="join" disabled>انضم</button></div>
+ <button id="cont" class="lnk" hidden>أكمل آخر جلسة</button><button id="film" class="lnk" disabled>شاهد المقدمة</button>
+ <label class="q">جودة الرسم<select id="q"><option value="auto">تلقائي</option><option value="high">عالية</option><option value="mid">متوسطة</option><option value="low">خفيفة</option></select></label>
+ <p id="load" role="status">جارٍ تجهيز المنشأة…</p>
+ <p class="small">سماعات الأذن أفضل. تحتوي اللعبة على ظلام وأصوات مفاجئة وأضواء وامضة.</p></div></main>
+<script type="module" src="js/main.js"></script>
+</body></html>
