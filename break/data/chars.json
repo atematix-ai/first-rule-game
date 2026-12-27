@@ -1,0 +1,10 @@
+[
+  { "id": "layla", "name": "ليلى", "color": "#7fe07a", "model": "Female_Adult_04", "line": "مفيش حد بيتساب.",
+    "passive": { "reviveMult": 2, "reviveHeal": 30, "regenMult": 1.4 }, "desc": "بتنعش أسرع، وبتتعالج أسرع." },
+  { "id": "salim", "name": "سليم", "color": "#ffb02e", "model": "Male_Adult_04", "line": "أنا مش خايف، أنا بس بجري بسرعة.",
+    "passive": { "hp": 130, "kickMult": 1.5 }, "desc": "صحته أكتر، وشلوته بيطيّر أبعد." },
+  { "id": "nour", "name": "نور", "color": "#7fd8ff", "model": "Female_Adult_12", "line": "لو اتكسر يبقى كان محتاج يتكسر.",
+    "passive": { "turretMult": 1.5, "seePhantoms": true, "silentRadius": 0.6 }, "desc": "أبراجها أقوى، وبتشوف الأشباح. والأعداء بيسمعوها من مسافة أقل." },
+  { "id": "yassin", "name": "ياسين", "color": "#ff6a8a", "model": "Male_Adult_20", "line": "في طريق أقصر.",
+    "passive": { "critMult": 1.25, "dashRecharge": 0.75, "speedMult": 1.05 }, "desc": "ضربة الراس عنده أقوى، والاندفاعة بترجع أسرع." }
+]

@@ -1,0 +1,23 @@
+القاعدة الأولى: اكسرها — المصادر والرخص
+=========================================
+كل حاجة هنا يا إما معمولة في الكود، يا إما رخصتها مفتوحة وواضحة.
+
+الكود والمكتبات
+- three.js r188 (محرك الرسم WebGPU/WebGL) — رخصة MIT — https://github.com/mrdoob/three.js — النص في lib/THREE_LICENSE.txt
+- الإضافات المستخدمة من three.js (GLTFLoader, RoundedBoxGeometry, RoomEnvironment, SkyMesh, BufferGeometryUtils, SkeletonUtils, عُقد TSL للمؤثرات) — نفس الرخصة MIT.
+
+الخطوط (SIL Open Font License 1.1 — النص في assets/fonts/OFL.txt)
+- Rakkas — Zeynep Akay — العناوين.
+- IBM Plex Sans Arabic — IBM — النصوص.
+- Aref Ruqaa — Abdullah Aref — الشعارات.
+
+الشخصيات
+- نماذج Microsoft Rocketbox (للأبطال لاحقًا) — رخصة MIT — https://github.com/microsoft/Microsoft-Rocketbox
+
+معمول في الكود (من غير ملفات خارجية)
+- كل الخامات (الأسفلت، الطوب، الخرسانة، الحديد، الخشب، الكونتينر، الخزف) — إجراءات TSL في src/render/mats.js.
+- النسخ (المانيكانات الخزف) والأسلحة والإيدين — هندسة مبنية بالكود.
+- كل الأصوات والموسيقى المؤقتة — مولّدة بالكود في src/audio/audio.js (إيقاع المقسوم ومقام الحجاز).
+- المؤثرات (شرار، دخان، نار، شظايا، علامات الرصاص) — src/render/fx.js.
+
+مفيش أي أصول من ألعاب تانية، ومفيش أدوات مدفوعة اتستخدمت.

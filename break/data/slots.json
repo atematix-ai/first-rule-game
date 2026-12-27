@@ -1,0 +1,1038 @@
+{
+ "_doc": "خانات الأصول. حط ملفك في المسار المكتوب، وغيّر \"use\" لـ true. من غير كده بيشتغل البديل المعمول بالكود. الموديلات glb (Y لفوق، متر)، والخامات png/jpg، والأصوات ogg أو mp3.",
+ "models": {
+  "wpn_knock": {
+   "file": "assets/models/weapons/knock.glb",
+   "use": false,
+   "desc": "سلاح الطَرقة في إيد اللاعب. الماسورة ناحية -Z، والمقبض عند (0,0,0)."
+  },
+  "wpn_roar": {
+   "file": "assets/models/weapons/roar.glb",
+   "use": false,
+   "desc": "سلاح الزئير في إيد اللاعب. الماسورة ناحية -Z، والمقبض عند (0,0,0)."
+  },
+  "wpn_saw": {
+   "file": "assets/models/weapons/saw.glb",
+   "use": false,
+   "desc": "سلاح المنشار في إيد اللاعب. الماسورة ناحية -Z، والمقبض عند (0,0,0)."
+  },
+  "wpn_stake": {
+   "file": "assets/models/weapons/stake.glb",
+   "use": false,
+   "desc": "سلاح الوتد في إيد اللاعب. الماسورة ناحية -Z، والمقبض عند (0,0,0)."
+  },
+  "wpn_arc": {
+   "file": "assets/models/weapons/arc.glb",
+   "use": false,
+   "desc": "سلاح القوس في إيد اللاعب. الماسورة ناحية -Z، والمقبض عند (0,0,0)."
+  },
+  "wpn_sticky": {
+   "file": "assets/models/weapons/sticky.glb",
+   "use": false,
+   "desc": "سلاح الرمانة في إيد اللاعب. الماسورة ناحية -Z، والمقبض عند (0,0,0)."
+  },
+  "wpn_disc": {
+   "file": "assets/models/weapons/disc.glb",
+   "use": false,
+   "desc": "سلاح الدوّامة في إيد اللاعب. الماسورة ناحية -Z، والمقبض عند (0,0,0)."
+  },
+  "wpn_rail": {
+   "file": "assets/models/weapons/rail.glb",
+   "use": false,
+   "desc": "سلاح الإبرة في إيد اللاعب. الماسورة ناحية -Z، والمقبض عند (0,0,0)."
+  },
+  "arms": {
+   "file": "assets/models/arms.glb",
+   "use": false,
+   "desc": "دراعات اللاعب (هيكل عظمي)، بتتلون بلون الشخصية"
+  },
+  "enemy_runner": {
+   "file": "assets/models/enemies/runner.glb",
+   "use": false,
+   "desc": "العدّاء: نحيف، منحني لقدام، دراعات طويلة. حجم 0.95 من إنسان."
+  },
+  "enemy_gunner": {
+   "file": "assets/models/enemies/gunner.glb",
+   "use": false,
+   "desc": "الرامي: قياسي، دراعه اليمين مسدس مدمج. حجم 1.0 من إنسان."
+  },
+  "enemy_shield": {
+   "file": "assets/models/enemies/shield.glb",
+   "use": false,
+   "desc": "الدرع: عريض، ماسك درع باب حديد عليه علامة الحي. حجم 1.12 من إنسان."
+  },
+  "enemy_sniper": {
+   "file": "assets/models/enemies/sniper.glb",
+   "use": false,
+   "desc": "القنّاص: طويل ورفيع، عين واحدة ليزر أحمر. حجم 1.05 من إنسان."
+  },
+  "enemy_grenadier": {
+   "file": "assets/models/enemies/grenadier.glb",
+   "use": false,
+   "desc": "القاذف: تقيل، على ضهره تنك عليه شعار لهب. حجم 1.08 من إنسان."
+  },
+  "enemy_wasp": {
+   "file": "assets/models/enemies/wasp.glb",
+   "use": false,
+   "desc": "الدبّور: قناع خزف طاير بجناحين شفافين. حجم 0.5 من إنسان."
+  },
+  "enemy_brute": {
+   "file": "assets/models/enemies/brute.glb",
+   "use": false,
+   "desc": "الثقيل: ضخم، في ضهره قلب بينور (نقطة ضعف). حجم 1.75 من إنسان."
+  },
+  "enemy_caller": {
+   "file": "assets/models/enemies/caller.glb",
+   "use": false,
+   "desc": "المنادي: لابس جلابية خزف وماسك جرس إيد. حجم 1.0 من إنسان."
+  },
+  "enemy_phantom": {
+   "file": "assets/models/enemies/phantom.glb",
+   "use": false,
+   "desc": "الشبح: شفاف تقريبًا، بيلمع بس لما يتحرك. حجم 1.0 من إنسان."
+  },
+  "enemy_pylon": {
+   "file": "assets/models/enemies/pylon.glb",
+   "use": false,
+   "desc": "العمود: عمود خزف عليه عين، بيطلع منه خيوط نور للي بيحميهم. حجم 1.4 من إنسان."
+  },
+  "enemy_crawler": {
+   "file": "assets/models/enemies/crawler.glb",
+   "use": false,
+   "desc": "الزاحف: على أربعة، ماشي على الحيطان والسقف. حجم 0.8 من إنسان."
+  },
+  "enemy_twin": {
+   "file": "assets/models/enemies/twin.glb",
+   "use": false,
+   "desc": "القرين: مراية على شكل لاعب، ماسك نسخة من سلاحك. حجم 1.0 من إنسان."
+  },
+  "boss_guard": {
+   "file": "assets/models/bosses/guard.glb",
+   "use": false,
+   "desc": "الزعيم الحارس"
+  },
+  "boss_bell": {
+   "file": "assets/models/bosses/bell.glb",
+   "use": false,
+   "desc": "الزعيم الجرس"
+  },
+  "boss_scale": {
+   "file": "assets/models/bosses/scale.glb",
+   "use": false,
+   "desc": "الزعيم الميزان"
+  },
+  "boss_mirror": {
+   "file": "assets/models/bosses/mirror.glb",
+   "use": false,
+   "desc": "الزعيم المراية"
+  },
+  "boss_system": {
+   "file": "assets/models/bosses/system.glb",
+   "use": false,
+   "desc": "الزعيم النظام"
+  },
+  "char_layla": {
+   "file": "assets/models/chars/layla.glb",
+   "use": false,
+   "desc": "الشخصية ليلى (للمشاهد والمقر واللعب الجماعي)"
+  },
+  "char_salim": {
+   "file": "assets/models/chars/salim.glb",
+   "use": false,
+   "desc": "الشخصية سليم (للمشاهد والمقر واللعب الجماعي)"
+  },
+  "char_nour": {
+   "file": "assets/models/chars/nour.glb",
+   "use": false,
+   "desc": "الشخصية نور (للمشاهد والمقر واللعب الجماعي)"
+  },
+  "char_yassin": {
+   "file": "assets/models/chars/yassin.glb",
+   "use": false,
+   "desc": "الشخصية ياسين (للمشاهد والمقر واللعب الجماعي)"
+  }
+ },
+ "textures": {
+  "asphalt": {
+   "file": "assets/tex/asphalt_d.jpg",
+   "use": false,
+   "desc": "أسفلت مبلول: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "cobble": {
+   "file": "assets/tex/cobble_d.jpg",
+   "use": false,
+   "desc": "بلاط حجر قديم: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "brick": {
+   "file": "assets/tex/brick_d.jpg",
+   "use": false,
+   "desc": "طوب: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "plaster": {
+   "file": "assets/tex/plaster_d.jpg",
+   "use": false,
+   "desc": "محارة حيطة: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "concrete": {
+   "file": "assets/tex/concrete_d.jpg",
+   "use": false,
+   "desc": "خرسانة: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "metal": {
+   "file": "assets/tex/metal_d.jpg",
+   "use": false,
+   "desc": "حديد مدهون: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "rust": {
+   "file": "assets/tex/rust_d.jpg",
+   "use": false,
+   "desc": "حديد صدي: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "wood": {
+   "file": "assets/tex/wood_d.jpg",
+   "use": false,
+   "desc": "خشب: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "crate": {
+   "file": "assets/tex/crate_d.jpg",
+   "use": false,
+   "desc": "صندوق خشب: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "fabric": {
+   "file": "assets/tex/fabric_d.jpg",
+   "use": false,
+   "desc": "قماش: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "tile": {
+   "file": "assets/tex/tile_d.jpg",
+   "use": false,
+   "desc": "سيراميك: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "marble": {
+   "file": "assets/tex/marble_d.jpg",
+   "use": false,
+   "desc": "رخام: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "gold": {
+   "file": "assets/tex/gold_d.jpg",
+   "use": false,
+   "desc": "دهب/نحاس: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "glass": {
+   "file": "assets/tex/glass_d.jpg",
+   "use": false,
+   "desc": "زجاج: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "container": {
+   "file": "assets/tex/container_d.jpg",
+   "use": false,
+   "desc": "حاوية: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "porcelain": {
+   "file": "assets/tex/porcelain_d.jpg",
+   "use": false,
+   "desc": "خزف النسخ: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "carpet": {
+   "file": "assets/tex/carpet_d.jpg",
+   "use": false,
+   "desc": "موكيت: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  },
+  "water": {
+   "file": "assets/tex/water_d.jpg",
+   "use": false,
+   "desc": "مية: لون (_d) + نورمال (_n) + خشونة (_r) بنفس الاسم"
+  }
+ },
+ "sounds": {
+  "wpn_knock": {
+   "file": "assets/audio/weapons/knock.ogg",
+   "use": false,
+   "desc": "صوت ضرب الطَرقة"
+  },
+  "wpn_knock_reload": {
+   "file": "assets/audio/weapons/knock_reload.ogg",
+   "use": false,
+   "desc": "تعمير الطَرقة"
+  },
+  "wpn_roar": {
+   "file": "assets/audio/weapons/roar.ogg",
+   "use": false,
+   "desc": "صوت ضرب الزئير"
+  },
+  "wpn_roar_reload": {
+   "file": "assets/audio/weapons/roar_reload.ogg",
+   "use": false,
+   "desc": "تعمير الزئير"
+  },
+  "wpn_saw": {
+   "file": "assets/audio/weapons/saw.ogg",
+   "use": false,
+   "desc": "صوت ضرب المنشار"
+  },
+  "wpn_saw_reload": {
+   "file": "assets/audio/weapons/saw_reload.ogg",
+   "use": false,
+   "desc": "تعمير المنشار"
+  },
+  "wpn_stake": {
+   "file": "assets/audio/weapons/stake.ogg",
+   "use": false,
+   "desc": "صوت ضرب الوتد"
+  },
+  "wpn_stake_reload": {
+   "file": "assets/audio/weapons/stake_reload.ogg",
+   "use": false,
+   "desc": "تعمير الوتد"
+  },
+  "wpn_arc": {
+   "file": "assets/audio/weapons/arc.ogg",
+   "use": false,
+   "desc": "صوت ضرب القوس"
+  },
+  "wpn_arc_reload": {
+   "file": "assets/audio/weapons/arc_reload.ogg",
+   "use": false,
+   "desc": "تعمير القوس"
+  },
+  "wpn_sticky": {
+   "file": "assets/audio/weapons/sticky.ogg",
+   "use": false,
+   "desc": "صوت ضرب الرمانة"
+  },
+  "wpn_sticky_reload": {
+   "file": "assets/audio/weapons/sticky_reload.ogg",
+   "use": false,
+   "desc": "تعمير الرمانة"
+  },
+  "wpn_disc": {
+   "file": "assets/audio/weapons/disc.ogg",
+   "use": false,
+   "desc": "صوت ضرب الدوّامة"
+  },
+  "wpn_disc_reload": {
+   "file": "assets/audio/weapons/disc_reload.ogg",
+   "use": false,
+   "desc": "تعمير الدوّامة"
+  },
+  "wpn_rail": {
+   "file": "assets/audio/weapons/rail.ogg",
+   "use": false,
+   "desc": "صوت ضرب الإبرة"
+  },
+  "wpn_rail_reload": {
+   "file": "assets/audio/weapons/rail_reload.ogg",
+   "use": false,
+   "desc": "تعمير الإبرة"
+  },
+  "enemy_runner_alert": {
+   "file": "assets/audio/enemies/runner_alert.ogg",
+   "use": false,
+   "desc": "العدّاء: alert"
+  },
+  "enemy_runner_attack": {
+   "file": "assets/audio/enemies/runner_attack.ogg",
+   "use": false,
+   "desc": "العدّاء: attack"
+  },
+  "enemy_runner_die": {
+   "file": "assets/audio/enemies/runner_die.ogg",
+   "use": false,
+   "desc": "العدّاء: die"
+  },
+  "enemy_gunner_alert": {
+   "file": "assets/audio/enemies/gunner_alert.ogg",
+   "use": false,
+   "desc": "الرامي: alert"
+  },
+  "enemy_gunner_attack": {
+   "file": "assets/audio/enemies/gunner_attack.ogg",
+   "use": false,
+   "desc": "الرامي: attack"
+  },
+  "enemy_gunner_die": {
+   "file": "assets/audio/enemies/gunner_die.ogg",
+   "use": false,
+   "desc": "الرامي: die"
+  },
+  "enemy_shield_alert": {
+   "file": "assets/audio/enemies/shield_alert.ogg",
+   "use": false,
+   "desc": "الدرع: alert"
+  },
+  "enemy_shield_attack": {
+   "file": "assets/audio/enemies/shield_attack.ogg",
+   "use": false,
+   "desc": "الدرع: attack"
+  },
+  "enemy_shield_die": {
+   "file": "assets/audio/enemies/shield_die.ogg",
+   "use": false,
+   "desc": "الدرع: die"
+  },
+  "enemy_sniper_alert": {
+   "file": "assets/audio/enemies/sniper_alert.ogg",
+   "use": false,
+   "desc": "القنّاص: alert"
+  },
+  "enemy_sniper_attack": {
+   "file": "assets/audio/enemies/sniper_attack.ogg",
+   "use": false,
+   "desc": "القنّاص: attack"
+  },
+  "enemy_sniper_die": {
+   "file": "assets/audio/enemies/sniper_die.ogg",
+   "use": false,
+   "desc": "القنّاص: die"
+  },
+  "enemy_grenadier_alert": {
+   "file": "assets/audio/enemies/grenadier_alert.ogg",
+   "use": false,
+   "desc": "القاذف: alert"
+  },
+  "enemy_grenadier_attack": {
+   "file": "assets/audio/enemies/grenadier_attack.ogg",
+   "use": false,
+   "desc": "القاذف: attack"
+  },
+  "enemy_grenadier_die": {
+   "file": "assets/audio/enemies/grenadier_die.ogg",
+   "use": false,
+   "desc": "القاذف: die"
+  },
+  "enemy_wasp_alert": {
+   "file": "assets/audio/enemies/wasp_alert.ogg",
+   "use": false,
+   "desc": "الدبّور: alert"
+  },
+  "enemy_wasp_attack": {
+   "file": "assets/audio/enemies/wasp_attack.ogg",
+   "use": false,
+   "desc": "الدبّور: attack"
+  },
+  "enemy_wasp_die": {
+   "file": "assets/audio/enemies/wasp_die.ogg",
+   "use": false,
+   "desc": "الدبّور: die"
+  },
+  "enemy_brute_alert": {
+   "file": "assets/audio/enemies/brute_alert.ogg",
+   "use": false,
+   "desc": "الثقيل: alert"
+  },
+  "enemy_brute_attack": {
+   "file": "assets/audio/enemies/brute_attack.ogg",
+   "use": false,
+   "desc": "الثقيل: attack"
+  },
+  "enemy_brute_die": {
+   "file": "assets/audio/enemies/brute_die.ogg",
+   "use": false,
+   "desc": "الثقيل: die"
+  },
+  "enemy_caller_alert": {
+   "file": "assets/audio/enemies/caller_alert.ogg",
+   "use": false,
+   "desc": "المنادي: alert"
+  },
+  "enemy_caller_attack": {
+   "file": "assets/audio/enemies/caller_attack.ogg",
+   "use": false,
+   "desc": "المنادي: attack"
+  },
+  "enemy_caller_die": {
+   "file": "assets/audio/enemies/caller_die.ogg",
+   "use": false,
+   "desc": "المنادي: die"
+  },
+  "enemy_phantom_alert": {
+   "file": "assets/audio/enemies/phantom_alert.ogg",
+   "use": false,
+   "desc": "الشبح: alert"
+  },
+  "enemy_phantom_attack": {
+   "file": "assets/audio/enemies/phantom_attack.ogg",
+   "use": false,
+   "desc": "الشبح: attack"
+  },
+  "enemy_phantom_die": {
+   "file": "assets/audio/enemies/phantom_die.ogg",
+   "use": false,
+   "desc": "الشبح: die"
+  },
+  "enemy_pylon_alert": {
+   "file": "assets/audio/enemies/pylon_alert.ogg",
+   "use": false,
+   "desc": "العمود: alert"
+  },
+  "enemy_pylon_attack": {
+   "file": "assets/audio/enemies/pylon_attack.ogg",
+   "use": false,
+   "desc": "العمود: attack"
+  },
+  "enemy_pylon_die": {
+   "file": "assets/audio/enemies/pylon_die.ogg",
+   "use": false,
+   "desc": "العمود: die"
+  },
+  "enemy_crawler_alert": {
+   "file": "assets/audio/enemies/crawler_alert.ogg",
+   "use": false,
+   "desc": "الزاحف: alert"
+  },
+  "enemy_crawler_attack": {
+   "file": "assets/audio/enemies/crawler_attack.ogg",
+   "use": false,
+   "desc": "الزاحف: attack"
+  },
+  "enemy_crawler_die": {
+   "file": "assets/audio/enemies/crawler_die.ogg",
+   "use": false,
+   "desc": "الزاحف: die"
+  },
+  "enemy_twin_alert": {
+   "file": "assets/audio/enemies/twin_alert.ogg",
+   "use": false,
+   "desc": "القرين: alert"
+  },
+  "enemy_twin_attack": {
+   "file": "assets/audio/enemies/twin_attack.ogg",
+   "use": false,
+   "desc": "القرين: attack"
+  },
+  "enemy_twin_die": {
+   "file": "assets/audio/enemies/twin_die.ogg",
+   "use": false,
+   "desc": "القرين: die"
+  },
+  "boss_guard_voice": {
+   "file": "assets/audio/bosses/guard.ogg",
+   "use": false,
+   "desc": "صوت الزعيم الحارس"
+  },
+  "boss_bell_voice": {
+   "file": "assets/audio/bosses/bell.ogg",
+   "use": false,
+   "desc": "صوت الزعيم الجرس"
+  },
+  "boss_scale_voice": {
+   "file": "assets/audio/bosses/scale.ogg",
+   "use": false,
+   "desc": "صوت الزعيم الميزان"
+  },
+  "boss_mirror_voice": {
+   "file": "assets/audio/bosses/mirror.ogg",
+   "use": false,
+   "desc": "صوت الزعيم المراية"
+  },
+  "boss_system_voice": {
+   "file": "assets/audio/bosses/system.ogg",
+   "use": false,
+   "desc": "صوت الزعيم النظام"
+  },
+  "impact_concrete": {
+   "file": "assets/audio/fx/impact_concrete.ogg",
+   "use": false,
+   "desc": "رصاصة في حيطة"
+  },
+  "impact_metal": {
+   "file": "assets/audio/fx/impact_metal.ogg",
+   "use": false,
+   "desc": "رصاصة في حديد"
+  },
+  "impact_flesh": {
+   "file": "assets/audio/fx/impact_flesh.ogg",
+   "use": false,
+   "desc": "رصاصة في نسخة"
+  },
+  "shatter": {
+   "file": "assets/audio/fx/shatter.ogg",
+   "use": false,
+   "desc": "نسخة بتتكسر"
+  },
+  "headshot": {
+   "file": "assets/audio/fx/headshot.ogg",
+   "use": false,
+   "desc": "ضربة راس"
+  },
+  "hitmark": {
+   "file": "assets/audio/fx/hitmark.ogg",
+   "use": false,
+   "desc": "علامة إصابة"
+  },
+  "step": {
+   "file": "assets/audio/fx/step.ogg",
+   "use": false,
+   "desc": "خطوة"
+  },
+  "jump": {
+   "file": "assets/audio/fx/jump.ogg",
+   "use": false,
+   "desc": "نطة"
+  },
+  "land": {
+   "file": "assets/audio/fx/land.ogg",
+   "use": false,
+   "desc": "نزول"
+  },
+  "slide": {
+   "file": "assets/audio/fx/slide.ogg",
+   "use": false,
+   "desc": "زحلقة"
+  },
+  "dash": {
+   "file": "assets/audio/fx/dash.ogg",
+   "use": false,
+   "desc": "اندفاعة"
+  },
+  "mantle": {
+   "file": "assets/audio/fx/mantle.ogg",
+   "use": false,
+   "desc": "تسلق"
+  },
+  "hurt": {
+   "file": "assets/audio/fx/hurt.ogg",
+   "use": false,
+   "desc": "اللاعب بيتأذي"
+  },
+  "pdeath": {
+   "file": "assets/audio/fx/pdeath.ogg",
+   "use": false,
+   "desc": "اللاعب بيقع"
+  },
+  "revive": {
+   "file": "assets/audio/fx/revive.ogg",
+   "use": false,
+   "desc": "إنعاش"
+  },
+  "pickup": {
+   "file": "assets/audio/fx/pickup.ogg",
+   "use": false,
+   "desc": "لم حاجة"
+  },
+  "reward": {
+   "file": "assets/audio/fx/reward.ogg",
+   "use": false,
+   "desc": "مكافأة"
+  },
+  "ui_click": {
+   "file": "assets/audio/fx/ui_click.ogg",
+   "use": false,
+   "desc": "زرار"
+  },
+  "explode": {
+   "file": "assets/audio/fx/explode.ogg",
+   "use": false,
+   "desc": "انفجار"
+  },
+  "fire_loop": {
+   "file": "assets/audio/fx/fire_loop.ogg",
+   "use": false,
+   "desc": "نار شغالة"
+  },
+  "power_burn": {
+   "file": "assets/audio/fx/power_burn.ogg",
+   "use": false,
+   "desc": "قوة الحرق"
+  },
+  "power_silence": {
+   "file": "assets/audio/fx/power_silence.ogg",
+   "use": false,
+   "desc": "قوة الكتم"
+  },
+  "power_float": {
+   "file": "assets/audio/fx/power_float.ogg",
+   "use": false,
+   "desc": "قوة الطفو"
+  },
+  "power_mirror": {
+   "file": "assets/audio/fx/power_mirror.ogg",
+   "use": false,
+   "desc": "قوة الارتداد"
+  },
+  "combo": {
+   "file": "assets/audio/fx/combo.ogg",
+   "use": false,
+   "desc": "خلطة"
+  },
+  "rain_loop": {
+   "file": "assets/audio/fx/rain_loop.ogg",
+   "use": false,
+   "desc": "مطر"
+  },
+  "wind_loop": {
+   "file": "assets/audio/fx/wind_loop.ogg",
+   "use": false,
+   "desc": "ريح"
+  },
+  "rule_warn": {
+   "file": "assets/audio/fx/rule_warn.ogg",
+   "use": false,
+   "desc": "تحذير القاعدة (وقفت)"
+  }
+ },
+ "music": {
+  "d1_calm": {
+   "file": "assets/music/d1_calm.ogg",
+   "use": false,
+   "desc": "موسيقى d1، طبقة calm (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "d1_tense": {
+   "file": "assets/music/d1_tense.ogg",
+   "use": false,
+   "desc": "موسيقى d1، طبقة tense (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "d1_fight": {
+   "file": "assets/music/d1_fight.ogg",
+   "use": false,
+   "desc": "موسيقى d1، طبقة fight (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "d2_calm": {
+   "file": "assets/music/d2_calm.ogg",
+   "use": false,
+   "desc": "موسيقى d2، طبقة calm (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "d2_tense": {
+   "file": "assets/music/d2_tense.ogg",
+   "use": false,
+   "desc": "موسيقى d2، طبقة tense (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "d2_fight": {
+   "file": "assets/music/d2_fight.ogg",
+   "use": false,
+   "desc": "موسيقى d2، طبقة fight (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "d3_calm": {
+   "file": "assets/music/d3_calm.ogg",
+   "use": false,
+   "desc": "موسيقى d3، طبقة calm (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "d3_tense": {
+   "file": "assets/music/d3_tense.ogg",
+   "use": false,
+   "desc": "موسيقى d3، طبقة tense (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "d3_fight": {
+   "file": "assets/music/d3_fight.ogg",
+   "use": false,
+   "desc": "موسيقى d3، طبقة fight (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "d4_calm": {
+   "file": "assets/music/d4_calm.ogg",
+   "use": false,
+   "desc": "موسيقى d4، طبقة calm (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "d4_tense": {
+   "file": "assets/music/d4_tense.ogg",
+   "use": false,
+   "desc": "موسيقى d4، طبقة tense (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "d4_fight": {
+   "file": "assets/music/d4_fight.ogg",
+   "use": false,
+   "desc": "موسيقى d4، طبقة fight (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "d5_calm": {
+   "file": "assets/music/d5_calm.ogg",
+   "use": false,
+   "desc": "موسيقى d5، طبقة calm (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "d5_tense": {
+   "file": "assets/music/d5_tense.ogg",
+   "use": false,
+   "desc": "موسيقى d5، طبقة tense (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "d5_fight": {
+   "file": "assets/music/d5_fight.ogg",
+   "use": false,
+   "desc": "موسيقى d5، طبقة fight (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "base_calm": {
+   "file": "assets/music/base_calm.ogg",
+   "use": false,
+   "desc": "موسيقى base، طبقة calm (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "base_tense": {
+   "file": "assets/music/base_tense.ogg",
+   "use": false,
+   "desc": "موسيقى base، طبقة tense (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "base_fight": {
+   "file": "assets/music/base_fight.ogg",
+   "use": false,
+   "desc": "موسيقى base، طبقة fight (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "night_calm": {
+   "file": "assets/music/night_calm.ogg",
+   "use": false,
+   "desc": "موسيقى night، طبقة calm (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "night_tense": {
+   "file": "assets/music/night_tense.ogg",
+   "use": false,
+   "desc": "موسيقى night، طبقة tense (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "night_fight": {
+   "file": "assets/music/night_fight.ogg",
+   "use": false,
+   "desc": "موسيقى night، طبقة fight (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "menu_calm": {
+   "file": "assets/music/menu_calm.ogg",
+   "use": false,
+   "desc": "موسيقى menu، طبقة calm (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "menu_tense": {
+   "file": "assets/music/menu_tense.ogg",
+   "use": false,
+   "desc": "موسيقى menu، طبقة tense (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "menu_fight": {
+   "file": "assets/music/menu_fight.ogg",
+   "use": false,
+   "desc": "موسيقى menu، طبقة fight (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "boss_calm": {
+   "file": "assets/music/boss_calm.ogg",
+   "use": false,
+   "desc": "موسيقى boss، طبقة calm (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "boss_tense": {
+   "file": "assets/music/boss_tense.ogg",
+   "use": false,
+   "desc": "موسيقى boss، طبقة tense (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  },
+  "boss_fight": {
+   "file": "assets/music/boss_fight.ogg",
+   "use": false,
+   "desc": "موسيقى boss، طبقة fight (الطبقات بتتمزج حسب القتال، ولازم يبقوا بنفس السرعة والطول)"
+  }
+ },
+ "voice": {
+  "intro_adam_1": {
+   "file": "assets/voice/intro_adam_1.ogg",
+   "use": false,
+   "desc": "آدم: متقفش!"
+  },
+  "intro_adam_2": {
+   "file": "assets/voice/intro_adam_2.ogg",
+   "use": false,
+   "desc": "آدم: متقفش… أنا وراكم."
+  },
+  "intro_layla_1": {
+   "file": "assets/voice/intro_layla_1.ogg",
+   "use": false,
+   "desc": "ليلى: آدم! افتح!"
+  },
+  "intro_salim_1": {
+   "file": "assets/voice/intro_salim_1.ogg",
+   "use": false,
+   "desc": "سليم: هو قالّي أقفل… هو اللي قال."
+  },
+  "intro_yassin_1": {
+   "file": "assets/voice/intro_yassin_1.ogg",
+   "use": false,
+   "desc": "ياسين: فوق. في طريق أقصر."
+  },
+  "intro_screen": {
+   "file": "assets/voice/intro_screen.ogg",
+   "use": false,
+   "desc": "الشاشات: القاعدة الأولى: ممنوع الوقوف."
+  },
+  "d1_start_nour": {
+   "file": "assets/voice/d1_start_nour.ogg",
+   "use": false,
+   "desc": "نور: الأرض بتسخن لما نقف. يبقى منقفش."
+  },
+  "d1_start_salim": {
+   "file": "assets/voice/d1_start_salim.ogg",
+   "use": false,
+   "desc": "سليم: أنا أصلًا مبقفش. أنا بجري من يوم ما اتولدت."
+  },
+  "d1_gun_salim": {
+   "file": "assets/voice/d1_gun_salim.ogg",
+   "use": false,
+   "desc": "سليم: ده مش سلاح، ده بيان رسمي."
+  },
+  "d1_tram_nour": {
+   "file": "assets/voice/d1_tram_nour.ogg",
+   "use": false,
+   "desc": "نور: الترام فيه شحنة. احموه دقيقة وهيفتح البوابة."
+  },
+  "d1_tram_board": {
+   "file": "assets/voice/d1_tram_board.ogg",
+   "use": false,
+   "desc": "ياسين: وجهة الترام… B3."
+  },
+  "d1_roof_yassin": {
+   "file": "assets/voice/d1_roof_yassin.ogg",
+   "use": false,
+   "desc": "ياسين: على الأسطح. اجروا ومتبصوش ورا."
+  },
+  "d1_laugh_salim": {
+   "file": "assets/voice/d1_laugh_salim.ogg",
+   "use": false,
+   "desc": "سليم: أنا اتزحلقت. مش وقعت. في فرق."
+  },
+  "d1_laugh_nour": {
+   "file": "assets/voice/d1_laugh_nour.ogg",
+   "use": false,
+   "desc": "نور: في فرق فعلًا: الوقعة بتبقى أشيك."
+  },
+  "d1_spice_nour": {
+   "file": "assets/voice/d1_spice_nour.ogg",
+   "use": false,
+   "desc": "نور: الشطة دي لو ولّعت هتشيل السقف."
+  },
+  "d1_boss_guard_1": {
+   "file": "assets/voice/d1_boss_guard_1.ogg",
+   "use": false,
+   "desc": "الحارس: متقفش. اللي وقف مات."
+  },
+  "d1_boss_guard_2": {
+   "file": "assets/voice/d1_boss_guard_2.ogg",
+   "use": false,
+   "desc": "الحارس: السوق كله اتحرق والناس واقفة بتتفرج!"
+  },
+  "d1_boss_guard_3": {
+   "file": "assets/voice/d1_boss_guard_3.ogg",
+   "use": false,
+   "desc": "الحارس: اجري… اجري… متقفش."
+  },
+  "d1_end_core": {
+   "file": "assets/voice/d1_end_core.ogg",
+   "use": false,
+   "desc": "آدم: متقفش… أنا هنا."
+  },
+  "d1_end_layla": {
+   "file": "assets/voice/d1_end_layla.ogg",
+   "use": false,
+   "desc": "ليلى: آدم؟"
+  },
+  "base_salim_nour": {
+   "file": "assets/voice/base_salim_nour.ogg",
+   "use": false,
+   "desc": "سليم: أنا بساعد!"
+  },
+  "base_nour_salim": {
+   "file": "assets/voice/base_nour_salim.ogg",
+   "use": false,
+   "desc": "نور: انت بتكسر بطريقة فيها روح تعاون."
+  },
+  "base_nour_food": {
+   "file": "assets/voice/base_nour_food.ogg",
+   "use": false,
+   "desc": "نور: لأ شكرًا، أنا عاملة دايت."
+  },
+  "base_yassin_map": {
+   "file": "assets/voice/base_yassin_map.ogg",
+   "use": false,
+   "desc": "ياسين: الأوبرا تحتها مترو. الجرس هناك."
+  },
+  "night1_start": {
+   "file": "assets/voice/night1_start.ogg",
+   "use": false,
+   "desc": "ليلى: جايين. خلّوا السينما منورة."
+  },
+  "night_end": {
+   "file": "assets/voice/night_end.ogg",
+   "use": false,
+   "desc": "ليلى: الصبح طلع. عدّت."
+  },
+  "d2_bell_warn": {
+   "file": "assets/voice/d2_bell_warn.ogg",
+   "use": false,
+   "desc": "نور: أي طلقة عالية هترن الجرس. استخدموا رجليكم."
+  },
+  "d2_end_bell": {
+   "file": "assets/voice/d2_end_bell.ogg",
+   "use": false,
+   "desc": "الجرس: النسخة صفر… رجعتي."
+  },
+  "d2_end_layla": {
+   "file": "assets/voice/d2_end_layla.ogg",
+   "use": false,
+   "desc": "ليلى: مفيش حد بيتساب."
+  },
+  "d3_yassin_port": {
+   "file": "assets/voice/d3_yassin_port.ogg",
+   "use": false,
+   "desc": "ياسين: أنا عارف الميناء ده… أبويا هناك."
+  },
+  "d3_crane": {
+   "file": "assets/voice/d3_crane.ogg",
+   "use": false,
+   "desc": "ياسين: أم حسن. ده كان بتاعنا."
+  },
+  "d3_scale_bird": {
+   "file": "assets/voice/d3_scale_bird.ogg",
+   "use": false,
+   "desc": "الميزان: يا عصفور؟"
+  },
+  "d3_end_father": {
+   "file": "assets/voice/d3_end_father.ogg",
+   "use": false,
+   "desc": "الميزان: المراية عندها الحقيقة."
+  },
+  "d4_mirror_1": {
+   "file": "assets/voice/d4_mirror_1.ogg",
+   "use": false,
+   "desc": "المراية: اللي تعمله يترد عليك. ده العدل."
+  },
+  "d4_end_adam": {
+   "file": "assets/voice/d4_end_adam.ogg",
+   "use": false,
+   "desc": "آدم: أنا اللي كتبتها كلها."
+  },
+  "d5_system_1": {
+   "file": "assets/voice/d5_system_1.ogg",
+   "use": false,
+   "desc": "النظام: أنا بحميكم. من كل حاجة خوّفتني."
+  },
+  "d5_choice": {
+   "file": "assets/voice/d5_choice.ogg",
+   "use": false,
+   "desc": "آدم: اكتبوها انتو."
+  },
+  "end_rule": {
+   "file": "assets/voice/end_rule.ogg",
+   "use": false,
+   "desc": "النظام: القاعدة لي."
+  },
+  "end_free": {
+   "file": "assets/voice/end_free.ogg",
+   "use": false,
+   "desc": "ليلى: مفيش قواعد… خلاص."
+  },
+  "end_together_salim": {
+   "file": "assets/voice/end_together_salim.ogg",
+   "use": false,
+   "desc": "سليم: على فكرة، أنا اللي قفلت الباب… وأنا اللي هفتحه."
+  },
+  "end_together_adam": {
+   "file": "assets/voice/end_together_adam.ogg",
+   "use": false,
+   "desc": "آدم: اتأخرتوا."
+  },
+  "bark_reload": {
+   "file": "assets/voice/bark_reload.ogg",
+   "use": false,
+   "desc": "اللاعب: بعمّر!"
+  },
+  "bark_down": {
+   "file": "assets/voice/bark_down.ogg",
+   "use": false,
+   "desc": "اللاعب: وقعت! حد يجيلي!"
+  },
+  "bark_revive": {
+   "file": "assets/voice/bark_revive.ogg",
+   "use": false,
+   "desc": "ليلى: قوم. مفيش حد بيتساب."
+  },
+  "bark_combo": {
+   "file": "assets/voice/bark_combo.ogg",
+   "use": false,
+   "desc": "نور: إيه ده؟! اعملها تاني!"
+  }
+ }
+}

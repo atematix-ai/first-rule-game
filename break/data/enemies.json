@@ -1,0 +1,52 @@
+{
+  "_doc": "النُسخ: مانيكان خزف من غير ملامح وفي وشها خط نور. لما تموت بتتكسر شظايا. role بيحدد دورها في الفريق (المخرج بيوزع: ضغط، تثبيت، التفاف، دعم). forces = إزاي النوع ده بيغيّر أسلوب اللاعب. scale = حجمها، look = شكلها.",
+  "list": [
+    { "id": "runner", "name": "العدّاء", "hp": 45, "speed": 9.5, "accel": 30, "role": "rush", "attack": "melee", "dmg": 11, "range": 1.8, "rate": 0.8, "leap": 9,
+      "scale": 0.95, "look": "نحيف، منحني لقدام، دراعات طويلة", "glow": "#ff3b2f", "shards": 3, "first": "d1",
+      "forces": "متقفش: بيجري وراك ويلف حواليك. بيخليك تتحرك وتستخدم الزئير أو الشلوت." },
+    { "id": "gunner", "name": "الرامي", "hp": 80, "speed": 5.2, "accel": 20, "role": "suppress", "attack": "burst", "dmg": 6, "burst": 3, "burstGap": 0.09, "rate": 1.7, "range": 45, "acc": 0.7, "cover": true,
+      "scale": 1.0, "look": "قياسي، دراعه اليمين مسدس مدمج", "glow": "#ff3b2f", "shards": 4, "first": "d1",
+      "forces": "بيستخبى ويطلّ. الفريق بيثبتك، وواحد منهم بيلف عليك. لازم تتحرك من مكانك." },
+    { "id": "shield", "name": "الدرع", "hp": 140, "speed": 4.2, "accel": 14, "role": "advance", "attack": "bash", "dmg": 22, "range": 2.2, "rate": 1.6, "shieldArc": 1.3, "shieldHp": 260,
+      "scale": 1.12, "look": "عريض، ماسك درع باب حديد عليه علامة الحي", "glow": "#ffb02e", "shards": 6, "first": "d1",
+      "forces": "مبيتضربش من قدام. لف عليه، أو ارميه بالشلوت، أو طيّره، أو فجّر من فوق الدرع." },
+    { "id": "sniper", "name": "القنّاص", "hp": 60, "speed": 4.5, "accel": 16, "role": "overwatch", "attack": "snipe", "dmg": 42, "telegraph": 1.4, "rate": 3.5, "range": 110, "acc": 0.95, "perch": true, "relocate": true,
+      "scale": 1.05, "look": "طويل ورفيع، عين واحدة ليزر أحمر", "glow": "#ff2020", "shards": 5, "first": "d1",
+      "forces": "خط ليزر بيقولك إنه هيضرب. استخبى، أو اجري، أو ضربه في دماغه قبله." },
+    { "id": "grenadier", "name": "القاذف", "hp": 95, "speed": 4.6, "accel": 14, "role": "deny", "attack": "lob", "dmg": 28, "radius": 3.5, "fireField": 5, "rate": 3.0, "range": 32,
+      "scale": 1.08, "look": "تقيل، على ضهره تنك عليه شعار لهب", "glow": "#ff7a1a", "shards": 5, "first": "d1",
+      "forces": "بيرمي نار على الأرض ويقفل عليك أماكن. بيجبرك تغيّر مكانك." },
+    { "id": "wasp", "name": "الدبّور", "hp": 26, "speed": 11, "accel": 40, "role": "swarm", "attack": "needle", "dmg": 5, "rate": 0.7, "range": 25, "fly": true, "group": [3, 5],
+      "scale": 0.5, "look": "قناع خزف طاير بجناحين شفافين", "glow": "#ffd23a", "shards": 1, "first": "d2",
+      "forces": "سرب طاير بيتحرك عشوائي. بيجبرك تبص لفوق وتستخدم القوس." },
+    { "id": "brute", "name": "الثقيل", "hp": 520, "speed": 3.6, "accel": 10, "role": "tank", "attack": "charge", "dmg": 35, "chargeSpeed": 17, "slam": 30, "slamRadius": 6, "rate": 3.2, "range": 4, "weak": "back", "weakMult": 3,
+      "scale": 1.75, "look": "ضخم، في ضهره قلب بينور (نقطة ضعف)", "glow": "#ff3b2f", "shards": 18, "first": "d1",
+      "forces": "بيندفع عليك ويخبط الأرض. انط من موجته، واضرب القلب اللي في ضهره." },
+    { "id": "caller", "name": "المنادي", "hp": 70, "speed": 5.6, "accel": 18, "role": "support", "attack": "summon", "summon": "runner", "summonN": 2, "rate": 7, "buffRange": 10, "buffSpeed": 1.3, "flee": true,
+      "scale": 1.0, "look": "لابس جلابية خزف وماسك جرس إيد", "glow": "#d9b25a", "shards": 8, "first": "d2",
+      "forces": "بيجيب عدائين وبيسرّع اللي حواليه، وبيهرب منك. لازم يتقتل الأول." },
+    { "id": "phantom", "name": "الشبح", "hp": 60, "speed": 7, "accel": 24, "role": "ambush", "attack": "backstab", "dmg": 24, "rate": 2.5, "range": 2, "cloak": true, "blink": 14,
+      "scale": 1.0, "look": "شفاف تقريبًا، بيلمع بس لما يتحرك", "glow": "#9fd6ea", "shards": 6, "first": "d2",
+      "forces": "بيختفي ويظهر وراك. خليك واخد بالك، والانعكاسات بتكشفه في الحي 4." },
+    { "id": "pylon", "name": "العمود", "hp": 220, "speed": 0, "accel": 0, "role": "support", "attack": "shieldbeam", "links": 3, "linkRange": 18, "reduce": 0.8, "static": true,
+      "scale": 1.4, "look": "عمود خزف عليه عين، بيطلع منه خيوط نور للي بيحميهم", "glow": "#7fd8ff", "shards": 10, "first": "d3",
+      "forces": "الأعداء المتوصلين بيه تقريبًا مبيتأذوش. اكسره الأول." },
+    { "id": "crawler", "name": "الزاحف", "hp": 40, "speed": 8, "accel": 26, "role": "ambush", "attack": "pounce", "dmg": 16, "rate": 1.4, "range": 6, "climb": true,
+      "scale": 0.8, "look": "على أربعة، ماشي على الحيطان والسقف", "glow": "#ff3b2f", "shards": 3, "first": "d2",
+      "forces": "بينزل عليك من السقف. بيخليك تبص لفوق." },
+    { "id": "twin", "name": "القرين", "hp": 150, "speed": 8.6, "accel": 30, "role": "duel", "attack": "copy", "dmg": 9, "rate": 0.35, "range": 30, "acc": 0.75, "dash": true, "reflectFirst": true,
+      "scale": 1.0, "look": "مراية على شكل لاعب، ماسك نسخة من سلاحك", "glow": "#9fd6ea", "shards": 12, "first": "d4",
+      "forces": "بيعمل زيك بالظبط: بيجري، ويتزحلق، ويرد أول ضربة. محتاج مهارة." }
+  ],
+  "squad": {
+    "_doc": "مخرج الفريق: كل ثانية بيوزع الأدوار على الأعداء اللي شايفين اللاعب.",
+    "flankAngle": [60, 130], "surroundSlots": 6, "maxRushers": 4, "retreatHp": 0.3, "retreatChance": 0.5, "alertRadius": 22, "callForHelp": 30
+  },
+  "bosses": [
+    { "id": "guard", "name": "الحارس", "hp": 5200, "phases": [0.66, 0.33], "district": "d1" },
+    { "id": "bell", "name": "الجرس", "hp": 6000, "phases": [0.66, 0.33], "district": "d2" },
+    { "id": "scale", "name": "الميزان", "hp": 6800, "phases": [0.66, 0.33], "district": "d3" },
+    { "id": "mirror", "name": "المراية", "hp": 7400, "phases": [0.66, 0.33], "district": "d4" },
+    { "id": "system", "name": "النظام", "hp": 9000, "phases": [0.66, 0.33], "district": "d5" }
+  ]
+}

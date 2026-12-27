@@ -1,0 +1,205 @@
+// Clone visuals: porcelain mannequins with ball joints and a glowing face slit, built in code as one
+// skinned mesh per clone (1 draw call), animated procedurally from the sim state (run cycle,
+// wind-up, strike, aim, stagger, tumble, float, burning, spawn-in). Model slot: enemy_<type>.
+import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { attribute, uniform, vec3, vec4, float, mix, smoothstep, color, mx_worley_noise_float, mx_noise_float, oneMinus, positionWorld, step, time, sin, max } from 'three/tsl';
+
+// bone: [name, parent, offset from parent]
+const BONES = [
+  ['root', -1, [0, 0, 0]], ['hips', 0, [0, 0.95, 0]], ['spine', 1, [0, 0.14, 0]], ['chest', 2, [0, 0.24, 0]], ['neck', 3, [0, 0.21, 0]], ['head', 4, [0, 0.09, 0]],
+  ['armR', 3, [0.2, 0.15, 0]], ['foreR', 6, [0, -0.29, 0]], ['handR', 7, [0, -0.26, 0]],
+  ['armL', 3, [-0.2, 0.15, 0]], ['foreL', 9, [0, -0.29, 0]], ['handL', 10, [0, -0.26, 0]],
+  ['thighR', 1, [0.1, -0.04, 0]], ['shinR', 12, [0, -0.44, 0]], ['footR', 13, [0, -0.43, 0]],
+  ['thighL', 1, [-0.1, -0.04, 0]], ['shinL', 15, [0, -0.44, 0]], ['footL', 16, [0, -0.43, 0]],
+];
+const BI = Object.fromEntries(BONES.map((b, i) => [b[0], i]));
+const bindPos = []; BONES.forEach(([, p, o], i) => { bindPos[i] = p < 0 ? o : [bindPos[p][0] + o[0], bindPos[p][1] + o[1], bindPos[p][2] + o[2]]; });
+
+function buildGeometry(type) {
+  const parts = [];
+  const add = (geo, bone, off = [0, 0, 0], glow = 0, rot) => {
+    let g = geo.index ? geo.toNonIndexed() : geo; if (rot) g.rotateX(rot[0] || 0).rotateY(rot[1] || 0).rotateZ(rot[2] || 0);
+    const b = bindPos[BI[bone]]; g.translate(b[0] + off[0], b[1] + off[1], b[2] + off[2]);
+    const n = g.attributes.position.count;
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Array(n * 4).fill(0).map((_, i) => (i % 4 === 0 ? BI[bone] : 0)), 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Array(n * 4).fill(0).map((_, i) => (i % 4 === 0 ? 1 : 0)), 4));
+    g.setAttribute('glow', new THREE.Float32BufferAttribute(new Array(n).fill(glow), 1));
+    for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight', 'glow'].includes(a)) g.deleteAttribute(a);
+    parts.push(g);
+  };
+  const S = (r, sx = 1, sy = 1, sz = 1, seg = 14) => new THREE.SphereGeometry(r, seg, Math.round(seg * 0.7)).scale(sx, sy, sz);
+  const C = (r, len, seg = 10) => new THREE.CapsuleGeometry(r, len, 4, seg);
+  const thin = type === 'runner', big = type === 'brute';
+  const armK = thin ? 1.12 : 1;
+  // torso
+  add(S(0.16, 1.05, 0.62, 0.72), 'hips', [0, 0.02, 0]);
+  add(C(0.1, 0.08), 'spine', [0, 0.06, 0]);
+  add(S(0.2, big ? 1.25 : 1, 0.85, 0.64, 18), 'chest', [0, 0.07, 0]);
+  add(C(0.045, 0.08, 8), 'neck', [0, 0.04, 0]);
+  // head: egg with a glowing slit across the face (front is -z)
+  add(S(0.115, 0.95, 1.2, 1.02, 18), 'head', [0, 0.1, 0]);
+  add(new THREE.BoxGeometry(0.17, 0.028, 0.04), 'head', [0, 0.115, -0.1], 1);
+  // limbs with ball joints
+  for (const s of ['R', 'L']) {
+    add(S(0.062), 'arm' + s, [0, 0, 0]);
+    add(C(0.043 * (big ? 1.4 : 1), 0.2 * armK), 'arm' + s, [0, -0.15 * armK, 0]);
+    add(S(0.045), 'fore' + s, [0, 0, 0]);
+    if (!(type === 'gunner' && s === 'R')) {
+      add(C(0.037 * (big ? 1.4 : 1), 0.18 * armK), 'fore' + s, [0, -0.13 * armK, 0]);
+      add(S(0.045, 0.8, 1.5, 0.55), 'hand' + s, [0, -0.05, 0]);
+    } else {
+      // the gunner's forearm IS the gun
+      add(new THREE.CylinderGeometry(0.045, 0.055, 0.3, 10), 'foreR', [0, -0.16, 0]);
+      add(new THREE.CylinderGeometry(0.022, 0.022, 0.22, 8), 'foreR', [0, -0.39, 0]);
+      add(new THREE.CylinderGeometry(0.026, 0.026, 0.02, 8), 'foreR', [0, -0.5, 0], 1);
+    }
+    add(S(0.07), 'thigh' + s, [0, 0, 0]);
+    add(C(0.066 * (big ? 1.3 : 1), 0.3), 'thigh' + s, [0, -0.22, 0]);
+    add(S(0.055), 'shin' + s, [0, 0, 0]);
+    add(C(0.05 * (big ? 1.3 : 1), 0.32), 'shin' + s, [0, -0.22, 0]);
+    add(S(0.06, 0.85, 0.6, 1.9), 'foot' + s, [0, -0.03, -0.06]);
+  }
+  if (big) { // shoulder plates + glowing heart on the back (weak point)
+    add(S(0.13, 1.2, 0.6, 1.1), 'armR', [0.03, 0.06, 0]); add(S(0.13, 1.2, 0.6, 1.1), 'armL', [-0.03, 0.06, 0]);
+    add(S(0.075, 1, 1, 0.5), 'chest', [0, 0.06, 0.12], 1);
+  }
+  const g = mergeGeometries(parts);
+  g.setAttribute('rest', g.attributes.position.clone());
+  return g;
+}
+
+const GEO = {}, MAT = {};
+function material(def) {
+  const glowC = new THREE.Color(def.glow || '#ff3b2f');
+  const m = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.24, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06 });
+  const U = uniform(new THREE.Vector4()).onObjectUpdate(({ object }) => object.userData.u);
+  const rest = attribute('rest', 'vec3'), glow = attribute('glow', 'float');
+  const cr = mx_worley_noise_float(rest.mul(7.5));
+  const crack = oneMinus(smoothstep(0.0, 0.05, cr.sub(0.08).abs()));
+  const dmg = U.w; // 0..1 damage: cracks open and glow
+  const n = mx_noise_float(rest.mul(5)).mul(0.5).add(0.5);
+  m.colorNode = mix(vec3(0.82, 0.8, 0.76), vec3(0.95, 0.94, 0.9), n).mul(oneMinus(crack.mul(dmg.mul(0.8).add(0.15))));
+  const pulse = sin(time.mul(6)).mul(0.25).add(1);
+  const burnC = vec3(1.0, 0.35, 0.05);
+  m.emissiveNode = color(glowC).mul(glow.mul(6).mul(pulse))
+    .add(color(glowC).mul(crack.mul(dmg).mul(3)))
+    .add(vec3(1, 0.9, 0.85).mul(U.x.mul(0.9)))
+    .add(burnC.mul(U.y.mul(crack.mul(0.8).add(0.15)).mul(1.4)));
+  // spawn-in: dissolve upward with a glowing edge
+  const edge = positionWorld.y.sub(U.z);
+  m.opacityNode = step(edge, 0);
+  m.emissiveNode = m.emissiveNode.add(color(glowC).mul(smoothstep(-0.12, 0, edge).mul(8)));
+  m.alphaTest = 0.5;
+  return m;
+}
+
+const TMP = new THREE.Vector3();
+export class Actors {
+  constructor(gfx, sim) { this.g = gfx; this.sim = sim; this.map = new Map(); this.root = new THREE.Group(); gfx.scene.add(this.root); }
+  make(e) {
+    const t = e.type;
+    if (!GEO[t]) GEO[t] = buildGeometry(t);
+    if (!MAT[t]) MAT[t] = material(e.def);
+    const bones = BONES.map(([name, , o]) => { const b = new THREE.Bone(); b.name = name; b.position.set(...o); return b; });
+    BONES.forEach(([, p], i) => { if (p >= 0) bones[p].add(bones[i]); });
+    const mesh = new THREE.SkinnedMesh(GEO[t], MAT[t]);
+    mesh.add(bones[0]); mesh.bind(new THREE.Skeleton(bones));
+    mesh.castShadow = true; mesh.frustumCulled = false;
+    mesh.userData.u = new THREE.Vector4(0, 0, -100, 0);
+    const holder = new THREE.Group(); holder.add(mesh); holder.scale.setScalar(e.scale);
+    this.root.add(holder);
+    const A = { e, holder, mesh, bones: Object.fromEntries(bones.map((b) => [b.name, b])), phase: Math.random() * 6, yaw: e.yaw, jolt: [0, 0], strike: 0, shoot: 0, pos: new THREE.Vector3(...e.body.p), tumble: 0, roll: 0 };
+    this.map.set(e.id, A);
+    return A;
+  }
+  onEvent(ev) {
+    const A = this.map.get(ev.e); if (!A) return;
+    if (ev.t === 'hit' && ev.p) { const d = TMP.set(A.e.body.p[0] - ev.p[0], 0, A.e.body.p[2] - ev.p[2]).normalize(); const k = Math.min(1, 0.25 + (ev.dmg || 10) / 60); A.jolt[0] += d.x * k; A.jolt[1] += d.z * k; }
+    if (ev.t === 'eshot') A.shoot = 1;
+    if (ev.t === 'windup') A.windKind = ev.kind || 'melee';
+  }
+  // world position of a bone (for muzzle flashes, shards, fire)
+  bonePos(id, name, out = new THREE.Vector3()) { const A = this.map.get(id); if (!A) return null; return A.bones[name].getWorldPosition(out); }
+  update(dt, alpha, camPos) {
+    const sim = this.sim;
+    for (const e of sim.enemies) {
+      let A = this.map.get(e.id);
+      if (!A) { if (!e.alive) continue; A = this.make(e); }
+      if (!e.alive) { if (A.holder.visible) { A.holder.visible = false; } continue; }
+      this.animate(A, e, dt, alpha, camPos);
+    }
+    // remove actors for enemies that left the list
+    if (this.map.size > sim.enemies.length) { const ids = new Set(sim.enemies.map((e) => e.id)); for (const [id, A] of this.map) if (!ids.has(id)) { this.root.remove(A.holder); this.map.delete(id); } }
+  }
+  animate(A, e, dt, alpha, camPos) {
+    const B = A.bones, b = e.body, H = A.holder;
+    const pp = e._pp || b.p;
+    H.position.set(pp[0] + (b.p[0] - pp[0]) * alpha, pp[1] + (b.p[1] - pp[1]) * alpha, pp[2] + (b.p[2] - pp[2]) * alpha);
+    // smooth yaw
+    let dy = e.yaw - A.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; A.yaw += dy * Math.min(1, dt * 14);
+    const sp = Math.hypot(b.v[0], b.v[2]);
+    const air = e.state === 'air', flt = e.st.float > 0, burning = e.st.burn > 0;
+    // tumble when knocked into the air / floating
+    A.tumble = air || flt ? (e.airRot || 0) : A.tumble * Math.max(0, 1 - dt * 10);
+    H.rotation.set(A.tumble * 0.9, A.yaw, Math.sin(A.tumble * 0.7) * 0.4 * (air || flt ? 1 : 0), 'YXZ');
+    // uniforms: flash, burn glow, dissolve height, damage
+    const u = A.mesh.userData.u;
+    u.x = e.flash > 0 ? 1 : u.x * Math.max(0, 1 - dt * 20);
+    u.y += ((burning ? 1 : e.st.heat * 0.6) - u.y) * Math.min(1, dt * 6);
+    u.z = e.spawnT > 0 ? H.position.y - 0.1 + (1 - e.spawnT / 0.75) * 2.2 * e.scale : 1e4;
+    u.w = 1 - Math.max(0, e.hp) / e.maxHp;
+    // locomotion phase
+    const stride = e.def.id === 'brute' ? 2.4 : 1.7;
+    A.phase += sp * dt / stride * Math.PI;
+    const run = Math.min(1, sp / 6), walk = Math.min(1, sp / 2);
+    const ph = A.phase, s = Math.sin(ph), c = Math.cos(ph);
+    // target pose (radians), starting from idle breathing
+    const breathe = Math.sin(performance.now() * 0.002 + e.id) * 0.03;
+    const T = {};
+    const set = (n, x = 0, y = 0, z = 0) => (T[n] = [x, y, z]);
+    const lean = e.def.id === 'runner' ? 0.35 : e.def.id === 'brute' ? 0.2 : 0.08;
+    set('spine', lean * (0.4 + run * 0.6) + breathe, s * 0.12 * run, 0);
+    set('chest', 0.05 * run + breathe, -s * 0.18 * run, 0);
+    set('neck', -lean * 0.6, 0, 0); set('head', -0.1 * run, 0, 0);
+    set('armR', -s * 0.9 * walk, 0, -0.12); set('armL', s * 0.9 * walk, 0, 0.12);
+    set('foreR', 0.4 + 0.6 * run + Math.max(0, -s) * 0.4, 0, 0); set('foreL', 0.4 + 0.6 * run + Math.max(0, s) * 0.4, 0, 0);
+    set('thighR', s * 0.85 * walk, 0, 0); set('thighL', -s * 0.85 * walk, 0, 0);
+    set('shinR', -Math.max(0, c) * 1.3 * walk - 0.1, 0, 0); set('shinL', -Math.max(0, -c) * 1.3 * walk - 0.1, 0, 0);
+    set('footR', 0.2 * walk * c, 0, 0); set('footL', -0.2 * walk * c, 0, 0);
+    let hipsY = Math.abs(s) * 0.06 * run - 0.04 * run;
+    // ---- overlays
+    if (e.def.id === 'gunner' && e.aware) { // gun arm aims at the target
+      const T0 = this.sim.player(e.target); let pitch = 0;
+      if (T0) { const dx = T0.body.p[0] - b.p[0], dz = T0.body.p[2] - b.p[2], dyy = T0.body.p[1] + 1.1 - (b.p[1] + 1.45); pitch = Math.atan2(dyy, Math.hypot(dx, dz)); }
+      set('armR', Math.PI / 2 + pitch + A.shoot * 0.35, 0, 0); set('foreR', 0, 0, 0);
+      set('armL', 1.0, 0, 0.5); set('foreL', 1.4, 0, 0); T.chest[1] -= 0.35; T.neck[1] = 0.2;
+    }
+    if (e.tele > 0 && e.anim === 'windup' || e.slamTele > 0 || e.chargeTele > 0) { // wind-up: pull back
+      set('armR', -1.1, 0, -0.3); set('armL', -1.1, 0, 0.3); set('foreR', 1.6, 0, 0); set('foreL', 1.6, 0, 0);
+      T.spine[0] -= 0.25; T.chest[1] = 0.4; if (e.slamTele > 0) { set('armR', 2.8, 0, -0.2); set('armL', 2.8, 0, 0.2); T.spine[0] = -0.3; }
+    }
+    if (e.anim === 'strike' && e.atkT > e.def.rate * 0.7) { set('armR', 1.7, 0, -0.1); set('foreR', 0.1, 0, 0); T.spine[0] += 0.35; T.chest[1] = -0.5; }
+    if (e.charging > 0) { T.spine[0] = 0.6; set('armR', -0.4, 0, -0.6); set('armL', -0.4, 0, 0.6); }
+    if (e.stagger > 0) { T.spine[0] = -0.4; T.head[0] = -0.5; set('armR', 0.6, 0, -0.9); set('armL', 0.6, 0, 0.9); }
+    if (air || flt) { // limp tumble / spread when floating
+      const w = Math.sin(performance.now() * 0.01 + e.id);
+      set('armR', 0.5 + w * 0.6, 0, -1.2 - (flt ? 0.3 : 0)); set('armL', 0.5 - w * 0.6, 0, 1.2 + (flt ? 0.3 : 0));
+      set('thighR', 0.4 + w * 0.4, 0, -0.2); set('thighL', 0.3 - w * 0.4, 0, 0.2); set('shinR', -0.9, 0, 0); set('shinL', -0.6, 0, 0); hipsY = 0;
+    } else if (!b.onGround) { set('thighR', 1.1, 0, 0); set('thighL', 0.6, 0, 0); set('shinR', -1.6, 0, 0); set('shinL', -1.2, 0, 0); set('armR', -0.6, 0, -0.5); set('armL', -0.6, 0, 0.5); }
+    if (burning || e.st.panic > 0.2 && e.def.id !== 'brute') { // flailing
+      const w = performance.now() * 0.02 + e.id;
+      set('armR', 2.4 + Math.sin(w) * 0.6, 0, -0.4); set('armL', 2.4 + Math.cos(w) * 0.6, 0, 0.4); set('foreR', 1.2, 0, 0); set('foreL', 1.2, 0, 0); T.head[0] = -0.4;
+    }
+    if (e.spawnT > 0) { const k = e.spawnT / 0.75; T.spine[0] = 0.9 * k; T.head[0] = 0.6 * k; set('armR', 0, 0, -0.6 * k); set('armL', 0, 0, 0.6 * k); }
+    // hit jolt (decays fast) bends the torso away from the hit
+    const jl = A.jolt; jl[0] *= Math.max(0, 1 - dt * 9); jl[1] *= Math.max(0, 1 - dt * 9);
+    const cy = Math.cos(A.yaw), sy = Math.sin(A.yaw); const lx = jl[0] * cy - jl[1] * sy, lz = jl[0] * sy + jl[1] * cy;
+    T.spine[0] -= lz * 0.9; T.spine[2] = (T.spine[2] || 0) - lx * 0.9; T.head[0] -= lz * 0.5;
+    A.shoot = Math.max(0, A.shoot - dt * 6);
+    // apply with smoothing
+    const k = Math.min(1, dt * (air ? 8 : 16));
+    for (const n in T) { const bn = B[n]; bn.rotation.x += (T[n][0] - bn.rotation.x) * k; bn.rotation.y += (T[n][1] - bn.rotation.y) * k; bn.rotation.z += (T[n][2] - bn.rotation.z) * k; }
+    B.hips.position.y += (0.95 + hipsY - B.hips.position.y) * Math.min(1, dt * 12);
+  }
+}

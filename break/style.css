@@ -1,0 +1,87 @@
+@font-face{font-family:"Rakkas";font-weight:400;font-display:swap;src:url(assets/fonts/paint-ar.woff2) format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200E}
+@font-face{font-family:"Rakkas";font-weight:400;font-display:swap;src:url(assets/fonts/paint-la.woff2) format("woff2");unicode-range:U+0000-00FF,U+2010-2027,U+2190-2193}
+@font-face{font-family:"Plex";font-weight:400 500;font-display:swap;src:url(assets/fonts/plex-ar-400.woff2) format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200E}
+@font-face{font-family:"Plex";font-weight:400 500;font-display:swap;src:url(assets/fonts/plex-la-400.woff2) format("woff2");unicode-range:U+0000-00FF,U+2010-2027,U+2190-2193}
+@font-face{font-family:"Plex";font-weight:700;font-display:swap;src:url(assets/fonts/plex-ar-700.woff2) format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200E}
+@font-face{font-family:"Plex";font-weight:700;font-display:swap;src:url(assets/fonts/plex-la-700.woff2) format("woff2");unicode-range:U+0000-00FF,U+2010-2027,U+2190-2193}
+@font-face{font-family:"Ruqaa";font-weight:700;font-display:swap;src:url(assets/fonts/ruqaa-ar.woff2) format("woff2")}
+:root{color-scheme:dark;--bg:#07090c;--ink:#eef2f0;--dim:#9aa7ab;--hot:#ff5a2e;--gold:#ffc65a;--cold:#7fd8ff;--line:#2a343b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.5 "Plex",Tahoma,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;inset:0;pointer-events:none}
+#boot{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:var(--bg);transition:opacity .5s}
+#boot .t{font:64px/1 "Rakkas",serif;letter-spacing:0}
+#boot .s{font:28px/1.4 "Ruqaa",serif;color:var(--hot);margin-top:6px}
+#boot .bar{width:220px;height:3px;background:#1a2126;margin:22px auto 0;overflow:hidden}
+#boot .bar i{display:block;height:100%;width:0;background:var(--hot);transition:width .2s}
+#boot.gone{opacity:0;pointer-events:none}
+/* ---------- HUD ---------- */
+#hudroot{position:fixed;inset:0;pointer-events:none;font-family:"Plex",sans-serif}
+body.inmenu #hudroot{display:none}
+.hud{position:absolute;inset:0;--g:8px}
+.xh{position:absolute;left:50%;top:50%;width:0;height:0}
+.xh i{position:absolute;background:#fff;box-shadow:0 0 2px #000a;border-radius:1px;transition:transform .05s}
+.xh i:nth-child(1){width:2px;height:9px;left:-1px;bottom:var(--g)}
+.xh i:nth-child(2){width:2px;height:9px;left:-1px;top:var(--g)}
+.xh i:nth-child(3){height:2px;width:9px;top:-1px;right:var(--g)}
+.xh i:nth-child(4){height:2px;width:9px;top:-1px;left:var(--g)}
+.hm{position:absolute;left:-14px;top:-14px;width:28px;height:28px;opacity:0;transform:scale(.6) rotate(45deg);transition:opacity .08s,transform .08s}
+.hm:before,.hm:after{content:"";position:absolute;background:#fff;left:13px;top:0;width:2px;height:28px;box-shadow:0 0 3px #000}
+.hm:after{transform:rotate(90deg)}
+.hm.on{opacity:1;transform:scale(1) rotate(45deg)}
+.hm.head:before,.hm.head:after{background:var(--gold)}
+.hm.kill{transform:scale(1.35) rotate(45deg)}.hm.kill:before,.hm.kill:after{background:var(--hot);width:3px}
+.rule{position:absolute;width:86px;height:86px;left:-43px;top:-43px;transform:rotate(-90deg)}
+.rule circle{fill:none;stroke:var(--hot);stroke-width:4;stroke-dasharray:251;stroke-dashoffset:251;transition:opacity .2s;filter:drop-shadow(0 0 4px var(--hot))}
+.dmg{position:absolute;left:50%;top:50%}
+.dmg .arc{position:absolute;left:-90px;top:-90px;width:180px;height:180px;border-radius:50%;border-top:6px solid #ff2a1a;opacity:.9;animation:arc .9s forwards;filter:drop-shadow(0 0 6px #f00)}
+@keyframes arc{to{opacity:0}}
+.top{position:absolute;top:14px;left:0;right:0;text-align:center;text-shadow:0 2px 6px #000}
+.top .wave{font:30px/1 "Rakkas",serif;color:var(--ink)}
+.top .obj{font-size:15px;color:var(--dim);margin-top:4px}
+.msg{position:absolute;top:24%;left:0;right:0;text-align:center;opacity:0;transform:translateY(10px);transition:opacity .25s,transform .25s;text-shadow:0 3px 10px #000}
+.msg.on{opacity:1;transform:none}
+.msg b{display:block;font:44px/1.15 "Rakkas",serif}
+.msg small{display:block;font-size:17px;color:var(--dim);max-width:560px;margin:6px auto 0}
+.msg.reward b{color:var(--gold)}
+.msg.big b{font-size:64px}.msg.dead b{color:var(--hot)}
+.warn{position:absolute;top:60%;left:0;right:0;text-align:center;font:34px/1 "Ruqaa",serif;color:var(--hot);opacity:0;transition:opacity .15s;text-shadow:0 0 12px #f40}
+.warn.on{opacity:1;animation:pulse .5s infinite alternate}.warn.burn{color:#fff}
+@keyframes pulse{to{transform:scale(1.12)}}
+.feed{position:absolute;top:34%;right:calc(50% + 70px);display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.feed .f{font-size:17px;color:var(--ink);text-shadow:0 2px 6px #000;transition:opacity .5s,transform .5s}.feed .f.out{opacity:0;transform:translateY(-8px)}
+.feed .f.combo b{font:28px/1 "Rakkas",serif;color:var(--gold)}
+.hp{position:absolute;bottom:26px;right:28px;display:flex;align-items:center;gap:10px;font:26px/1 "Rakkas",serif;text-shadow:0 2px 6px #000}
+.hpbar{position:relative;width:240px;height:10px;background:#0009;border:1px solid #fff3;transform:skewX(-14deg)}
+.hpbar div{position:absolute;top:0;bottom:0;right:0}
+#hpg{background:#fff6}#hpf{background:linear-gradient(90deg,#e8f2ee,#fff);z-index:1}#hpf.low{background:var(--hot)}
+.ammo{position:absolute;bottom:22px;left:28px;display:flex;align-items:baseline;gap:8px;text-shadow:0 2px 6px #000;direction:rtl}
+.ammo .wname{font-size:16px;color:var(--dim)}.ammo .mag{font:44px/1 "Rakkas",serif}.ammo .mag.low{color:var(--hot)}.ammo .res{font-size:18px;color:var(--dim)}
+.powers{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);display:flex;gap:10px;direction:ltr}
+.pw{position:relative;width:52px;height:52px;border:1px solid #fff4;background:#0008;border-radius:10px;overflow:hidden}
+.pw .ic{position:absolute;inset:9px;color:var(--c);fill:var(--c)}.pw .ic svg{width:100%;height:100%}
+.pw .cd{position:absolute;left:0;right:0;bottom:0;background:#000b}
+.pw kbd{position:absolute;bottom:1px;left:3px;font:11px/1 monospace;color:#fffa}
+.pw.locked{opacity:.25}.pw.ready{border-color:#fffb;box-shadow:0 0 12px #fff3}
+.shards{position:absolute;top:18px;left:24px;font:20px/1 "Rakkas",serif;color:var(--cold);text-shadow:0 2px 6px #000}.shards i{font-style:normal}
+.down{position:absolute;top:66%;left:0;right:0;text-align:center;font-size:20px;color:var(--gold);text-shadow:0 2px 6px #000}
+.fade{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .6s}.fade.on{opacity:.55}
+/* ---------- menus ---------- */
+.menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;pointer-events:auto;background:radial-gradient(ellipse at center,#0000 0%,#0006 60%,#000c 100%);text-align:center}
+.menu.hidden{display:none}
+.menu .logo .t{font:clamp(48px,9vw,110px)/1 "Rakkas",serif;text-shadow:0 6px 30px #000}
+.menu .logo .s{font:clamp(30px,5vw,60px)/1.2 "Ruqaa",serif;color:var(--hot);text-shadow:0 0 20px #f408}
+.menu .tag{max-width:560px;color:#dfe6e4;font-size:18px;text-shadow:0 2px 8px #000}
+.menu .h{font:44px/1 "Rakkas",serif}
+.menu .btns{display:flex;flex-direction:column;gap:10px;min-width:280px}
+.menu button{font:600 19px/1 "Plex",sans-serif;padding:14px 22px;border:1px solid #fff3;background:#0b0f13cc;color:var(--ink);border-radius:8px;cursor:pointer;transition:background .15s,transform .1s}
+.menu button:hover{background:#1b2228}.menu button:active{transform:scale(.98)}
+.menu button.main{background:var(--hot);border-color:var(--hot);color:#140600}.menu button.main:hover{background:#ff7a50}
+.menu .foot{position:absolute;bottom:18px;color:var(--dim);font-size:13px}
+.menu.card{background:#05070acc}
+.menu label{display:flex;justify-content:space-between;align-items:center;gap:20px;width:360px;font-size:17px}
+.menu select,.menu input[type=range]{width:180px}
+.keys{border-collapse:collapse;font-size:16px}.keys td{padding:6px 14px;border-bottom:1px solid #fff1;text-align:right}
+kbd{display:inline-block;min-width:24px;padding:2px 6px;margin:0 2px;border:1px solid #fff4;border-bottom-width:2px;border-radius:4px;font:13px/1.3 monospace;direction:ltr}
+.menu .note{color:var(--dim);font-size:14px}

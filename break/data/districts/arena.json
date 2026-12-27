@@ -1,0 +1,19 @@
+{
+ "id": "arena", "name": "ساحة الاختبار",
+ "_doc": "ساحة المرحلة 3: سلاحين، عدوين، قوة الحارس. قاعدة الحي: اللي يقف يولّع (للكل).",
+ "rule": { "id": "still", "stillSpeed": 1.2, "playerHeatTime": 1.7, "enemyHeatTime": 2.6, "dps": 14, "cool": 2.2 },
+ "arena": {
+  "rest": 5,
+  "waves": [
+   { "runner": 5 },
+   { "runner": 5, "gunner": 2 },
+   { "runner": 6, "gunner": 3 },
+   { "runner": 6, "gunner": 4, "brute": 1 },
+   { "runner": 9, "gunner": 4 },
+   { "runner": 8, "gunner": 6 },
+   { "runner": 10, "gunner": 5, "brute": 1 }
+  ],
+  "rewards": { "1": { "weapon": "roar" }, "2": { "power": "burn" }, "4": { "what": "dash3" }, "6": { "what": "djump" } }
+ },
+ "spaces": [ { "id": "arena", "gen": "arena", "at": [0, 0, 0], "size": { "w": 46, "d": 46, "h": 8 } } ]
+}
