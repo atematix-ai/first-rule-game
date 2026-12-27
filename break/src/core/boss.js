@@ -84,7 +84,7 @@ export class Boss {
       }
     }
     const wl = Math.hypot(wx, wz); if (wl > 1e-3) { wx /= wl; wz /= wl; }
-    b.v[0] += (wx * sp - b.v[0]) * Math.min(1, dt * 5); b.v[2] += (wz * sp - b.v[2]) * Math.min(1, dt * 5); b.v[1] -= 23 * dt;
+    b.v[0] += (wx * sp - b.v[0]) * Math.min(1, dt * 5); b.v[2] += (wz * sp - b.v[2]) * Math.min(1, dt * 5); b.v[1] -= sim.g * dt;
     sim.world.move(b, dt);
     if (this.atk?.kind !== 'charge' || !this.atk.go) this.face(dt);
     if (b.p[1] < -20) { b.p = [...this.mk('bossLow').p]; b.v = [0, 0, 0]; }

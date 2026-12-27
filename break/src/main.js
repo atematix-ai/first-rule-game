@@ -6,6 +6,8 @@ import { Sim } from './core/sim.js';
 import { Bot } from './core/bot.js';
 import { WorldView } from './render/world.js';
 import { MissionView } from './render/missionview.js';
+import { SystemView } from './render/systemview.js';
+import * as SAVE from './ui/save.js';
 import { Actors } from './render/actors.js';
 import { FX } from './render/fx.js';
 import { View } from './render/view.js';
@@ -23,7 +25,7 @@ const progress = (k) => { if (bootBar) bootBar.style.width = (k * 100).toFixed(0
 class Game {
   constructor(gfx, data, audio, input, o) {
     this.gfx = gfx; this.D = data; this.audio = audio; this.input = input; this.o = o;
-    this.sim = new Sim(data, { seed: o.seed ?? (Math.random() * 1e6 | 0), difficulty: o.diff || 'normal', level: o.level || 'arena', god: qs.has('god'), unlockAll: qs.has('all') });
+    this.sim = new Sim(data, { seed: o.seed ?? (Math.random() * 1e6 | 0), difficulty: o.diff || 'normal', level: o.level || 'arena', god: qs.has('god'), unlockAll: qs.has('all'), space: o.space || qs.get('space') || undefined });
     this.pid = this.sim.addPlayer('p1', o.char || 'layla');
     this.bots = [];
     if (o.attract || o.bot) this.bots.push(new Bot(this.sim, this.pid, { skill: 0.75 }));
@@ -32,6 +34,7 @@ class Game {
     this.actors = new Actors(gfx, this.sim);
     this.fx = new FX(gfx, this.sim, this.actors);
     this.mview = this.sim.mission ? new MissionView(gfx, this.sim, this.world, this.fx) : null;
+    this.sview = this.o.level === 'd5' ? new SystemView(gfx, this.sim, this.fx) : null;
     if (!o.attract) { audio.rain(!!this.world.look.rain); this.world.onFlash = () => setTimeout(() => audio.play('thunder', null, { vol: 0.7 + Math.random() * 0.3, rate: 0.85 + Math.random() * 0.3, rev: 0.3 }), 300 + Math.random() * 1500); }
     this.view = new View(gfx, this.sim, this.pid, data);
     this.view.vm.visible = !o.attract;
@@ -86,7 +89,7 @@ class Game {
     this.actors.update(dt, alpha, this.gfx.cam.position);
     this.projectiles();
     this.fx.update(dt, this.gfx.cam);
-    this.world.update(dt, this.t, this.gfx.cam); this.mview?.update(dt, this.t, this.gfx.cam);
+    this.world.update(dt, this.t, this.gfx.cam); this.mview?.update(dt, this.t, this.gfx.cam); this.sview?.update(dt, this.t, this.gfx.cam);
     this.hud?.update(dt, this.gfx.cam);
     // under a roof: no rain drops, muffled rain
     if (this.world.rain && (this.roofT = (this.roofT || 0) - dt) <= 0) {
@@ -112,9 +115,15 @@ class Game {
     }
   }
   projectiles() {
+    // pylon threads: a stream of light from the pylon's eye to each clone it protects
+    if ((this.linkT = (this.linkT || 0) + 1) % 2 === 0) for (const e of this.sim.enemies) if (e.alive && e.linked?.length) for (const id of e.linked) {
+      const o = this.sim.enemies.find((x) => x.id === id); if (!o?.alive) continue;
+      const a = [e.body.p[0], e.body.p[1] + 2.3, e.body.p[2]], b = [o.body.p[0], o.body.p[1] + 1.1, o.body.p[2]], k = Math.random();
+      this.fx.spark.add({ p: [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k], v: [(b[0] - a[0]) * 0.8, (b[1] - a[1]) * 0.8, (b[2] - a[2]) * 0.8], life: 0.25, t: 0, s0: 0.06, s1: 0.03, stretch: 0.03, c: [0.5, 0.9, 1], a: 2 });
+    }
     for (const p of this.sim.proj) {
       if (p.owner === 'enemy') {
-        const col = p.kind === 'snipe' ? [1, 0.2, 0.15] : p.kind === 'firebomb' ? [1, 0.5, 0.1] : [1, 0.25, 0.2];
+        const col = p.kind === 'snipe' ? [1, 0.2, 0.15] : p.kind === 'firebomb' ? [1, 0.5, 0.1] : p.kind === 'needle' ? [1, 0.85, 0.25] : p.kind === 'copy' ? [0.6, 0.9, 1] : p.kind === 'note' ? [1, 0.8, 0.4] : [1, 0.25, 0.2];
         const sp = Math.hypot(...p.v) || 1;
         this.fx.spark.add({ p: [...p.p], v: p.v.map((x) => x * 0.001), life: 0.017, t: 0, s0: 0.07, s1: 0.07, stretch: 0, c: col, a: 2 });
         this.fx.spark.add({ p: [p.p[0] - p.v[0] / sp * 0.6, p.p[1] - p.v[1] / sp * 0.6, p.p[2] - p.v[2] / sp * 0.6], v: p.v.map((x) => x / sp * 30), life: 0.017, t: 0, s0: 0.04, s1: 0.04, stretch: 0.04, c: col, a: 1.5 });
@@ -137,13 +146,13 @@ class Game {
   // sim events -> sound, effects, camera, HUD
   react(ev) {
     const A = this.audio, F = this.fx, me = ev.who === this.pid;
-    this.view.onEvent(ev); this.hud?.onEvent(ev); this.actors.onEvent(ev); this.world.onEvent(ev); this.mview?.onEvent(ev);
+    this.view.onEvent(ev); this.hud?.onEvent(ev); this.actors.onEvent(ev); this.world.onEvent(ev); this.mview?.onEvent(ev); this.sview?.onEvent(ev);
     const W = ev.w ? this.sim.W[ev.w] : null;
     const ST = this.stats ||= { kills: 0, deaths: 0, combos: 0 };
     if (ev.t === 'kill' && ev.by === this.pid) ST.kills++;
     if (ev.t === 'pdeath' && me) ST.deaths++;
     if (ev.t === 'combo' && me) ST.combos++;
-    if (ev.t === 'mission' && ev.what === 'done' && !this.o.bot && !this.o.attract) setTimeout(() => this.onMissionDone?.({ ...ST, time: this.sim.time }), 600);
+    if (ev.t === 'mission' && ev.what === 'done' && !this.o.bot && !this.o.attract) setTimeout(() => this.onMissionDone?.({ ...ST, time: this.sim.time, level: this.o.level, ending: this.sim.stats.ending }), 600);
     switch (ev.t) {
       case 'space': { const amb = this.sim.mission?.def?.spaces?.[ev.i]?.amb; if (amb) A.amb(amb, 0.5); if (ev.i > 0) A.play('space_in', null, { vol: 0.5, rev: 0 }); break; }
       case 'goal': A.play('goal', null, { vol: 0.5, rev: 0 }); break;
@@ -151,6 +160,31 @@ class Game {
       case 'grp': if (ev.act === 'fall' || ev.act === 'blast') { const G = this.world.groups[ev.id]; const p = G ? [G.pivot.x, G.pivot.y, G.pivot.z] : null; A.play('crash', p, { vol: 1, ref: 8 }); if (p) { F.puff(p, 10, [0.5, 0.46, 0.42], 2.5, 1, 3); this.view.addTrauma(0.4); } } else if (ev.act === 'open') { const G = this.world.groups[ev.id]; A.play('motor', G ? [G.pivot.x, G.pivot.y, G.pivot.z] : null, { vol: 0.6 }); } break;
       case 'flood': A.play('water_rush', null, { vol: 0.8 }); break;
       case 'retreat': F.puff(ev.p, 8, [0.4, 0.4, 0.42], 1.2, 0.8, 2); break;
+      // district rules and the new clones
+      case 'toll': A.play('bell_toll', null, { vol: 1 }); this.view.addTrauma(0.35); this.hud?.flash?.('الجرس دقّ — موجة قادمة', 2.5); break;
+      case 'rule': { const RN = { still: 'ممنوع الوقوف', sound: 'ممنوع الصوت', lowgrav: 'لا جاذبية', reflect: 'كل ضربة ترتدّ' }; A.play('rule_shift', null, { vol: 0.8 }); this.hud?.ruleCard?.(RN[ev.id] || ''); this.world.setRuleTint?.(ev.id); break; }
+      case 'rulewarnshift': A.play('hand_tick', null, { vol: 0.6 }); break;
+      // district 5: the System's heart
+      case 'sysrule': this.world.setRuleTint?.(ev.id); break;
+      case 'sysmask': { const MN = { guard: 'قناع الحارس', bell: 'قناع الجرس', scale: 'قناع الميزان', mirror: 'قناع المرآة' }; A.play('bell_toll', null, { vol: 0.5, rate: 1.4 }); this.hud?.flash?.(MN[ev.who] || '', 1.4); this.view.addTrauma(0.25); break; }
+      case 'bridgefold': A.play('crash', null, { vol: 1, rate: 0.6 }); A.play('creak', null, { vol: 0.9 }); this.view.addTrauma(0.7); this.hud?.flash?.('الجسر يُطوى خلفكم!', 2); break;
+      case 'gravflip': if (ev.on) { A.play('rule_shift', null, { vol: 1, rate: 0.6 }); this.view.addTrauma(0.5); this.hud?.flash?.('الجاذبية تنقلب!', 1.8); } else { A.play('land', null, { vol: 1, rate: 0.7 }); this.view.addTrauma(0.4); } break;
+      case 'spill': F.puff([ev.p[0], ev.p[1] + 0.6, ev.p[2]], 14, [0.55, 0.85, 0.65], 2.2, 1.4, 3); A.play('water_rush', ev.p, { vol: 0.7 }); break;
+      case 'lineson': A.play('motor', null, { vol: 0.5 }); break;
+      case 'linesstop': A.play('rule_warn', null, { vol: 0.6, rate: 0.6 }); this.hud?.flash?.('توقّفت الخطوط', 1.8); break;
+      case 'roomstretch': A.play('crash', null, { vol: 0.8, rate: 0.5 }); A.play('wind_gust', null, { vol: 0.8 }); this.view.addTrauma(0.4); this.world.roomCold?.(); break;
+      case 'spinerule': break;
+      case 'spinebreak': A.play('crash', null, { vol: 0.9, rate: 0.7 }); this.view.addTrauma(0.5); this.hud?.flash?.('المنصّات تتفكّك!', 1.8); break;
+      case 'heartopen': A.play('rule_shift', null, { vol: 1, rate: 0.5 }); this.view.addTrauma(0.8); this.hud?.flash?.('القلب ينفتح… آدم في داخله', 3); break;
+      case 'enginerise': A.play('motor', ev.p, { vol: 0.9, rate: 0.7 }); break;
+      case 'adamhold': if (ev.on) this.hud?.flash?.('تمسّك به!', 1.2); break;
+      case 'ending': A.play('rule_shift', null, { vol: 1, rate: ev.id === 'together' ? 1.2 : 0.4 }); this.view.addTrauma(ev.id === 'free' ? 1 : 0.5); break;
+      case 'pulledup': break;
+      case 'reflect': if (ev.to) F.tracer(ev.p, ev.to, [0.7, 0.9, 1], 0.03, 0.12); F.sparks(ev.p, 8, null, [0.8, 0.95, 1], 7); A.play('ting', ev.p, { vol: 0.9, ref: 6 }); if (ev.crack) A.play('glass', ev.p, { vol: 0.7, ref: 6 }); break;
+      case 'shell': { const e = this.sim.enemies.find((x) => x.id === ev.e); if (e && ev.crack) { A.play('glass', e.body.p, { vol: 0.6, ref: 5 }); F.sparks([e.body.p[0], e.body.p[1] + 1.2, e.body.p[2]], 10, null, [0.8, 0.95, 1], 6); } break; }
+      case 'called': A.play('hand_bell', ev.p, { vol: 0.9, ref: 8 }); F.puff(ev.p, 6, [0.9, 0.75, 0.4], 1.2, 1.2, 0.8); break;
+      case 'blink': F.puff([ev.a[0], ev.a[1] + 1, ev.a[2]], 6, [0.6, 0.8, 0.9], 0.9, 0.5, 0.6); F.puff([ev.b[0], ev.b[1] + 1, ev.b[2]], 6, [0.6, 0.8, 0.9], 0.9, 0.5, 0.6); A.play('blink', ev.b, { vol: 0.9, ref: 5 }); break;
+      case 'dash': { const e = this.sim.enemies.find((x) => x.id === ev.e); if (e) A.play('dash', e.body.p, { vol: 0.5, ref: 6 }); break; }
       case 'eshock': A.play('zap', ev.p, { vol: 1, ref: 6 }); break;
       case 'zipon': A.play('zip', null, { vol: 0.7, rev: 0 }); break;
       case 'elev': if (ev.moving) A.play('motor', ev.p, { vol: 0.7 }); break;
@@ -158,7 +192,35 @@ class Game {
       case 'fwstop': if (this.fwLoop) { this.fwLoop.g.gain.setTargetAtTime(0, A.ctx.currentTime, 0.5); const L = this.fwLoop; setTimeout(() => { try { L.s.stop(); } catch { } }, 3000); this.fwLoop = null; } break;
       case 'boss': A.play('clock_strike', null, { vol: 0.9 }); setTimeout(() => A.play('boss_roar', null, { vol: 0.9 }), 900); A.setIntensity(2); break;
       case 'bossroar': A.play('boss_roar', null, { vol: 0.8 }); break;
-      case 'bosswave': A.play('boss_slam', ev.p, { vol: 1, ref: 10 }); this.view.addTrauma(0.6); break;
+      case 'bosswave': if (ev.kind === 'toll' || ev.kind === 'high') A.play('bell_toll', ev.p, { vol: 1, ref: 12, rate: ev.hi ? 1.5 : 1 }); else A.play('boss_slam', ev.p, { vol: 1, ref: 10 }); this.view.addTrauma(0.6); break;
+      case 'bossnote': this.hud?.flash?.(ev.hi ? 'انخفض!' : 'اقفز!', 0.8); break;
+      case 'crackwarn': A.play('creak', ev.p, { vol: 1, ref: 10 }); F.puff([ev.p[0], ev.p[1] + 6, ev.p[2]], 8, [0.6, 0.55, 0.5], 1.5, 1, 2); break;
+      case 'bellsilence': A.play('bell_toll', ev.p, { vol: 1, rate: 0.5 }); this.hud?.flash?.('صمت', 2.5); break;
+      case 'bosscrate': A.play('wind_gust', ev.from, { vol: 0.8, ref: 10 }); break;
+      case 'bosscrateland': A.play('crash', ev.p, { vol: 1, ref: 12 }); break;
+      case 'bosshook': F.tracer(ev.from, ev.to, [0.9, 0.9, 0.95], 0.06, 0.35); A.play(ev.hit ? 'zip' : 'dash', ev.to, { vol: 0.9, ref: 8 }); if (ev.hit) this.hud?.flash?.('الخطّاف!', 0.8); break;
+      case 'lurch': A.play('creak', null, { vol: 1, rate: 0.7 }); this.view.addTrauma(0.9); break;
+      case 'creak': A.play('creak', ev.p, { vol: 1, ref: 12 }); break;
+      case 'gravnear0': A.play('rule_shift', null, { vol: 1, rate: 0.6 }); this.hud?.flash?.('الجاذبية تكاد تختفي', 2.5); break;
+      case 'scalefloat': A.play('wind_gust', ev.p, { vol: 1 }); break;
+      case 'linkhit': F.tracer(ev.p, ev.to, [0.75, 0.95, 1], 0.025, 0.14); break;
+      case 'mirrorhint': this.hud?.flash?.('ضربتك ارتدّت عليك! اضرب الانعكاسات', 2.6); break;
+      case 'mimage': F.glow([ev.p[0], ev.p[1] + 2, ev.p[2]], [0.7, 0.9, 1], 3, 0.6); A.play('blink', ev.p, { vol: 0.7, ref: 6 }); break;
+      case 'sprinkle': A.play('water_rush', null, { vol: 0.6 }); A.play('rule_warn', null, { vol: 0.8 }); this.hud?.flash?.('الرشّاشات! الماء يكشف الأشباح', 2.2); break;
+      case 'coolfail': A.play('rule_warn', null, { vol: 1 }); A.play('wind_gust', ev.p, { vol: 1, rate: 0.7 }); this.hud?.flash?.('المراوح تسحبك! ابتعد عنها', 2.5); this.view.addTrauma(0.4); break;
+      case 'coolback': A.play('motor', null, { vol: 0.5, rate: 0.6 }); break;
+      case 'domeflip': A.play('rule_shift', null, { vol: 1, rate: 0.7 }); this.world.flipCity?.(this.sim.mission?.boss?.centre || [0, 0, 0]); this.view.addTrauma(0.6); this.hud?.flash?.('انقلبت القاعة', 2); break;
+      case 'domecrack': A.play('glass', null, { vol: 1, rate: 0.6 }); A.play('wind_gust', null, { vol: 1 }); this.hud?.flash?.('القبة تتشقّق!', 2); break;
+      case 'gust': A.play('wind_gust', null, { vol: 0.9 }); this.hud?.flash?.('ريح!', 0.9); this.view.addTrauma(0.15); break;
+      case 'cradlesnap': A.play('crash', ev.p, { vol: 1, ref: 10 }); this.hud?.flash?.('انقطع الحبل!', 1.4); break;
+      case 'mirrorstrike': A.play('glass', ev.p, { vol: 1, rate: 1.4, ref: 10 }); break;
+      case 'mirrorshatter': A.play('glass', ev.p, { vol: 1, rate: 0.7 }); A.play('crash', ev.p, { vol: 0.8 }); F.sparks([ev.p[0], ev.p[1] + 2.5, ev.p[2]], 60, null, [0.85, 0.95, 1], 14); this.view.addTrauma(0.7); break;
+      case 'steam': for (let i = 0; i < 6; i++) F.puff([ev.p[0], ev.p[1], ev.p[2] - i * 2], 5, [0.9, 0.92, 0.95], 1.4, 0.8, 1.6); A.play('wind_gust', ev.p, { vol: 0.9, rate: 1.6, ref: 8 }); break;
+      case 'glassrain': F.sparks([ev.p[0], ev.p[1] + 0.3, ev.p[2]], 24, null, [0.85, 0.95, 1], 8); A.play('glass', ev.p, { vol: 0.8, ref: 8 }); break;
+      case 'organ': A.play('organ', ev.p, { vol: 1, ref: 30 }); this.view.addTrauma(1); PFX.flash.value = 0.25; this.hud?.flash?.('الأرغن', 1.5); break;
+      case 'train': A.play('train', ev.p, { vol: 1, ref: 30 }); this.hud?.flash?.('قطار! ابتعدوا عن السكة', 3); break;
+      case 'quake': this.view.addTrauma(Math.min(1, (ev.k || 0.5) * 0.7)); break;
+      case 'shatter': A.play('glass', ev.p, { vol: 1, ref: 10 }); F.sparks(ev.p, Math.min(40, ev.n || 20), null, [1, 0.95, 0.85], 9); break;
       case 'bosssweep': if (ev.on !== false) A.play('flame_jet', null, { vol: 0.8 }); break;
       case 'hands': if (ev.on) { A.play('clock_strike', null, { vol: 1 }); this.handTick = 0; } break;
       case 'bossphase': A.play('clock_strike', null, { vol: 1, rate: ev.phase === 3 ? 0.8 : 1 }); A.play('boss_roar', null, { vol: 0.9 }); break;
@@ -262,7 +324,16 @@ async function boot() {
   menu.onResume = () => { input.lock(); game.paused = false; menu.hideAll(); };
   menu.onQuit = () => { start({ attract: true, seed: 7 }); menu.title(); };
   // a finished district: stats card, then again or back to the menu
-  const hookEnd = () => { if (!game || game.o.attract) return; game.onMissionDone = (st) => { game.paused = true; game.ended = true; input.unlock?.(); document.exitPointerLock?.(); game.hud?.endScreen(st, () => menu.onPlay({ level: game.o.level }), () => { game.hud.e.end.className = 'end'; menu.onQuit(); }); }; };
+  const hookEnd = () => {
+    if (!game || game.o.attract) return;
+    game.onMissionDone = (st) => {
+      game.paused = true; game.ended = true; input.unlock?.(); document.exitPointerLock?.();
+      const sv = SAVE.finish(game.o.level, st), nx = SAVE.ORDER[SAVE.ORDER.indexOf(game.o.level) + 1];
+      menu.refresh?.();
+      const close = () => { game.hud.e.end.className = 'end'; };
+      game.hud?.endScreen(st, { again: () => { close(); menu.onPlay({ level: game.o.level }); }, menu: () => { close(); menu.onQuit(); }, next: nx && sv.open.includes(nx) ? () => { close(); menu.onPlay({ level: nx }); } : null });
+    };
+  };
   const start0 = start; start = (o) => { const g = start0(o); hookEnd(); return g; };
   addEventListener('keydown', (e) => { if (['Space', 'Enter', 'Escape'].includes(e.code)) game?.skipCine(); });
   input.onUnlock = () => { if (game && !game.o.attract && !game.o.bot && !game.ended) { game.paused = true; menu.pause(); } };
@@ -292,8 +363,10 @@ async function boot() {
     input: (inp) => { game.forced = inp; },
     freeze: (on = true) => { for (const e of game.sim.enemies) e.frozen = on; },
     // silhouette test: every surface black, sky white, no fog, rain or weapon
-    sil: async () => {
-      const THREE = await import('three/webgpu'); const blk = new THREE.MeshBasicNodeMaterial({ color: 0x000000 }); const S = gfx.scene;
+    // silhouette test: black shapes on white. depth=true (interiors, no sky): grey by distance, near dark -> far light
+    sil: async (depth) => {
+      const THREE = await import('three/webgpu'); const T = await import('three/tsl'); const blk = new THREE.MeshBasicNodeMaterial({ color: 0x000000 }); const S = gfx.scene;
+      if (depth) blk.colorNode = T.vec3(T.smoothstep(1.5, 45, T.positionView.z.negate()).pow(0.8));
       S.traverse((o) => { if (o.isMesh || o.isInstancedMesh || o.isSkinnedMesh) { if (o === game.world.sky || o === game.world.rain || o.material?.blending === THREE.AdditiveBlending || o.material?.transparent) o.visible = false; else o.material = blk; } });
       S.background = new THREE.Color(0xffffff); S.fog = null; S.environment = null; game.view.vm.visible = false; game.world.farProxy && (game.world.farProxy.visible = false);
       game.sil = true; document.getElementById('hud').style.display = 'none';

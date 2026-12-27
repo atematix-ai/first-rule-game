@@ -1,0 +1,85 @@
+// Sky presets, one per district. A district's look.sky names one; everything about the sky dome,
+// fog, ambient, the main directional light and the reflection environment comes from here, so a
+// district is restyled by data, never by code. Colours are linear RGB.
+import * as THREE from 'three/webgpu';
+import { vec3, mix, smoothstep, positionWorld, mx_fractal_noise_float, uniform, time, oneMinus, max } from 'three/tsl';
+
+export const SKIES = {
+  // D1 — night rain over the market: low clouds lit orange by the city, a cold moon, lightning
+  night_rain: {
+    lo: [0.05, 0.06, 0.1], hi: [0.012, 0.016, 0.03], glow: [0.42, 0.2, 0.12], glowH: 0.35, clouds: 0.7, cloudCol: [0, 0, 0], cloudLift: 0,
+    sun: [-0.35, 0.45, -0.82], sunCol: [0.6, 0.7, 0.9], sunPow: 200, sunGain: 4, halo: 0.25,
+    fog: [0.05, 0.045, 0.08], fogDensity: 0.016, hemi: [0x5a6a90, 0x2a1a12, 0.9], light: [0x9ab0dd, 0.9], lightOff: [-14, 30, -30],
+    env: [[0.08, 0.06, 0.08], [0.03, 0.04, 0.07], [0.25, 0.12, 0.08]], envI: 0.5, lightning: true,
+  },
+  // D2 — the opera at night: clear deep-blue sky with a big moon through the high windows, warm gold inside
+  opera_night: {
+    lo: [0.025, 0.03, 0.06], hi: [0.004, 0.006, 0.018], glow: [0.18, 0.13, 0.06], glowH: 0.25, clouds: 0.25, cloudCol: [0, 0, 0], cloudLift: 0,
+    sun: [0.3, 0.55, -0.78], sunCol: [0.75, 0.8, 0.95], sunPow: 400, sunGain: 6, halo: 0.35,
+    fog: [0.04, 0.032, 0.022], fogDensity: 0.018, hemi: [0x7a6a50, 0x140e08, 0.6], light: [0xb8c8f0, 1.1], lightOff: [12, 34, -26],
+    env: [[0.12, 0.09, 0.05], [0.02, 0.02, 0.04], [0.3, 0.2, 0.08]], envI: 0.45,
+  },
+  // D3 — grey day over the floating port: bright overcast, sea haze, a pale sun behind clouds
+  port_day: {
+    lo: [0.6, 0.64, 0.68], hi: [0.36, 0.43, 0.52], glow: [0.2, 0.2, 0.18], glowH: 0.2, clouds: 0.9, cloudCol: [0.85, 0.86, 0.88], cloudLift: 0.35,
+    sun: [0.4, 0.62, -0.68], sunCol: [1.0, 0.95, 0.85], sunPow: 60, sunGain: 1.4, halo: 0.4,
+    fog: [0.62, 0.66, 0.7], fogDensity: 0.0105, hemi: [0xc8d4e4, 0x5a5650, 1.7], light: [0xfff0dc, 2.6], lightOff: [24, 40, -30],
+    env: [[0.7, 0.72, 0.75], [0.45, 0.5, 0.58], [0.2, 0.2, 0.2]], envI: 0.7,
+  },
+  // D4 — the glass tower at sunset: cold white-blue above, a low orange sun on the horizon
+  tower_dusk: {
+    lo: [0.95, 0.58, 0.36], hi: [0.28, 0.42, 0.7], glow: [0.6, 0.3, 0.15], glowH: 0.18, clouds: 0.35, cloudCol: [1.0, 0.75, 0.6], cloudLift: 0.2,
+    sun: [0.55, 0.1, -0.83], sunCol: [1.0, 0.65, 0.35], sunPow: 300, sunGain: 10, halo: 0.6,
+    fog: [0.62, 0.6, 0.68], fogDensity: 0.006, hemi: [0xdce8ff, 0x7a5a48, 0.9], light: [0xffc890, 2.4], lightOff: [30, 12, -40],
+    env: [[0.9, 0.92, 1.0], [0.4, 0.55, 0.8], [0.6, 0.35, 0.2]], envI: 0.9,
+  },
+  // D5 — the System's heart: the folded city hangs in a violet sky whose glow takes the colour of the current rule
+  core: {
+    lo: [0.2, 0.1, 0.3], hi: [0.03, 0.015, 0.07], glow: [0.4, 0.2, 0.55], glowH: 0.5, clouds: 0.8, cloudCol: [0.12, 0.05, 0.2], cloudLift: 0.1,
+    sun: [0.0, 0.85, -0.5], sunCol: [0.95, 0.85, 1.0], sunPow: 120, sunGain: 3, halo: 0.3,
+    fog: [0.14, 0.08, 0.2], fogDensity: 0.011, hemi: [0xb898ff, 0x201030, 1.0], light: [0xe8d8ff, 1.4], lightOff: [-10, 36, -20],
+    env: [[0.3, 0.2, 0.4], [0.08, 0.05, 0.15], [0.3, 0.15, 0.35]], envI: 0.55, tinted: true,
+  },
+};
+
+const v3 = (a) => vec3(a[0], a[1], a[2]);
+
+// returns { sky, lightning, tint } after adding dome, fog, env, hemi and the directional light to the scene
+export function buildSkyPreset(W, id) {
+  const g = W.g, S = g.scene, K = SKIES[id] || SKIES.night_rain, L = W.look || {};
+  const lightning = uniform(0), tint = uniform(new THREE.Color(0, 0, 0));
+  const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
+  const d = positionWorld.normalize(), y = d.y;
+  const cloud = mx_fractal_noise_float(vec3(d.x.mul(3).add(time.mul(0.01)), d.y.mul(6), d.z.mul(3)), 4, 2, 0.5).mul(0.5).add(0.5);
+  const glowH = oneMinus(smoothstep(-0.05, K.glowH, y)).pow(2);
+  let col = mix(v3(K.lo), v3(K.hi), smoothstep(0.0, 0.6, y));
+  col = col.add(v3(K.glow).mul(glowH).mul(cloud.mul(0.8).add(0.4)));
+  // clouds: day skies lift them to white, night skies darken toward the base
+  const cm = smoothstep(0.45, 0.85, cloud).mul(K.clouds).mul(smoothstep(-0.1, 0.25, y));
+  col = mix(col, v3(K.cloudCol).add(K.cloudLift), cm.mul(K.cloudLift > 0 ? 0.85 : 0.5));
+  const sd = max(d.dot(v3(K.sun).normalize()), 0);
+  col = col.add(v3(K.sunCol).mul(sd.pow(K.sunPow).mul(K.sunGain).add(sd.pow(10).mul(K.halo))).mul(oneMinus(cm.mul(0.6))));
+  if (K.lightning) col = col.add(vec3(0.5, 0.6, 1).mul(lightning).mul(cloud.mul(1.4)));
+  if (K.tinted) col = col.add(tint.mul(glowH.mul(0.9).add(cloud.mul(0.25))));
+  skyMat.colorNode = col;
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(360, 32, 16), skyMat); sky.frustumCulled = false; S.add(sky);
+  S.background = null;
+  const fc = L.fog || K.fog;
+  S.fog = new THREE.FogExp2(new THREE.Color(fc[0], fc[1], fc[2]), L.fogDensity || K.fogDensity);
+  try {
+    const envScene = new THREE.Scene(); const em = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
+    const ey = positionWorld.normalize().y;
+    em.colorNode = mix(v3(K.env[0]), v3(K.env[1]), smoothstep(-0.1, 0.5, ey)).add(v3(K.env[2]).mul(oneMinus(smoothstep(-0.05, 0.25, ey)).mul(0.5)));
+    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), em));
+    const pm = new THREE.PMREMGenerator(g.r); S.environment = pm.fromScene(envScene, 0.02).texture; S.environmentIntensity = K.envI;
+  } catch (e) { console.warn('env', e); }
+  const hemi = new THREE.HemisphereLight(K.hemi[0], K.hemi[1], K.hemi[2]); S.add(hemi);
+  const sun = new THREE.DirectionalLight(K.light[0], K.light[1]);
+  sun.position.set(...K.lightOff); S.add(sun, sun.target);
+  if (g.q.shadows) {
+    sun.castShadow = true; sun.shadow.mapSize.set(g.q.shadowMap, g.q.shadowMap);
+    const c = sun.shadow.camera; c.left = -30; c.right = 30; c.top = 30; c.bottom = -30; c.near = 1; c.far = 110;
+    sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+  }
+  return { sky, lightning: K.lightning ? lightning : null, tint, hemi, sun, sunOff: K.lightOff, hemiBase: K.hemi[2] };
+}

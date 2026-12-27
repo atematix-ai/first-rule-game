@@ -101,7 +101,9 @@ function fire(sim, P, W, S) {
   P.rec[0] += W.recoil.pitch * DEG * (0.85 + sim.rng.next() * 0.3);
   P.rec[1] += W.recoil.yaw * DEG * (sim.rng.next() * 2 - 1);
   sim.emit({ t: 'shot', who: P.id, w: W.id, p: eye, d, ends, spin: A.spin });
-  if (!W.silent) sim.noise(eye, W.id === 'roar' || W.id === 'rail' ? 45 : 32, P.id);
+  if (!W.silent) sim.noise(eye, W.id === 'roar' || W.id === 'rail' ? 45 : 32, P.id, W.id);
+  // low gravity: every shot pushes you back (rocket-jump by shooting the floor)
+  if (sim.rule?.id === 'lowgrav') { const k = (W.push ?? Math.min(9, (W.dmg || 10) * (W.pellets || 1) / 22)) * (b.onGround ? 0.35 : 1); b.v[0] -= d[0] * k; b.v[1] -= d[1] * k; b.v[2] -= d[2] * k; if (d[1] < -0.5 && k > 2) b.onGround = false; }
 }
 
 // one hitscan ray, possibly piercing; returns end point [x,y,z,kind]

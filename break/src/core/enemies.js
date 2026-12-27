@@ -28,7 +28,7 @@ export function stepEnemies(sim, dt) {
   const D = sim.D;
   for (const e of sim.enemies) {
     if (!e.alive) { e.deadT += dt; continue; }
-    e.flash = Math.max(0, e.flash - dt); e.hitT += dt; e.kickT = Math.max(0, (e.kickT || 0) - dt);
+    e.flash = Math.max(0, e.flash - dt); e.hitT += dt; e.kickT = Math.max(0, (e.kickT || 0) - dt); if (e.buff > 0) e.buff -= dt;
     if (e.spawnT > 0) { e.spawnT -= dt; continue; }
     if (e.boss) continue;
     statusTick(sim, e, dt);
@@ -82,7 +82,7 @@ function floatTick(sim, e, dt) {
 
 function airTick(sim, e, dt) {
   const b = e.body; e.airT += dt;
-  b.v[1] -= 23 * dt;
+  b.v[1] -= sim.g * dt;
   const sp = Math.hypot(b.v[0], b.v[2]);
   const before = [...b.p];
   sim.world.move(b, dt);
@@ -211,7 +211,7 @@ function moveBody(sim, e, dt) {
     if (dl > acc) { b.v[0] += dvx / dl * acc; b.v[2] += dvz / dl * acc; } else { b.v[0] = wx; b.v[2] = wz; }
     if (e.jump) { b.v[1] = e.jump; b.onGround = false; e.jump = 0; }
   } else { b.v[0] += (wx - b.v[0]) * dt * 1.2; b.v[2] += (wz - b.v[2]) * dt * 1.2; }
-  b.v[1] -= 23 * dt;
+  b.v[1] -= sim.g * dt;
   sim.world.move(b, dt);
   e.jump = 0;
   const sp = Math.hypot(b.v[0], b.v[2]);
@@ -228,7 +228,7 @@ function moveBody(sim, e, dt) {
 }
 
 // ---------------------------------------------------------------- attacks
-function enemyShot(sim, e, T, o) {
+export function enemyShot(sim, e, T, o) {
   const from = [e.body.p[0] - Math.sin(e.yaw) * 0.4, e.body.p[1] + e.body.h * 0.78, e.body.p[2] - Math.cos(e.yaw) * 0.4];
   const tb = T.body;
   // lead the target a bit, add error
@@ -237,6 +237,8 @@ function enemyShot(sim, e, T, o) {
   let dx = tgt[0] - from[0], dy = tgt[1] - from[1], dz = tgt[2] - from[2]; const dl = Math.hypot(dx, dy, dz);
   const err = (1 - (o.acc ?? e.def.acc ?? 0.7) * sim.mods.enemyAcc) * 0.16 * (1 + Math.hypot(tb.v[0], tb.v[2]) / 12) * (o.accMult ? 1 / o.accMult : 1);
   dx = dx / dl + (sim.rng.next() - 0.5) * err * 2; dy = dy / dl + (sim.rng.next() - 0.5) * err; dz = dz / dl + (sim.rng.next() - 0.5) * err * 2;
+  if (o.yawOff) { const c = Math.cos(o.yawOff), s = Math.sin(o.yawOff), x = dx * c - dz * s; dz = dx * s + dz * c; dx = x; }
+  if (o.fromP) from.splice(0, 3, ...o.fromP);
   const n = Math.hypot(dx, dy, dz), sp = o.speed ?? 55;
   sim.proj.push({ id: sim.nextId++, owner: 'enemy', src: e.id, kind: o.kind || 'bolt', p: from, v: [dx / n * sp, dy / n * sp, dz / n * sp], dmg: (o.dmg ?? e.def.dmg), life: 3, from, rad: o.rad, g: o.g || 0, blast: o.blast, fire: o.fire, hit: new Set() });
   sim.emit({ t: 'eshot', e: e.id, p: from, d: [dx / n, dy / n, dz / n], kind: o.kind || 'bolt' });
@@ -377,6 +379,135 @@ const BEH = {
       return;
     }
     steerTo(sim, e, tp, 1); faceTo(e, tp, dt, 3);
+  },
+  // ---- district 2+ clones
+  // wasps: a swarm of flying porcelain masks. They circle the player at mid range, each on its own
+  // angle, needle him in short bursts and dive through when he turns away.
+  wasp(sim, e, T, d, los, dt) {
+    const tp = T.body.p, b = e.body;
+    e.orbA = (e.orbA ?? sim.rng.next() * 6.28) + dt * (0.6 + (e.id % 3) * 0.15) * e.strafe;
+    const R = e.dive > 0 ? 1.5 : 9 + (e.id % 4) * 2;
+    if (e.dive > 0) e.dive -= dt;
+    else if (e.atkT < -3 && los && sim.rng.chance(dt * 0.4)) { e.dive = 1.2; sim.emit({ t: 'windup', e: e.id, kind: 'dive' }); }
+    const gx = tp[0] + Math.cos(e.orbA) * R, gz = tp[2] + Math.sin(e.orbA) * R;
+    const dx = gx - b.p[0], dz = gz - b.p[2], dl = Math.hypot(dx, dz) || 1, sp = e.def.speed * (e.dive > 0 ? 1.4 : 1);
+    e.want = [dx / dl * sp * Math.min(1, dl / 2), dz / dl * sp * Math.min(1, dl / 2)];
+    e.flyTarget = (e.dive > 0 ? tp[1] + 1.2 : Math.max(tp[1] + 2.2, (sim.world.floorAt(b.p[0], b.p[2], 0.3, b.p[1] + 0.5) ?? tp[1]) + e.flyH));
+    faceTo(e, tp, dt, 8);
+    if (e.dive > 0 && d < 1.6 && !e.diveHit) { e.diveHit = true; damagePlayer(sim, T, e.def.dmg * 2, [...b.p], { how: 'melee' }); }
+    if (e.dive <= 0) e.diveHit = false;
+    if (los && d < e.def.range && e.dive <= 0) {
+      if (e.burst > 0) { e.burstT -= dt; if (e.burstT <= 0) { enemyShot(sim, e, T, { kind: 'needle', speed: 70, acc: 0.6 }); e.burst--; e.burstT = 0.12; } }
+      else if (e.atkT <= 0) { e.burst = 3; e.burstT = 0; e.atkT = e.def.rate * (1.5 + sim.rng.next()) / sim.mods.aggro; }
+    }
+  },
+  // the caller rings a hand bell: two runners come out of the nearest doorways and everyone near
+  // him runs faster. He keeps away from the players; kill him during the ring and nobody comes.
+  caller(sim, e, T, d, los, dt) {
+    const tp = T.body.p, b = e.body;
+    for (const o of sim.enemies) if (o !== e && o.alive && dist2(o.body.p, b.p) < e.def.buffRange ** 2) o.buff = 0.5;
+    if (e.ring > 0) {
+      e.ring -= dt; e.want = [0, 0]; faceTo(e, tp, dt, 4); e.anim = 'ring';
+      if (e.ring <= 0) {
+        e.casts = (e.casts || 0) + 1; e.atkT = e.def.rate / sim.mods.aggro;
+        const alive = sim.enemies.filter((o) => o.alive && o.calledBy === e.id).length;
+        for (let i = 0; i < Math.min(e.def.summonN, 3 - alive); i++) {
+          const p = sim.nav?.randomNear(b.p, 6, sim.rng, 2) || b.p;
+          const s = spawnEnemy(sim, e.def.summon, [p[0], p[1] + 0.05, p[2]], { aware: true }); s.calledBy = e.id;
+          sim.mission?.spawned?.add(s.id);
+        }
+        sim.emit({ t: 'called', e: e.id, p: [...b.p] });
+      }
+      return;
+    }
+    if (e.atkT <= 0 && (e.casts || 0) < 2 && los) { e.ring = 1.1; sim.emit({ t: 'windup', e: e.id, kind: 'ring' }); return; }
+    // keep 14-22 m away, behind the others
+    if (!e.spot || (e.spotT = (e.spotT || 0) - dt) <= 0 || d < 9) { e.spot = pickSpot(sim, e, T, [14, 24]); e.spotT = 2 + sim.rng.next() * 2; }
+    steerTo(sim, e, e.spot, d < 9 ? 1.3 : 1, false); faceTo(e, tp, dt, 4);
+  },
+  // the phantom is nearly invisible while it moves. When the player looks away it blinks behind
+  // him and stabs; a hit makes it visible for two seconds. Reflections show it (district 4).
+  engine(sim, e) { e.want = [0, 0]; },
+  mimage(sim, e, T, d, los, dt) { // the Mirror's reflection: it only turns to look at you, and in phase 2+ throws glass
+    e.want = [0, 0]; faceTo(e, T.body.p, dt, 3);
+    if (e.armed && los && e.atkT <= 0) { enemyShot(sim, e, T, { kind: 'shard', speed: 38 }); e.atkT = e.def.rate * (0.8 + sim.rng.next() * 0.5); }
+  },
+  phantom(sim, e, T, d, los, dt) {
+    const tp = T.body.p, b = e.body;
+    e.reveal = Math.max(0, (e.reveal || 0) - dt); if (e.hitT < 0.1) e.reveal = 2;
+    e.cloak = e.reveal <= 0 && e.tele <= 0;
+    if (melee(sim, e, T, dt, { wind: 0.4, knock: 5 })) { faceTo(e, tp, dt, 12); e.cloak = false; return; }
+    const f = fwd(T.body.yaw), to = [b.p[0] - tp[0], b.p[2] - tp[2]], tl = Math.hypot(to[0], to[1]) || 1;
+    const seen = (to[0] * f[0] + to[1] * f[1]) / tl > 0.55; // inside the player's view cone
+    e.blinkT = (e.blinkT ?? 2) - dt;
+    if (!seen && d < e.def.blink && d > 3 && e.blinkT <= 0) {
+      const bp = [tp[0] - f[0] * 2.2, tp[1], tp[2] - f[1] * 2.2];
+      if (sim.world.los(bp[0], bp[1] + 1, bp[2], tp[0], tp[1] + 1, tp[2]) && (sim.world.floorAt(bp[0], bp[2], 0.3, tp[1] + 1.5) ?? -99) > tp[1] - 1.5) {
+        sim.emit({ t: 'blink', e: e.id, a: [...b.p], b: bp }); b.p = bp; b.v = [0, 0, 0]; e.blinkT = 4 + sim.rng.next() * 2;
+        e.yaw = yawTo(b.p, tp); e.atkT = 0; e.tele = 0.45; sim.emit({ t: 'windup', e: e.id, kind: 'stab' }); return;
+      }
+    }
+    // circle at a distance while seen, close in while not
+    const goal = seen ? [tp[0] + to[0] / tl * 10 + -to[1] / tl * 4 * e.strafe, tp[1], tp[2] + to[1] / tl * 10 + to[0] / tl * 4 * e.strafe] : tp;
+    steerTo(sim, e, goal, seen ? 0.8 : 1.1); faceTo(e, tp, dt, 5);
+  },
+  // the pylon stands still (the market's rule spares it) and links up to three clones with threads of
+  // light: linked clones take a fifth of the damage. Break the pylon first.
+  pylon(sim, e, T, d, los, dt) {
+    e.want = [0, 0]; faceTo(e, T.body.p, dt, 1);
+    if ((e.linkT = (e.linkT || 0) - dt) > 0) return;
+    e.linkT = 0.5;
+    for (const o of sim.enemies) if (o.links?.[0] === e.id) o.links = null;
+    const near = sim.enemies.filter((o) => o !== e && o.alive && !o.boss && o.def.id !== 'pylon' && !o.links && dist2(o.body.p, e.body.p) < e.def.linkRange ** 2)
+      .sort((a, b) => dist2(a.body.p, e.body.p) - dist2(b.body.p, e.body.p)).slice(0, e.def.links);
+    for (const o of near) o.links = [e.id];
+    e.linked = near.map((o) => o.id);
+  },
+  // the crawler runs on all fours, climbs straight up walls to reach the player and pounces from 6 m
+  crawler(sim, e, T, d, los, dt) {
+    const tp = T.body.p, b = e.body;
+    if (e.pounce > 0) {
+      e.pounce -= dt;
+      if (!e.pHit && dist2(tp, b.p) < 1.8 * 1.8) { e.pHit = true; damagePlayer(sim, T, e.def.dmg, [...b.p], { how: 'melee' }); T.body.v[0] += b.v[0] * 0.4; T.body.v[2] += b.v[2] * 0.4; }
+      return;
+    }
+    if (los && d < e.def.range && d > 2 && e.atkT <= 0 && b.onGround) {
+      e.crouchT = (e.crouchT || 0) + dt; e.want = [0, 0]; faceTo(e, tp, dt, 10);
+      if (e.crouchT === dt) sim.emit({ t: 'windup', e: e.id, kind: 'pounce' });
+      if (e.crouchT > 0.35) {
+        e.crouchT = 0; const tt = 0.45, dx = tp[0] + T.body.v[0] * tt * 0.5 - b.p[0], dz = tp[2] + T.body.v[2] * tt * 0.5 - b.p[2];
+        b.v = [dx / tt, (tp[1] + 1 - b.p[1]) / tt + 0.5 * sim.g * tt, dz / tt]; b.onGround = false; e.pounce = 0.8; e.pHit = false;
+        e.atkT = e.def.rate / sim.mods.aggro; sim.emit({ t: 'leap', e: e.id });
+      }
+      return;
+    }
+    e.crouchT = 0;
+    // a wall between it and a higher player: climb
+    if (b.hitWall && tp[1] > b.p[1] + 1) { b.v[1] = 7; e.climb = 0.3; }
+    if (e.climb > 0) e.climb -= dt;
+    steerTo(sim, e, tp, 1); faceTo(e, tp, dt, 8);
+  },
+  // the twin copies you: it strafes and dashes like a player, fires your shot back at you, and its
+  // first hit taken is reflected (a mirror skin that cracks)
+  twin(sim, e, T, d, los, dt) {
+    const tp = T.body.p, b = e.body;
+    e.dashT = (e.dashT ?? 1.5) - dt;
+    // dodge when the player aims at it
+    const f = [Math.sin(T.body.yaw) * -Math.cos(T.body.pitch), Math.cos(T.body.yaw) * -Math.cos(T.body.pitch)];
+    const to = [b.p[0] - tp[0], b.p[2] - tp[2]], tl = Math.hypot(to[0], to[1]) || 1;
+    const aimed = (to[0] * f[0] + to[1] * f[1]) / tl > 0.97;
+    if (aimed && e.dashT <= 0 && b.onGround) {
+      const s = sim.rng.sign(); b.v[0] += -to[1] / tl * 13 * s; b.v[2] += to[0] / tl * 13 * s; b.v[1] = 3; b.onGround = false;
+      e.dashT = 1.6 + sim.rng.next(); sim.emit({ t: 'dash', e: e.id });
+    }
+    const want = 12, goal = [tp[0] + to[0] / tl * want + -to[1] / tl * 3 * e.strafe, tp[1], tp[2] + to[1] / tl * want + to[0] / tl * 3 * e.strafe];
+    e.strafeT = (e.strafeT || 0) - dt; if (e.strafeT <= 0) { e.strafe *= -1; e.strafeT = 1 + sim.rng.next(); }
+    steerTo(sim, e, goal, 1, false); faceTo(e, tp, dt, 9);
+    if (los && d < e.def.range) {
+      const w = T.arsenal?.cur || 'knock';
+      if (e.burst > 0) { e.burstT -= dt; if (e.burstT <= 0) { enemyShot(sim, e, T, { kind: 'copy', speed: 80 }); e.burst--; e.burstT = 0.1; } }
+      else if (e.atkT <= 0) { e.burst = w === 'saw' ? 5 : w === 'roar' ? 1 : 2; e.burstT = 0; e.atkT = 0.9 / sim.mods.aggro; e.copyW = w; }
+    }
   },
 };
 

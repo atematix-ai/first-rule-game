@@ -6,6 +6,12 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { color, vec3, vec2, float, mix, smoothstep, normalWorld, positionWorld, floor, fract, mx_noise_float, mx_fractal_noise_float, step, uniform, time, sin, uv, abs, max, oneMinus, positionLocal, vertexColor, texture, hash, instanceIndex, normalize, length, atan, clamp } from 'three/tsl';
 import { mat, glowMat, glowVC, ENV } from './mats.js';
 import { DECO, Kit, NeonAtlas, signDeco } from './decos.js';
+import { SKIES, buildSkyPreset } from './skies.js';
+import { DECO2 } from './decos2.js';
+import { DECO3 } from './decos3.js';
+import { DECO4 } from './decos4.js';
+import { DECO5 } from './decos5.js';
+Object.assign(DECO, DECO2, DECO3, DECO4, DECO5);
 
 function wedge(w, h, d) {
   // triangular prism: bottom at -h/2, rising along +z
@@ -21,7 +27,7 @@ function wedge(w, h, d) {
 export class WorldView {
   constructor(gfx, sim) {
     this.g = gfx; this.sim = sim; this.root = new THREE.Group(); gfx.scene.add(this.root);
-    this.look = sim.level.data.look || {}; this.night = this.look.sky === 'night_rain';
+    this.look = sim.level.data.look || {}; this.night = !!SKIES[this.look.sky]; this.skyId = this.look.sky;
     ENV.wet.value = this.look.wet ? 1 : 0;
     this.atlas = new NeonAtlas(); this.mcache = {}; this.groups = {}; this.anims = []; this.emitters = [];
     this.buildSky(); this.buildStatic(); this.buildDecos(); this.buildCity(); this.buildProps();
@@ -56,41 +62,14 @@ export class WorldView {
     }
     // level lights
     for (const s of this.sim.level.spaces) for (const l of s.lights.slice(0, 12)) {
-      const L = new THREE.PointLight(l.color, l.intensity, l.range, 1.6); L.position.set(...l.p); S.add(L);
+      const L = new THREE.PointLight(l.color, l.intensity, l.range, 1.6); L.position.set(...l.p); S.add(L); l.obj = L;
     }
   }
   // night rain: low clouds lit orange from below by the city, a cold moon behind them, lightning
   buildNight() {
-    const g = this.g, S = g.scene, L = this.look;
-    this.lightning = uniform(0);
-    const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
-    const d = positionWorld.sub(vec3(0)).normalize(), y = d.y;
-    const cloud = mx_fractal_noise_float(vec3(d.x.mul(3).add(time.mul(0.01)), d.y.mul(6), d.z.mul(3)), 4, 2, 0.5).mul(0.5).add(0.5);
-    const glowH = oneMinus(smoothstep(-0.05, 0.35, y)).pow(2);
-    const base = mix(vec3(0.05, 0.06, 0.1), vec3(0.012, 0.016, 0.03), smoothstep(0.0, 0.6, y));
-    const city = vec3(0.42, 0.2, 0.12).mul(glowH).mul(cloud.mul(0.8).add(0.4));
-    const moonDir = vec3(-0.35, 0.45, -0.82).normalize(), md = d.dot(moonDir).max(0);
-    const moon = vec3(0.6, 0.7, 0.9).mul(md.pow(200).mul(4).add(md.pow(12).mul(0.25))).mul(oneMinus(cloud.mul(0.7)));
-    skyMat.colorNode = base.add(city).add(moon).add(vec3(0.5, 0.6, 1).mul(this.lightning).mul(cloud.mul(1.4)));
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(360, 32, 16), skyMat); this.sky.frustumCulled = false; S.add(this.sky);
-    S.background = null;
-    const fc = L.fog || [0.1, 0.09, 0.16];
-    S.fog = new THREE.FogExp2(new THREE.Color(fc[0] * 0.5, fc[1] * 0.5, fc[2] * 0.5), L.fogDensity || 0.016);
-    try {
-      const envScene = new THREE.Scene(); const em = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
-      em.colorNode = mix(vec3(0.08, 0.06, 0.08), vec3(0.03, 0.04, 0.07), smoothstep(-0.1, 0.5, positionWorld.normalize().y)).add(vec3(0.5, 0.25, 0.15).mul(oneMinus(smoothstep(-0.05, 0.25, positionWorld.normalize().y)).mul(0.5)));
-      envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), em));
-      const pm = new THREE.PMREMGenerator(g.r); S.environment = pm.fromScene(envScene, 0.02).texture; S.environmentIntensity = 0.5;
-    } catch (e) { console.warn('env', e); }
-    this.hemi = new THREE.HemisphereLight(0x5a6a90, 0x2a1a12, 0.9); S.add(this.hemi);
-    const sun = this.sun = new THREE.DirectionalLight(0x9ab0dd, 0.9);
-    sun.position.set(-14, 30, -30); S.add(sun, sun.target);
-    if (g.q.shadows) {
-      sun.castShadow = true; sun.shadow.mapSize.set(g.q.shadowMap, g.q.shadowMap);
-      const c = sun.shadow.camera; c.left = -30; c.right = 30; c.top = 30; c.bottom = -30; c.near = 1; c.far = 90;
-      sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
-    }
-    this.sunOff = [-14, 30, -30];
+    const g = this.g, S = g.scene;
+    const R = buildSkyPreset(this, this.skyId);
+    this.sky = R.sky; this.lightning = R.lightning; this.skyTint = R.tint; this.hemi = R.hemi; this.sun = R.sun; this.sunOff = R.sunOff; this.hemiBase = R.hemiBase;
     // a pool of point lights follows the camera and takes the nearest level lamps (shader cost stays flat)
     this.levelLights = this.sim.level.spaces.flatMap((s) => s.lights);
     this.pool = []; for (let i = 0; i < Math.min(8, g.q.maxLights); i++) { const P = new THREE.PointLight(0xffffff, 0, 10, 1.6); S.add(P); this.pool.push(P); }
@@ -126,7 +105,7 @@ export class WorldView {
   }
   tint(geo, b, PL) {
     const sh = b.shade ?? (Math.abs(Math.sin(b.x * 12.9 + b.z * 78.2) * 43758) % 1);
-    const c = b.mat === 'plaster' ? PL[Math.floor(sh * PL.length) % PL.length] : new THREE.Color().setScalar(b.mat === 'brick' ? 0.82 + sh * 0.25 : 0.9 + sh * 0.12);
+    const c = b.col ? new THREE.Color(b.col).multiplyScalar(0.94 + sh * 0.1) : b.mat === 'plaster' ? PL[Math.floor(sh * PL.length) % PL.length] : new THREE.Color().setScalar(b.mat === 'brick' ? 0.82 + sh * 0.25 : 0.9 + sh * 0.12);
     const n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
     geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
   }
@@ -147,8 +126,9 @@ export class WorldView {
   buildDecos() {
     const buckets = {}, gparts = {}, A = this.atlas, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     const push = (d, K) => {
-      q.setFromAxisAngle(up, d.yaw || 0); m4.compose(new THREE.Vector3(d.x, d.y, d.z), q, new THREE.Vector3(1, 1, 1));
-      for (const p of K.parts) { p.g.applyMatrix4(m4); if (d.grp) (gparts[d.grp] ||= []).push(p); else (buckets[p.m] ||= []).push(p.g); }
+      if (d.pitch || d.roll) q.setFromEuler(new THREE.Euler(d.pitch || 0, d.yaw || 0, d.roll || 0, 'YXZ')); else q.setFromAxisAngle(up, d.yaw || 0);
+      m4.compose(new THREE.Vector3(d.x, d.y, d.z), q, new THREE.Vector3(1, 1, 1));
+      for (const p of K.parts) { p.g.applyMatrix4(m4); if (d.off) p.off = true; if (d.grp) (gparts[d.grp] ||= []).push(p); else (buckets[p.m] ||= []).push(p.g); }
     };
     for (const d of this.sim.level.parts) {
       if (!d.visualOnly || !DECO[d.kind]) continue;
@@ -156,6 +136,7 @@ export class WorldView {
       push(d, K);
       if (d.kind === 'stallburn') this.emitters.push({ p: [d.x, d.y + 0.5, d.z], kind: 'fire', r: 1.2 });
       if (d.kind === 'clockface') this.clockFace = d;
+      if (d.far) this.farDeco = d;
     }
     // grouped collision boxes (gates, slabs, signs) + their decos
     const PL = ['#c9b48f', '#b9c2b8', '#c7a79a', '#d8d2c4', '#8fa3b3', '#c99a6a'].map((c) => new THREE.Color(c));
@@ -203,12 +184,14 @@ export class WorldView {
     }
     else if (act === 'blast') G.anim = { kind: 'blast', t: 0, v: [rnd(6), 16, rnd(6)], s: [rnd(3), rnd(2), rnd(3)] };
     else if (act === 'break') G.anim = { kind: 'break', t: 0 };
+    else if (act === 'rise') G.anim = { kind: 'rise', t: 0, s: [rnd(0.3), rnd(0.2), rnd(0.3)] };
+    else if (act === 'slide' && (ev.to || ev.back)) { const to = ev.back ? G.pivot.clone() : new THREE.Vector3(ev.to[0], o.position.y, ev.to[2]); G.anim = { kind: 'slide', t: 0, from: o.position.clone(), to, dy: 0, dur: ev.dur || 1.6 }; }
     else if (act === 'slide') { const B = this.sim.level.groups.tramB?.boxes[0]; if (B) G.anim = { kind: 'slide', t: 0, from: o.position.clone(), to: new THREE.Vector3(B.x, o.position.y, B.z), dy: (B.yaw || 0) - (this.sim.level.groups.tramA?.boxes[0]?.yaw || 0) }; }
-    if (G.anim) this.anims.push(G);
+    if (G.anim && !this.anims.includes(G)) this.anims.push(G);
   }
   stepAnims(dt) {
     for (let i = this.anims.length - 1; i >= 0; i--) {
-      const G = this.anims[i], A = G.anim, o = G.obj; A.t += dt; let done = false;
+      const G = this.anims[i], A = G.anim, o = G.obj; if (!A) { this.anims.splice(i, 1); continue; } A.t += dt; let done = false;
       if (A.kind === 'appear') { const k = Math.min(1, A.t / 0.35); o.position.y = G.pivot.y - (1 - k) * 1.5; done = k >= 1; }
       else if (A.kind === 'open') { const k = Math.min(1, A.t / 1.4); o.position.y = G.pivot.y + (k * k * (3 - 2 * k)) * (G.size.y + 0.4); if (k >= 1) { o.visible = false; done = true; } }
       else if (A.kind === 'douse') { const k = Math.min(1, A.t / 0.8); o.scale.set(1, Math.max(0.001, 1 - k), 1); if (k >= 1) { o.visible = false; done = true; } }
@@ -220,8 +203,9 @@ export class WorldView {
         if (o.position.y <= A.floor + 0.21 && k >= 1) { done = true; this.dust = [o.position.x, A.floor, o.position.z]; }
       }
       else if (A.kind === 'blast') { A.v[1] -= 9 * dt; o.position.x += A.v[0] * dt; o.position.y += A.v[1] * dt; o.position.z += A.v[2] * dt; o.rotation.x += A.s[0] * dt; o.rotation.y += A.s[1] * dt; o.rotation.z += A.s[2] * dt; if (A.t > 3) { o.visible = false; done = true; } }
+      else if (A.kind === 'rise') { o.position.y += (0.6 + A.t * 1.4) * dt; o.rotation.x += A.s[0] * dt; o.rotation.y += A.s[1] * dt; o.rotation.z += A.s[2] * dt; if (A.t > 9) { o.visible = false; done = true; } }
       else if (A.kind === 'break') { const k = Math.min(1, A.t / 0.5); o.position.y = G.pivot.y - k * 0.5; o.rotation.z = k * 0.12; done = k >= 1; }
-      else if (A.kind === 'slide') { const k = Math.min(1, A.t / 1.6), e = 1 - (1 - k) ** 3; o.position.lerpVectors(A.from, A.to, e); o.rotation.y = -A.dy * e; done = k >= 1; }
+      else if (A.kind === 'slide') { const k = Math.min(1, A.t / (A.dur || 1.6)), e = 1 - (1 - k) ** 3; o.position.lerpVectors(A.from, A.to, e); o.rotation.y = -A.dy * e; done = k >= 1; }
       if (done) { G.anim = null; this.anims.splice(i, 1); }
     }
   }
@@ -259,13 +243,32 @@ export class WorldView {
     const rng = this.sim.rng.fork('city'), list = [];
     const B = this.sim.bounds, cx = (B.min[0] + B.max[0]) / 2, cz = (B.min[2] + B.max[2]) / 2;
     const R0 = Math.max(B.max[0] - B.min[0], B.max[2] - B.min[2]) / 2 + 14;
-    if (this.night) { // a long district: dark blocks along both sides of the corridor, windows lit
+    const bd = this.look.backdrop || (this.night ? 'corridor' : 'ring');
+    if (bd === 'corridor') { // a long district: dark blocks along both sides of the corridor, windows lit
       for (let z = B.max[2] + 20; z > B.min[2] - 30; z -= rng.range(10, 16)) for (const s of [-1, 1]) {
         const w = rng.range(10, 18), d = rng.range(9, 15), h = rng.range(18, 50), x = s * rng.range(46, 78);
         const geo = new THREE.BoxGeometry(w, h, d); geo.translate(x, h / 2 - 12, z); list.push(geo);
       }
+    } else if (bd === 'below') { // high up: the whole city spread far below (glass tower)
+      for (let i = 0; i < 160; i++) {
+        const a = rng.range(0, Math.PI * 2), r = rng.range(60, 300), w = rng.range(10, 26), h = rng.range(10, 70);
+        const geo = new THREE.BoxGeometry(w, h, w * rng.range(0.7, 1.3)); geo.translate(cx + Math.cos(a) * r, (this.look.groundY ?? -140) + h / 2, cz + Math.sin(a) * r); list.push(geo);
+      }
+    } else if (bd === 'folded') { // the folded city: blocks standing on a curling wave overhead (the System's heart)
+      for (let i = 0; i < 140; i++) {
+        const u = rng.range(-1, 1), v = rng.range(0, Math.PI * 1.25), R = 150, w = rng.range(8, 18), h = rng.range(10, 40);
+        const geo = new THREE.BoxGeometry(w, h, w); geo.translate(0, h / 2, 0);
+        const m4 = new THREE.Matrix4().makeRotationX(-v).setPosition(cx + u * 220, -60 + Math.sin(v) * R + 40, cz - 120 + Math.cos(v) * R * -1);
+        geo.applyMatrix4(m4); list.push(geo);
+      }
+    } else if (bd === 'sea') { // floating port: far skyline low on the horizon, the sea far below
+      { const g = new THREE.PlaneGeometry(3000, 3000, 1, 1); g.rotateX(-Math.PI / 2); const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set([0.08, 0.2, 0.26], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); const sea = new THREE.Mesh(g, mat('water')); sea.position.set(cx, this.look.seaY ?? -40, cz); this.root.add(sea); }
+      for (let i = 0; i < 60; i++) {
+        const a = rng.range(Math.PI * 0.9, Math.PI * 2.1), r = rng.range(260, 330), w = rng.range(10, 22), h = rng.range(8, 40);
+        const geo = new THREE.BoxGeometry(w, h, w); geo.translate(cx + Math.cos(a) * r, -30 + h / 2, cz + Math.sin(a) * r); list.push(geo);
+      }
     }
-    for (let i = 0; i < (this.night ? 0 : 46); i++) {
+    for (let i = 0; i < (bd === 'ring' ? 46 : 0); i++) {
       const a = (i / 46) * Math.PI * 2 + rng.range(-0.05, 0.05), r = R0 + rng.range(0, 40);
       const w = rng.range(8, 18), d = rng.range(8, 18), h = rng.range(14, 60);
       const geo = new THREE.BoxGeometry(w, h, d); geo.translate(cx + Math.cos(a) * r, h / 2 - 1, cz + Math.sin(a) * r);
@@ -280,10 +283,11 @@ export class WorldView {
     const win = step(0.2, fu).mul(step(fu, 0.8)).mul(step(0.25, fy)).mul(step(fy, 0.8)).mul(step(n.y, 0.5));
     m.colorNode = mix(vec3(0.05, 0.05, 0.06), vec3(0.09, 0.1, 0.12), win);
     m.emissiveNode = vec3(1.0, 0.72, 0.4).mul(win.mul(lit).mul(2.2));
-    const mesh = new THREE.Mesh(mergeGeometries(list), m); this.root.add(mesh);
+    const mesh = new THREE.Mesh(mergeGeometries(list), m); this.root.add(mesh); this.cityMesh = mesh;
     if (this.night) {
       // the far goal: the lit clock face. Beyond the camera's far plane a proxy disc stands in for it
-      if (this.clockFace) { const d = this.clockFace, r = d.r || 10; this.farTarget = new THREE.Vector3(d.x, d.y + r, d.z); this.farR = r; const pm = glowMat(0xffd9a0, 1.6); this.farProxy = new THREE.Mesh(new THREE.CircleGeometry(1, 48), pm); this.farProxy.visible = false; this.root.add(this.farProxy); }
+      const fd = this.clockFace || this.farDeco;
+      if (fd) { const d = fd, r = d.r || d.farR || 10; this.farTarget = new THREE.Vector3(d.x, d.y + r, d.z); this.farR = r; const pm = glowMat(d.farCol ?? 0xffd9a0, 1.6); this.farProxy = new THREE.Mesh(new THREE.CircleGeometry(1, 48), pm); this.farProxy.visible = false; this.root.add(this.farProxy); }
       return;
     }
     // a far landmark: the Guard's tower with a red eye (district 1 landmark, visible everywhere)
@@ -314,8 +318,20 @@ export class WorldView {
       this.root.add(g); this.propMeshes.set(pr.id, g);
     }
   }
+  // the System's heart: the sky glow takes the colour of the rule in force
+  // district 5: the friends' room goes cold when its walls fly away
+  roomCold() { for (const s of this.sim.level.spaces) for (const l of s.lights) if (l.grp === 'roomwarm') { l.color = 0x8ab0ff; l.intensity = 2.5; if (l.obj) { l.obj.color.setHex(0x8ab0ff); l.obj.intensity = 2.5; } } }
+  setRuleTint(id) { const C = { still: [0.9, 0.25, 0.05], sound: [0.75, 0.55, 0.15], lowgrav: [0.2, 0.6, 0.9], reflect: [0.6, 0.8, 0.95] }[id] || [0, 0, 0]; this.tintTo = C; }
+  // the Mirror's dome turns over: the city below swings up overhead
+  flipCity(c) {
+    if (!this.cityMesh || this.flipPiv) return;
+    const piv = this.flipPiv = new THREE.Group(); piv.position.set(c[0], c[1], c[2]); this.root.add(piv);
+    this.cityMesh.position.set(-c[0], -c[1], -c[2]); piv.add(this.cityMesh); this.flipT = 0;
+  }
   update(dt, t, cam) {
     this.stepAnims(dt);
+    if (this.flipPiv && this.flipT < 1) { this.flipT = Math.min(1, this.flipT + dt / 2.6); const k = this.flipT * this.flipT * (3 - 2 * this.flipT); this.flipPiv.rotation.z = k * Math.PI; }
+    if (this.skyTint && this.tintTo) { const c = this.skyTint.value, k = Math.min(1, dt * 1.5); c.r += (this.tintTo[0] - c.r) * k; c.g += (this.tintTo[1] - c.g) * k; c.b += (this.tintTo[2] - c.b) * k; }
     if (cam) {
       if (this.rain) this.rain.position.set(cam.position.x, cam.position.y, cam.position.z);
       if (this.sky) this.sky.position.copy(cam.position);
@@ -330,7 +346,7 @@ export class WorldView {
     if (this.lightning) {
       this.flashT = (this.flashT || 0) - dt; if (this.flashT <= 0 && Math.random() < dt * 0.04) { this.flashT = 0.5; this.onFlash?.(); }
       const f = this.flashT > 0 ? (Math.sin(this.flashT * 40) > 0 ? 1 : 0.3) * this.flashT * 2 : 0; this.lightning.value = f;
-      if (this.hemi) this.hemi.intensity = 0.9 + f * 2.5;
+      if (this.hemi) this.hemi.intensity = this.hemiBase + f * 2.5;
     }
     if (this.hMin) { const k = t * -0.35; this.hMin.rotation.z = k; this.hHour.rotation.z = k / 12 + 1.2; }
     for (const pr of this.sim.props) {

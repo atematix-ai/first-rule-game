@@ -1,40 +1,221 @@
 {
-  "_doc": "شجرة التطوير. العملة: شظايا (من النسخ المتكسرة). كل عقدة بتغيّر أسلوب اللعب مش بس رقم. effect = اسم تأثير في الكود (core/upgrades.js).",
-  "currency": "شظايا",
-  "branches": [
-    { "id": "move", "name": "الحركة", "nodes": [
-      { "id": "djump", "name": "نطة في الهوا", "cost": 60, "req": [], "effect": "airJumps+1", "desc": "نطة تانية وانت في الهوا." },
-      { "id": "dash3", "name": "اندفاعة تالتة", "cost": 90, "req": ["djump"], "effect": "dashCharges+1", "desc": "3 اندفاعات بدل 2." },
-      { "id": "slam", "name": "خبطة من فوق", "cost": 120, "req": ["djump"], "effect": "groundSlam", "desc": "تزحلق وانت في الهوا = تنزل بسرعة وتخبط الأرض وتطيّر اللي حواليك." },
-      { "id": "slideshot", "name": "زحلقة القناص", "cost": 110, "req": ["dash3"], "effect": "slideAccuracy", "desc": "التصويب وانت بتتزحلق دقيق جدًا، والزحلقة أطول." },
-      { "id": "walljump", "name": "نطة الحيطة", "cost": 150, "req": ["slam"], "effect": "wallJump", "desc": "تنط من على الحيطان." }
-    ]},
-    { "id": "fight", "name": "القتال", "nodes": [
-      { "id": "kickboom", "name": "شلوت متفجر", "cost": 70, "req": [], "effect": "kickExplode", "desc": "الشلوت بيعمل انفجار صغير، والعدو اللي بيطير بيخبط اللي وراه." },
-      { "id": "reloadkill", "name": "تعمير بالقتل", "cost": 100, "req": ["kickboom"], "effect": "reloadOnKill", "desc": "كل قتلة بتعمّر جزء من السلاح اللي في إيدك." },
-      { "id": "overkill", "name": "فرتكة", "cost": 130, "req": ["kickboom"], "effect": "overkillShards", "desc": "الضرر الزيادة عن صحة العدو بيتحول شظايا بتضرب اللي جنبه." },
-      { "id": "headdash", "name": "راس = اندفاعة", "cost": 140, "req": ["reloadkill"], "effect": "headshotDash", "desc": "القتل بضربة في الراس بيرجعلك اندفاعة." },
-      { "id": "vamp", "name": "شظايا الحياة", "cost": 160, "req": ["overkill"], "effect": "shardHeal", "desc": "الشظايا اللي بتلمّها بتعالجك." }
-    ]},
-    { "id": "rules", "name": "القواعد", "nodes": [
-      { "id": "cdkill", "name": "القتل بيسرّع", "cost": 80, "req": [], "effect": "cooldownOnKill", "desc": "كل قتلة بتقلل ثانية من وقت انتظار القوى." },
-      { "id": "longrule", "name": "قاعدة أطول", "cost": 100, "req": ["cdkill"], "effect": "powerDuration", "desc": "القوى بتفضل شغالة 40% أطول." },
-      { "id": "aura", "name": "هالة الحارس", "cost": 140, "req": ["cdkill"], "effect": "burnAura", "desc": "وانت بتتزحلق أو بتندفع، أي عدو واقف جنبك بيولّع." },
-      { "id": "double", "name": "قاعدتين", "cost": 180, "req": ["longrule"], "effect": "dualCast", "desc": "تقدر ترمي قوة تانية وأول واحدة لسه شغالة، من غير ما تستنى." },
-      { "id": "combo", "name": "خلطة أقوى", "cost": 200, "req": ["aura"], "effect": "comboAmp", "desc": "كل الخلطات أقوى 60%، ووقتها أطول." }
-    ]}
-  ],
-  "mods": {
-    "_doc": "تعديلات الأسلحة: بتتلاقى في الأحياء كمكافآت (كل 5 دقايق).",
-    "list": [
-      { "id": "knock_ricochet", "weapon": "knock", "name": "طلقة مرتدة", "effect": "ضربة الراس بتتنطط لأقرب عدو." },
-      { "id": "roar_dragon", "weapon": "roar", "name": "نفس التنين", "effect": "الرش بيولّع (وبيتخلط مع الحرق)." },
-      { "id": "saw_cool", "weapon": "saw", "name": "تبريد", "effect": "بيسخن أبطأ 50%." },
-      { "id": "stake_chain", "weapon": "stake", "name": "سلسلة", "effect": "الأعداء المشكوكين في نفس الوتد بيتشدوا لبعض." },
-      { "id": "arc_overload", "weapon": "arc", "name": "حمل زيادة", "effect": "العدو اللي بيموت بالقوس بينفجر كهربا." },
-      { "id": "sticky_cluster", "weapon": "sticky", "name": "عنقودية", "effect": "كل قنبلة بتطلع 3 صغيرين." },
-      { "id": "disc_magnet", "weapon": "disc", "name": "مغناطيس", "effect": "القرص بيدوّر على الأعداء لوحده." },
-      { "id": "rail_wide", "weapon": "rail", "name": "إبرة عريضة", "effect": "الخط أعرض وبيكسر الحيطان." }
-    ]
+ "_doc": "شجرة التطوير. العملة: شظايا (من النسخ المحطّمة). كل عقدة تغيّر أسلوب اللعب لا رقمًا فقط. effect = اسم التأثير في الكود (core/upgrades.js).",
+ "currency": "شظايا",
+ "branches": [
+  {
+   "id": "move",
+   "name": "الحركة",
+   "nodes": [
+    {
+     "id": "djump",
+     "name": "قفزة في الهواء",
+     "cost": 60,
+     "req": [],
+     "effect": "airJumps+1",
+     "desc": "قفزة ثانية وأنت في الهواء."
+    },
+    {
+     "id": "dash3",
+     "name": "اندفاعة ثالثة",
+     "cost": 90,
+     "req": [
+      "djump"
+     ],
+     "effect": "dashCharges+1",
+     "desc": "ثلاث اندفاعات بدل اثنتين."
+    },
+    {
+     "id": "slam",
+     "name": "ضربة من الأعلى",
+     "cost": 120,
+     "req": [
+      "djump"
+     ],
+     "effect": "groundSlam",
+     "desc": "انزلق وأنت في الهواء: تهوي بسرعة وتضرب الأرض فتطيّر من حولك."
+    },
+    {
+     "id": "slideshot",
+     "name": "انزلاق القنّاص",
+     "cost": 110,
+     "req": [
+      "dash3"
+     ],
+     "effect": "slideAccuracy",
+     "desc": "التصويب أثناء الانزلاق دقيق جدًا، والانزلاق أطول."
+    },
+    {
+     "id": "walljump",
+     "name": "قفزة الجدار",
+     "cost": 150,
+     "req": [
+      "slam"
+     ],
+     "effect": "wallJump",
+     "desc": "تقفز من على الجدران."
+    }
+   ]
+  },
+  {
+   "id": "fight",
+   "name": "القتال",
+   "nodes": [
+    {
+     "id": "kickboom",
+     "name": "ركلة متفجّرة",
+     "cost": 70,
+     "req": [],
+     "effect": "kickExplode",
+     "desc": "الركلة تُحدث انفجارًا صغيرًا، والعدو الطائر يصدم من خلفه."
+    },
+    {
+     "id": "reloadkill",
+     "name": "تعبئة بالقتل",
+     "cost": 100,
+     "req": [
+      "kickboom"
+     ],
+     "effect": "reloadOnKill",
+     "desc": "كل قتلة تملأ جزءًا من مخزن السلاح الذي في يدك."
+    },
+    {
+     "id": "overkill",
+     "name": "فائض الضربة",
+     "cost": 130,
+     "req": [
+      "kickboom"
+     ],
+     "effect": "overkillShards",
+     "desc": "الضرر الزائد عن صحة العدو يتحوّل شظايا تصيب من بجانبه."
+    },
+    {
+     "id": "headdash",
+     "name": "الرأس اندفاعة",
+     "cost": 140,
+     "req": [
+      "reloadkill"
+     ],
+     "effect": "headshotDash",
+     "desc": "القتل بإصابة في الرأس يعيد إليك اندفاعة."
+    },
+    {
+     "id": "vamp",
+     "name": "شظايا الحياة",
+     "cost": 160,
+     "req": [
+      "overkill"
+     ],
+     "effect": "shardHeal",
+     "desc": "الشظايا التي تجمعها تعالجك."
+    }
+   ]
+  },
+  {
+   "id": "rules",
+   "name": "القواعد",
+   "nodes": [
+    {
+     "id": "cdkill",
+     "name": "القتل يُسرّع",
+     "cost": 80,
+     "req": [],
+     "effect": "cooldownOnKill",
+     "desc": "كل قتلة تُنقص ثانية من انتظار القوى."
+    },
+    {
+     "id": "longrule",
+     "name": "قاعدة أطول",
+     "cost": 100,
+     "req": [
+      "cdkill"
+     ],
+     "effect": "powerDuration",
+     "desc": "تبقى القوى فعّالة أطول بنسبة 40%."
+    },
+    {
+     "id": "aura",
+     "name": "هالة الحارس",
+     "cost": 140,
+     "req": [
+      "cdkill"
+     ],
+     "effect": "burnAura",
+     "desc": "أثناء الانزلاق أو الاندفاع، يشتعل كل عدو واقف بجانبك."
+    },
+    {
+     "id": "double",
+     "name": "قاعدتان",
+     "cost": 180,
+     "req": [
+      "longrule"
+     ],
+     "effect": "dualCast",
+     "desc": "تستطيع إطلاق قوة ثانية والأولى ما زالت تعمل، دون انتظار."
+    },
+    {
+     "id": "combo",
+     "name": "تركيبة أقوى",
+     "cost": 200,
+     "req": [
+      "aura"
+     ],
+     "effect": "comboAmp",
+     "desc": "كل التركيبات أقوى بنسبة 60%، وتدوم أطول."
+    }
+   ]
   }
+ ],
+ "mods": {
+  "_doc": "تعديلات الأسلحة: تُوجد في الأحياء مكافآت.",
+  "list": [
+   {
+    "id": "knock_ricochet",
+    "weapon": "knock",
+    "name": "طلقة مرتدّة",
+    "effect": "إصابة الرأس تقفز إلى أقرب عدو."
+   },
+   {
+    "id": "roar_dragon",
+    "weapon": "roar",
+    "name": "نَفَس التنين",
+    "effect": "الرشّ يُشعل (ويتركّب مع الحرق)."
+   },
+   {
+    "id": "saw_cool",
+    "weapon": "saw",
+    "name": "تبريد",
+    "effect": "يسخن أبطأ بنسبة 50%."
+   },
+   {
+    "id": "stake_chain",
+    "weapon": "stake",
+    "name": "سلسلة",
+    "effect": "الأعداء المثبّتون بالوتد نفسه يُشدّون بعضهم إلى بعض."
+   },
+   {
+    "id": "arc_overload",
+    "weapon": "arc",
+    "name": "حمل زائد",
+    "effect": "العدو الذي يموت بالقوس ينفجر كهرباء."
+   },
+   {
+    "id": "sticky_cluster",
+    "weapon": "sticky",
+    "name": "عنقودية",
+    "effect": "كل قنبلة تُطلق ثلاثًا صغيرة."
+   },
+   {
+    "id": "disc_magnet",
+    "weapon": "disc",
+    "name": "مغناطيس",
+    "effect": "القرص يبحث عن الأعداء وحده."
+   },
+   {
+    "id": "rail_wide",
+    "weapon": "rail",
+    "name": "إبرة عريضة",
+    "effect": "الخط أعرض ويخترق الجدران."
+   }
+  ]
+ }
 }

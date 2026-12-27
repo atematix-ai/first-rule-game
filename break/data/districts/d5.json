@@ -1,0 +1,769 @@
+{
+ "_doc": "الحيّ 5 — قلب النظام. نفس صيغة d1.json. القاعدة بتتبدّل كل 30 ثانية بين القواعد الأربع المسروقة (balance.json ← rules)، ولون السما بيقول مين الشغّالة. الأماكن: كوبري متطبّق لفوق، شارع مقلوب، مصنع نسخ، الأوضة، العمود الفقري، القلب. الزعيم: النظام، وآخره الاختيار (3 نهايات بالفعل مش بالقراية).",
+ "id": "d5",
+ "name": "قلب النظام",
+ "rule": {
+  "id": "shift",
+  "cycle": [
+   "still",
+   "sound",
+   "lowgrav",
+   "reflect"
+  ],
+  "period": 30
+ },
+ "look": {
+  "sky": "core",
+  "backdrop": "folded",
+  "rain": 0,
+  "wet": 0
+ },
+ "far": {
+  "text": "القلب",
+  "mark": "boss"
+ },
+ "start": {
+  "weapons": [
+   "roar",
+   "saw",
+   "stake",
+   "arc",
+   "sticky",
+   "disc",
+   "rail"
+  ],
+  "powers": [
+   "burn",
+   "silence",
+   "float",
+   "mirror"
+  ],
+  "ups": [
+   "reloadkill",
+   "djump",
+   "slideshot",
+   "combo",
+   "dash3",
+   "headdash",
+   "kickboom"
+  ]
+ },
+ "fillerAfter": 14,
+ "spaces": [
+  {
+   "id": "bridge",
+   "name": "الجسر المطويّ",
+   "gen": "c_bridge",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "size": {},
+   "amb": "amb_core",
+   "beats": [
+    {
+     "do": "cine",
+     "id": "d5_arrive",
+     "dur": 8
+    },
+    {
+     "do": "event",
+     "id": "rules_bridge"
+    },
+    {
+     "do": "goal",
+     "text": "اصعد الجسر المطويّ",
+     "at": "b_top"
+    },
+    {
+     "do": "say",
+     "line": "d5_start_salim",
+     "delay": 0.6
+    },
+    {
+     "do": "say",
+     "line": "d5_start_layla",
+     "delay": 4.5
+    },
+    {
+     "wait": "trig",
+     "id": "b_in"
+    },
+    {
+     "do": "spawn",
+     "tag": "b_deck",
+     "mix": {
+      "runner": 3,
+      "gunner": 2
+     },
+     "trickle": 0.6
+    },
+    {
+     "do": "spawn",
+     "tag": "b_air",
+     "mix": {
+      "wasp": 2
+     },
+     "delay": 4
+    },
+    {
+     "wait": "kills",
+     "n": 4,
+     "timeout": 30
+    },
+    {
+     "do": "say",
+     "line": "d5_bridge_yassin"
+    },
+    {
+     "wait": "trig",
+     "id": "b_ramp",
+     "timeout": 60
+    },
+    {
+     "do": "spawn",
+     "tag": "b_ramp",
+     "mix": {
+      "gunner": 2,
+      "shield": 1,
+      "runner": 2
+     },
+     "trickle": 0.6
+    },
+    {
+     "do": "spawn",
+     "tag": "b_air",
+     "mix": {
+      "wasp": 2
+     },
+     "delay": 6
+    },
+    {
+     "wait": "kills",
+     "n": 4,
+     "timeout": 45
+    },
+    {
+     "do": "spawn",
+     "tag": "b_ramp",
+     "mix": {
+      "grenadier": 1,
+      "runner": 3
+     },
+     "trickle": 0.8
+    },
+    {
+     "wait": "trig",
+     "id": "b_land",
+     "timeout": 120
+    },
+    {
+     "do": "event",
+     "id": "bridgefold"
+    },
+    {
+     "do": "say",
+     "line": "d5_fold_nour",
+     "delay": 0.5
+    },
+    {
+     "do": "spawn",
+     "tag": "b_land",
+     "mix": {
+      "brute": 1,
+      "runner": 2
+     },
+     "trickle": 0.8
+    },
+    {
+     "wait": "clear",
+     "timeout": 50
+    },
+    {
+     "do": "calm",
+     "s": 4
+    },
+    {
+     "do": "goal",
+     "text": "ادخل من الشقّ",
+     "at": "b_exit"
+    }
+   ]
+  },
+  {
+   "id": "street",
+   "name": "الشارع المقلوب",
+   "gen": "c_street",
+   "at": [
+    0,
+    15,
+    -85
+   ],
+   "size": {},
+   "amb": "amb_core",
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "s_in"
+    },
+    {
+     "do": "event",
+     "id": "rules_all"
+    },
+    {
+     "do": "event",
+     "id": "rainup"
+    },
+    {
+     "do": "say",
+     "line": "d5_street_layla",
+     "delay": 0.8
+    },
+    {
+     "do": "say",
+     "line": "d5_street_salim",
+     "delay": 5
+    },
+    {
+     "do": "goal",
+     "text": "إلى عين السوق",
+     "at": "s_eye"
+    },
+    {
+     "do": "spawn",
+     "tag": "s_near",
+     "mix": {
+      "runner": 2,
+      "gunner": 2,
+      "shield": 1
+     },
+     "trickle": 0.6
+    },
+    {
+     "wait": "kills",
+     "n": 4,
+     "timeout": 40
+    },
+    {
+     "wait": "trig",
+     "id": "s_mid",
+     "timeout": 60
+    },
+    {
+     "do": "event",
+     "id": "gravflip"
+    },
+    {
+     "do": "say",
+     "line": "d5_flip_yassin",
+     "delay": 1.5
+    },
+    {
+     "do": "spawn",
+     "tag": "s_mid",
+     "mix": {
+      "gunner": 2,
+      "runner": 3,
+      "grenadier": 1
+     },
+     "trickle": 0.5,
+     "delay": 3
+    },
+    {
+     "do": "spawn",
+     "tag": "s_air",
+     "mix": {
+      "wasp": 3
+     },
+     "delay": 5
+    },
+    {
+     "wait": "kills",
+     "n": 5,
+     "timeout": 50
+    },
+    {
+     "wait": "trig",
+     "id": "s_late",
+     "timeout": 60
+    },
+    {
+     "do": "spawn",
+     "tag": "s_far",
+     "mix": {
+      "shield": 2,
+      "gunner": 2,
+      "caller": 1
+     },
+     "trickle": 0.6
+    },
+    {
+     "wait": "clear",
+     "timeout": 50
+    },
+    {
+     "do": "reward",
+     "up": "overkill"
+    },
+    {
+     "do": "event",
+     "id": "rainoff"
+    },
+    {
+     "do": "calm",
+     "s": 5
+    },
+    {
+     "do": "say",
+     "line": "d5_eye_nour"
+    },
+    {
+     "do": "goal",
+     "text": "إلى المصنع",
+     "at": "s_exit"
+    }
+   ]
+  },
+  {
+   "id": "factory",
+   "name": "مصنع النسخ",
+   "gen": "c_factory",
+   "at": [
+    0,
+    15,
+    -170
+   ],
+   "size": {},
+   "amb": "amb_core",
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "k_in"
+    },
+    {
+     "do": "event",
+     "id": "lineson"
+    },
+    {
+     "do": "say",
+     "line": "d5_factory_nour",
+     "delay": 0.6
+    },
+    {
+     "do": "say",
+     "line": "d5_factory_yassin",
+     "delay": 5
+    },
+    {
+     "do": "goal",
+     "text": "حطّم أحواض النسخ",
+     "at": "vat0"
+    },
+    {
+     "do": "spawn",
+     "tag": "k_line",
+     "mix": {
+      "runner": 4,
+      "gunner": 1
+     },
+     "trickle": 0.5
+    },
+    {
+     "do": "spawn",
+     "tag": "k_side",
+     "mix": {
+      "gunner": 2
+     },
+     "delay": 4
+    },
+    {
+     "wait": "kills",
+     "n": 4,
+     "timeout": 35
+    },
+    {
+     "do": "spawn",
+     "tag": "k_line",
+     "mix": {
+      "crawler": 3,
+      "runner": 2
+     },
+     "trickle": 0.5
+    },
+    {
+     "wait": "flag",
+     "id": "vats2",
+     "timeout": 70
+    },
+    {
+     "do": "spawn",
+     "tag": "k_line",
+     "mix": {
+      "shield": 1,
+      "runner": 3,
+      "gunner": 1
+     },
+     "trickle": 0.6
+    },
+    {
+     "do": "spawn",
+     "tag": "k_near",
+     "mix": {
+      "phantom": 2
+     },
+     "delay": 3
+    },
+    {
+     "wait": "flag",
+     "id": "vatsdone",
+     "timeout": 90
+    },
+    {
+     "do": "event",
+     "id": "vatsforce"
+    },
+    {
+     "wait": "clear",
+     "timeout": 40
+    },
+    {
+     "do": "reward",
+     "up": "vamp"
+    },
+    {
+     "wait": "trig",
+     "id": "k_end",
+     "timeout": 60
+    },
+    {
+     "do": "say",
+     "line": "d5_half_nour",
+     "delay": 0.5
+    },
+    {
+     "do": "say",
+     "line": "d5_half_layla",
+     "delay": 4.5
+    },
+    {
+     "do": "goal",
+     "text": "قف على أرضيّة الرفع",
+     "at": "k_lift"
+    },
+    {
+     "do": "spawn",
+     "tag": "k_back",
+     "mix": {
+      "runner": 3,
+      "twin": 1
+     },
+     "trickle": 0.6
+    },
+    {
+     "wait": "trig",
+     "id": "k_top",
+     "timeout": 150
+    }
+   ]
+  },
+  {
+   "id": "room",
+   "name": "الغرفة",
+   "gen": "c_room",
+   "at": [
+    0,
+    28,
+    -266
+   ],
+   "size": {},
+   "amb": "amb_core",
+   "beats": [
+    {
+     "do": "calm",
+     "s": 40
+    },
+    {
+     "do": "say",
+     "line": "d5_room_salim",
+     "delay": 1.5
+    },
+    {
+     "do": "say",
+     "line": "d5_room_layla",
+     "delay": 5.5
+    },
+    {
+     "do": "say",
+     "line": "d5_room_yassin",
+     "delay": 10
+    },
+    {
+     "do": "goal",
+     "text": "الصورة",
+     "at": "r_pic"
+    },
+    {
+     "wait": "trig",
+     "id": "r_photo",
+     "timeout": 25
+    },
+    {
+     "do": "say",
+     "line": "d5_photo_nour",
+     "delay": 0.3
+    },
+    {
+     "wait": "time",
+     "s": 4
+    },
+    {
+     "do": "event",
+     "id": "roomstretch"
+    },
+    {
+     "do": "say",
+     "line": "d5_stretch_salim",
+     "delay": 1.2
+    },
+    {
+     "do": "goal",
+     "text": "اعبر الممرّ",
+     "at": "r_exit"
+    },
+    {
+     "wait": "trig",
+     "id": "r_hall",
+     "timeout": 40
+    },
+    {
+     "do": "spawn",
+     "tag": "r_doors",
+     "mix": {
+      "phantom": 2,
+      "crawler": 2,
+      "runner": 2
+     },
+     "trickle": 0.5
+    },
+    {
+     "wait": "kills",
+     "n": 4,
+     "timeout": 40
+    },
+    {
+     "do": "spawn",
+     "tag": "r_doors2",
+     "mix": {
+      "runner": 3,
+      "gunner": 1,
+      "phantom": 1
+     },
+     "trickle": 0.5
+    },
+    {
+     "wait": "clear",
+     "timeout": 50
+    },
+    {
+     "do": "calm",
+     "s": 4
+    }
+   ]
+  },
+  {
+   "id": "spine",
+   "name": "العمود الفقريّ",
+   "gen": "c_spine",
+   "at": [
+    0,
+    28,
+    -329
+   ],
+   "size": {},
+   "amb": "amb_core",
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "sp_t1"
+    },
+    {
+     "do": "event",
+     "id": "spine_r1"
+    },
+    {
+     "do": "say",
+     "line": "d5_spine_layla",
+     "delay": 0.5
+    },
+    {
+     "do": "goal",
+     "text": "اصعد حول الكابل",
+     "at": "sp_exit"
+    },
+    {
+     "do": "spawn",
+     "tag": "sp_t1",
+     "mix": {
+      "runner": 3
+     },
+     "trickle": 0.6
+    },
+    {
+     "do": "spawn",
+     "tag": "sp_isl",
+     "mix": {
+      "gunner": 2
+     },
+     "perch": true,
+     "delay": 2
+    },
+    {
+     "wait": "trig",
+     "id": "sp_t2",
+     "timeout": 90
+    },
+    {
+     "do": "event",
+     "id": "spine_r2"
+    },
+    {
+     "do": "say",
+     "line": "d5_cable_adam",
+     "delay": 0.5
+    },
+    {
+     "do": "spawn",
+     "tag": "sp_t2",
+     "mix": {
+      "runner": 2,
+      "shield": 1
+     }
+    },
+    {
+     "do": "spawn",
+     "tag": "sp_air",
+     "mix": {
+      "wasp": 3
+     },
+     "delay": 2
+    },
+    {
+     "wait": "trig",
+     "id": "sp_t3",
+     "timeout": 90
+    },
+    {
+     "do": "event",
+     "id": "spine_r3"
+    },
+    {
+     "do": "say",
+     "line": "d5_cable_nour",
+     "delay": 0.5
+    },
+    {
+     "do": "spawn",
+     "tag": "sp_t3",
+     "mix": {
+      "phantom": 2,
+      "runner": 2
+     }
+    },
+    {
+     "do": "spawn",
+     "tag": "sp_isl",
+     "mix": {
+      "sniper": 1
+     },
+     "perch": true
+    },
+    {
+     "wait": "trig",
+     "id": "sp_t4",
+     "timeout": 90
+    },
+    {
+     "do": "event",
+     "id": "spine_r4"
+    },
+    {
+     "do": "spawn",
+     "tag": "sp_t4",
+     "mix": {
+      "gunner": 2,
+      "twin": 1
+     }
+    },
+    {
+     "wait": "trig",
+     "id": "sp_top",
+     "timeout": 90
+    },
+    {
+     "do": "event",
+     "id": "spinebreak"
+    },
+    {
+     "do": "say",
+     "line": "d5_top_yassin",
+     "delay": 1
+    },
+    {
+     "wait": "clear",
+     "timeout": 30
+    },
+    {
+     "do": "reward",
+     "up": "cdkill"
+    },
+    {
+     "do": "calm",
+     "s": 6
+    },
+    {
+     "do": "say",
+     "line": "d5_before_boss",
+     "delay": 1
+    },
+    {
+     "do": "goal",
+     "text": "إلى القلب",
+     "at": "sp_exit"
+    }
+   ]
+  },
+  {
+   "id": "heart",
+   "name": "القلب",
+   "gen": "c_heart",
+   "at": [
+    0,
+    58,
+    -367
+   ],
+   "size": {},
+   "amb": "amb_core",
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "h_in"
+    },
+    {
+     "do": "boss",
+     "id": "system",
+     "cine": "d5_boss",
+     "cineDur": 4
+    },
+    {
+     "do": "cine",
+     "id": "d5_end_{ending}",
+     "dur": 22
+    },
+    {
+     "do": "end"
+    }
+   ]
+  }
+ ]
+}

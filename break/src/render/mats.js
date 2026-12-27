@@ -229,6 +229,71 @@ const BUILD = {
     m.normalNode = procBump(rainRipple().mul(1.5).add(mx_noise_float(vec3(positionWorld.x.mul(0.8), time.mul(0.4), positionWorld.z.mul(0.8))).mul(0.2)), float(0.03));
     return m;
   },
+  // ---- district 2: the opera and the metro
+  marble() { // cream marble with grey veins, polished; colour multiplies the vertex tint
+    const w = mx_worley_noise_float(N3(0.45)), v1 = oneMinus(smoothstep(0.0, 0.035, w.sub(0.12).abs()));
+    const n = mx_fractal_noise_float(N3(1.2), 4, 2, .5).mul(.5).add(.5), v2 = oneMinus(smoothstep(0.0, 0.02, mx_fractal_noise_float(N3(0.9), 3, 2, .5).abs()));
+    const c = mix(vec3(0.78, 0.74, 0.66), vec3(0.9, 0.87, 0.8), n).mul(oneMinus(v1.mul(0.35).add(v2.mul(0.25)))).mul(VC());
+    const m = std({ roughness: 0.14 }); m.colorNode = c; m.roughnessNode = float(0.12).add(n.mul(0.1)); return m;
+  },
+  gold() {
+    const n = mx_fractal_noise_float(N3(2.5), 3, 2, .5).mul(.5).add(.5), tarn = smoothstep(0.55, 0.8, mx_fractal_noise_float(N3(0.8), 3, 2, .5).mul(.5).add(.5));
+    const m = std({ metalness: 1, roughness: 0.3 });
+    m.colorNode = mix(vec3(0.85, 0.62, 0.25), vec3(0.35, 0.26, 0.12), tarn.mul(0.7)).mul(n.mul(0.2).add(0.85)).mul(VC());
+    m.roughnessNode = mix(float(0.22), float(0.6), tarn); return m;
+  },
+  velvet() {
+    const n = mx_noise_float(N3(6)).mul(.5).add(.5), sheen = oneMinus(normalView.z.abs()).pow(2);
+    const m = std({ roughness: 1 }); m.colorNode = VC().mul(n.mul(0.15).add(0.75)).add(VC().mul(sheen.mul(0.6))); return m;
+  },
+  subway() { // small glossy wall tiles (metro), the vertex colour sets the band colour
+    const u = wuv(), g = vec2(u.x.div(0.3), u.y.div(0.15)), row = floor(g.y), gx = g.x.add(row.mod(2).mul(0.5)), f = vec2(fract(gx), fract(g.y));
+    const grout = oneMinus(smoothstep(0.0, 0.06, min(min(f.x, oneMinus(f.x)), min(f.y, oneMinus(f.y)).mul(2))));
+    const dirt = smoothstep(0.4, 1, mx_fractal_noise_float(vec3(positionWorld.x.mul(0.4), positionWorld.y.mul(0.15), positionWorld.z.mul(0.4)), 3, 2, .5).mul(.5).add(.5));
+    const id = hash(floor(gx).add(row.mul(73.0)));
+    const m = std({ roughness: 0.12 });
+    m.colorNode = mix(VC().mul(id.mul(0.08).add(0.92)), vec3(0.12, 0.12, 0.1), grout).mul(oneMinus(dirt.mul(0.45)));
+    m.roughnessNode = mix(float(0.1), float(0.8), grout.max(dirt.mul(0.6)));
+    m.normalNode = procBump(oneMinus(grout), float(0.01)); return m;
+  },
+  // ---- district 3: the port
+  steel() { // painted hull plate with weld seams and rivets
+    const u = wuv(), f = vec2(fract(u.x.div(2.4)), fract(u.y.div(1.2)));
+    const seam = oneMinus(smoothstep(0.0, 0.01, min(min(f.x, oneMinus(f.x)).mul(2.4), min(f.y, oneMinus(f.y)).mul(1.2))));
+    const rv = vec2(fract(u.x.div(0.3)), fract(u.y.div(1.2))), riv = oneMinus(smoothstep(0.02, 0.05, length(vec2(rv.x.sub(0.5).mul(0.3), min(rv.y, oneMinus(rv.y)).mul(1.2).sub(0.06)))));
+    const rust = smoothstep(0.6, 0.8, mx_fractal_noise_float(N3(0.6), 4, 2, .5).mul(.5).add(.5)), drip = smoothstep(0.55, 1, mx_noise_float(vec3(positionWorld.x.mul(4), positionWorld.y.mul(0.15), positionWorld.z.mul(4))).mul(.5).add(.5)).mul(0.35);
+    const m = std({ metalness: 0.4, roughness: 0.6 });
+    m.colorNode = mix(VC(), vec3(0.32, 0.14, 0.06), rust.max(drip.mul(0.6))).mul(oneMinus(seam.mul(0.4)));
+    m.roughnessNode = mix(float(0.55), float(0.9), rust);
+    m.normalNode = procBump(riv.mul(0.6).sub(seam.mul(0.5)).add(rust.mul(0.2)), float(0.02)); return m;
+  },
+  deck() { // anti-slip steel deck, painted, worn along walk lines
+    const u = wuv(), d = sin(u.x.add(u.y).mul(30)).mul(sin(u.x.sub(u.y).mul(30))), dia = smoothstep(0.5, 0.7, d);
+    const wear = smoothstep(0.4, 0.9, mx_fractal_noise_float(N3(0.3), 3, 2, .5).mul(.5).add(.5));
+    const m = std({ metalness: 0.6, roughness: 0.55 });
+    m.colorNode = mix(VC(), vec3(0.4, 0.4, 0.4), wear.mul(0.6)).mul(dia.mul(0.15).add(0.85));
+    m.normalNode = procBump(dia, float(0.008)); return m;
+  },
+  // ---- district 4: the glass tower
+  panel() { // clean white wall panels with thin dark seams
+    const u = wuv(), f = vec2(fract(u.x.div(1.2)), fract(u.y.div(2.4)));
+    const seam = oneMinus(smoothstep(0.0, 0.006, min(min(f.x, oneMinus(f.x)).mul(1.2), min(f.y, oneMinus(f.y)).mul(2.4))));
+    const m = std({ roughness: 0.35 }); m.colorNode = VC().mul(oneMinus(seam.mul(0.55))).mul(mx_noise_float(N3(0.5)).mul(0.04).add(0.97));
+    m.normalNode = procBump(oneMinus(seam), float(0.004)); return m;
+  },
+  mirror() { const m = std({ metalness: 1, roughness: 0.03 }); m.colorNode = VC(); return m; },
+  glasswall() { const m = std({ metalness: 0.3, roughness: 0.04, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }); m.colorNode = VC(); m.envMapIntensity = 1.6; return m; },
+  carpet() {
+    const g = mx_noise_float(N3(55)).mul(.5).add(.5), u = wuv(), tile = fract(u.x.div(0.5)).sub(0.5).abs().max(fract(u.y.div(0.5)).sub(0.5).abs()), edge = smoothstep(0.46, 0.5, tile);
+    const m = std({ roughness: 1 }); m.colorNode = VC().mul(g.mul(0.25).add(0.75)).mul(oneMinus(edge.mul(0.25))); return m;
+  },
+  // ---- district 5: the System's heart
+  sterile() { // white glossy factory tiles with the System's red hairlines
+    const u = wuv(), g = u.div(1.0), f = fract(g), line = oneMinus(smoothstep(0.0, 0.01, min(min(f.x, oneMinus(f.x)), min(f.y, oneMinus(f.y)))));
+    const pulse = sin(time.mul(1.5).sub(positionWorld.x.add(positionWorld.z).mul(0.15))).mul(0.5).add(0.5);
+    const m = std({ roughness: 0.18 }); m.colorNode = VC().mul(oneMinus(line.mul(0.3)));
+    m.emissiveNode = vec3(0.9, 0.1, 0.08).mul(line.mul(pulse.mul(0.8).add(0.2))); return m;
+  },
   dialface() {
     const n = mx_fractal_noise_float(N3(0.8), 3, 2, .5).mul(.5).add(.5), vein = oneMinus(smoothstep(0.0, 0.04, mx_worley_noise_float(N3(0.5)).sub(0.1).abs())).mul(0.25);
     const m = std({ roughness: 0.4, side: THREE.DoubleSide });

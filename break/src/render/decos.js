@@ -41,8 +41,8 @@ export class Kit {
   }
   tube(pts, r, mat, col, seg = 32) { const c = new THREE.CatmullRomCurve3(pts.map((p) => V(...p))); return this.add(new THREE.TubeGeometry(c, seg, r, 6, false), mat, col); }
   // a text plane from the neon atlas (cell uv remapped)
-  text(atlas, str, w, h, x, y, z, col, ry = 0, mat = 'neon') {
-    const g = new THREE.PlaneGeometry(w, h); const cell = atlas.cell(str), uv = g.attributes.uv;
+  text(atlas, str, w, h, x, y, z, col, ry = 0, mat = 'neon', rz = 0) {
+    const g = new THREE.PlaneGeometry(w, h); if (rz) g.rotateZ(rz); const cell = atlas.cell(str), uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, (cell.c + uv.getX(i)) / atlas.cols, 1 - (cell.r + 1 - uv.getY(i)) / atlas.rows);
     return this.add(g, mat, col, x, y, z, 0, ry, 0);
   }

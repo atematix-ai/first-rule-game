@@ -4,6 +4,7 @@ import { raySphere, rayCapsuleY } from './physics.js';
 // Hit volumes of an enemy (feet at e.body.p): body capsule + head sphere.
 export function hitVolumes(e) {
   const s = e.scale, p = e.body.p, r = 0.3 * s * (e.def.id === 'brute' ? 1.25 : 1);
+  if (e.def.orb) return { body: [p[0], p[1] - e.def.orb * 0.55, p[1] + e.def.orb * 0.55, p[2], e.def.orb * 0.62], head: [p[0], p[1] - 99, p[2], 0.01] };
   if (e.def.fly) return { body: [p[0], p[1] + 0.15, p[1] + 0.45, p[2], 0.32 * s + 0.15], head: [p[0], p[1] + 0.3, p[2], 0.18] };
   const h = e.body.h;
   return { body: [p[0], p[1] + r, p[1] + h * 0.8 - r * 0.5, p[2], r], head: [p[0] + e.lean[0] * 0.25, p[1] + h * 0.9, p[2] + e.lean[1] * 0.25, 0.15 * s] };
@@ -46,6 +47,36 @@ export function rayPlayers(sim, o, d, maxT, rad = 0.1) {
 export function damageEnemy(sim, e, dmg, info = {}) {
   if (!e.alive || e.spawnT > 0) return 0;
   if (e.invuln) { sim.emit({ t: 'immune', e: e.id, p: info.p }); return 0; }
+  if (e.type === 'engine' && !info.by) return 0; // only a player's choice breaks the engine
+  if (e.link && info.how !== 'link') { const B = e.link; if (B.alive && !B.invuln) { B.hp = Math.max(1, B.hp - dmg); B.flash = 0.1; B.hitT = 0; sim.emit({ t: 'linkhit', e: e.id, b: B.id, p: info.p || [e.body.p[0], e.body.p[1] + 2, e.body.p[2]], to: [B.body.p[0], B.body.p[1] + 2.4, B.body.p[2]], dmg }); } }
+  if (e.reflectAll && info.how !== 'link') {
+    if (info.how === 'burn') dmg *= 0.25;
+    else {
+      const P = info.by != null ? sim.player(info.by) : null;
+      if (P && P.alive && !P.down && !['rule', 'fall', 'wave', 'orbit'].includes(info.how)) { P.reflAcc = (P.reflAcc || 0) + dmg * 0.35; if (P.reflAcc >= 4) { damagePlayer(sim, P, P.reflAcc, [...e.body.p], { how: 'reflect' }); P.reflAcc = 0; } }
+      sim.emit({ t: 'reflect', e: e.id, p: info.p || [e.body.p[0], e.body.p[1] + 2, e.body.p[2]], to: P ? [P.body.p[0], P.body.p[1] + 1.4, P.body.p[2]] : null, boss: true });
+      if (!e.hinted && P) { e.hinted = true; sim.emit({ t: 'mirrorhint' }); }
+      return 0;
+    }
+  }
+  // the twin's mirror skin turns the first hit back, then cracks
+  if (e.def.reflectFirst && !e.cracked && info.by != null && info.how !== 'burn') {
+    e.cracked = true; const P = sim.player(info.by);
+    if (P && P.alive && !P.down) damagePlayer(sim, P, Math.min(30, dmg * 0.5), [...e.body.p], { how: 'reflect' });
+    sim.emit({ t: 'reflect', e: e.id, p: info.p || [e.body.p[0], e.body.p[1] + 1.2, e.body.p[2]], to: P ? [P.body.p[0], P.body.p[1] + 1.4, P.body.p[2]] : null, crack: true });
+    return 0;
+  }
+  // the mirror district: a closed shell sends most of the hit back to whoever fired it. A kick cracks it open.
+  if (e.shell && sim.rule?.id === 'reflect' && info.by != null && !['rule', 'burn', 'share', 'echo', 'reflect', 'fall', 'orbit'].includes(info.how)) {
+    const R = sim.rule;
+    if (info.how === 'melee' || info.how === 'kick' || info.w === 'kick' || info.melee) { e.shell = false; e.shellT = (R.on ?? 2.4) + 0.01; sim.emit({ t: 'shell', e: e.id, on: false, crack: true }); }
+    else {
+      const P = sim.player(info.by);
+      if (P && P.alive && !P.down) { P.reflAcc = (P.reflAcc || 0) + dmg * (R.back ?? 0.3); if (P.reflAcc >= 4) { damagePlayer(sim, P, P.reflAcc, [...e.body.p], { how: 'reflect' }); P.reflAcc = 0; } }
+      sim.emit({ t: 'reflect', e: e.id, p: info.p || [e.body.p[0], e.body.p[1] + 1.2, e.body.p[2]], to: P ? [P.body.p[0], P.body.p[1] + 1.4, P.body.p[2]] : null });
+      dmg *= R.through ?? 0.25;
+    }
+  }
   // shield bearer blocks frontal hits
   if (e.shieldHp > 0 && info.dir && !info.ignoreShield) {
     const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw);
@@ -122,7 +153,7 @@ export function nearestPlayer(sim, p, needLos = false) {
 // Damage to a player. from: world position of the source (for direction indicator)
 export function damagePlayer(sim, P, dmg, from, info = {}) {
   if (!P.alive || P.down || P.invuln > 0 || sim.opts.god) return;
-  dmg *= sim.mods.enemyDmg * ((P.mercyT || 0) > 0 ? 0.5 : 1);
+  dmg *= sim.mods.enemyDmg * ((P.mercyT || 0) > 0 ? 0.5 : 1) * ((P.guardT || 0) > sim.time ? 0.4 : 1);
   P.hp -= dmg; P.regenT = 0; P.hurtT = 0;
   sim.emit({ t: 'pdmg', who: P.id, dmg, from, how: info.how });
   if (P.hp <= 0) {

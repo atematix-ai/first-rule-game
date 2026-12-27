@@ -1,81 +1,120 @@
 {
- "_doc": "كل أرقام الحركة والصعوبة. الوحدات: متر، ثانية. عدّل هنا من غير لمس الكود.",
- "move": {
-  "radius": 0.38,
-  "height": 1.8,
-  "eye": 1.62,
-  "slideHeight": 1.0,
-  "slideEye": 0.85,
-  "runSpeed": 8.6,
-  "groundAccel": 80,
-  "friction": 11,
-  "airAccel": 26,
-  "airSpeed": 8.6,
-  "gravity": 23,
-  "jumpVel": 8.6,
-  "coyote": 0.12,
-  "jumpBuffer": 0.14,
-  "stepH": 0.48,
-  "slideBoost": 4.5,
-  "slideMin": 6.0,
-  "slideFriction": 1.4,
-  "slideTime": 0.9,
-  "slideCooldown": 0.35,
-  "dashSpeed": 22,
-  "dashTime": 0.16,
-  "dashCharges": 2,
-  "dashRecharge": 1.6,
-  "mantleMaxUp": 2.35,
-  "mantleTime": 0.26,
-  "mantleReach": 0.75,
-  "doubleJumpVel": 8.0,
-  "fallDamageFrom": 99
- },
- "player": {
-  "hp": 100,
-  "armor": 0,
-  "regenDelay": 3.5,
-  "regenRate": 22,
-  "respawnTime": 2.5,
-  "reviveTime": 2.0,
-  "downedTime": 25
- },
- "difficulty": {
-  "easy": {
-   "enemyHp": 0.75,
-   "enemyDmg": 0.55,
-   "enemyAcc": 0.7,
-   "aggro": 0.8,
-   "spawn": 0.8
+  "_doc": "كل أرقام الحركة والصعوبة. الوحدات: متر، ثانية. عدّل هنا من غير لمس الكود.",
+  "move": {
+    "radius": 0.38,
+    "height": 1.8,
+    "eye": 1.62,
+    "slideHeight": 1.0,
+    "slideEye": 0.85,
+    "runSpeed": 8.6,
+    "groundAccel": 80,
+    "friction": 11,
+    "airAccel": 26,
+    "airSpeed": 8.6,
+    "gravity": 23,
+    "jumpVel": 8.6,
+    "coyote": 0.12,
+    "jumpBuffer": 0.14,
+    "stepH": 0.48,
+    "slideBoost": 4.5,
+    "slideMin": 6.0,
+    "slideFriction": 1.4,
+    "slideTime": 0.9,
+    "slideCooldown": 0.35,
+    "dashSpeed": 22,
+    "dashTime": 0.16,
+    "dashCharges": 2,
+    "dashRecharge": 1.6,
+    "mantleMaxUp": 2.35,
+    "mantleTime": 0.26,
+    "mantleReach": 0.75,
+    "doubleJumpVel": 8.0,
+    "fallDamageFrom": 99
   },
-  "normal": {
-   "enemyHp": 1.0,
-   "enemyDmg": 1.0,
-   "enemyAcc": 1.0,
-   "aggro": 1.0,
-   "spawn": 1.0
+  "player": {
+    "hp": 100,
+    "armor": 0,
+    "regenDelay": 3.5,
+    "regenRate": 22,
+    "respawnTime": 2.5,
+    "reviveTime": 2.0,
+    "downedTime": 25
   },
-  "hard": {
-   "enemyHp": 1.3,
-   "enemyDmg": 1.25,
-   "enemyAcc": 1.1,
-   "aggro": 1.25,
-   "spawn": 1.25
+  "difficulty": {
+    "easy": {
+      "enemyHp": 0.75,
+      "enemyDmg": 0.55,
+      "enemyAcc": 0.7,
+      "aggro": 0.8,
+      "spawn": 0.8
+    },
+    "normal": {
+      "enemyHp": 1.0,
+      "enemyDmg": 1.0,
+      "enemyAcc": 1.0,
+      "aggro": 1.0,
+      "spawn": 1.0
+    },
+    "hard": {
+      "enemyHp": 1.3,
+      "enemyDmg": 1.25,
+      "enemyAcc": 1.1,
+      "aggro": 1.25,
+      "spawn": 1.25
+    }
+  },
+  "coop": {
+    "_doc": "مضاعف حسب عدد اللاعبين 1..4",
+    "enemyHp": [
+      1,
+      1.25,
+      1.5,
+      1.75
+    ],
+    "spawn": [
+      1,
+      1.4,
+      1.75,
+      2.1
+    ]
+  },
+  "rules": {
+    "_doc": "قواعد الأحياء: كل قاعدة بأرقامها. الحي ممكن يكتب فوقها في ملفه (rule).",
+    "still": {
+      "stillSpeed": 1.2,
+      "playerHeatTime": 1.7,
+      "enemyHeatTime": 2.6,
+      "dps": 14,
+      "cool": 2.2
+    },
+    "sound": {
+      "perShot": 0.06,
+      "per": {
+        "roar": 0.13,
+        "rail": 0.2,
+        "saw": 0.025,
+        "arc": 0.02,
+        "sticky": 0.15
+      },
+      "decay": 0.09,
+      "cooldown": 15,
+      "wave": [
+        [
+          "runner",
+          3
+        ]
+      ],
+      "callerEvery": 3,
+      "cap": 7
+    },
+    "lowgrav": {
+      "grav": 0.38
+    },
+    "reflect": {
+      "cycle": 6,
+      "on": 2.0,
+      "back": 0.3,
+      "through": 0.25
+    }
   }
- },
- "coop": {
-  "_doc": "مضاعف حسب عدد اللاعبين 1..4",
-  "enemyHp": [
-   1,
-   1.25,
-   1.5,
-   1.75
-  ],
-  "spawn": [
-   1,
-   1.4,
-   1.75,
-   2.1
-  ]
- }
 }

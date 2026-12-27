@@ -1,5 +1,6 @@
 // HUD (DOM overlay, Arabic, RTL). Reads sim state; reacts to sim events. No reading required to
 // play: everything important is also shown as shape/colour (rule ring, damage arcs, cooldown fill).
+import { DISTRICTS, ENDINGS } from './save.js';
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, cls, html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; return e; };
 const KEYS = { burn: 'Q', silence: 'E', float: 'Z', mirror: 'X' };
@@ -15,6 +16,7 @@ export class Hud {
         <div class="top"><div class="wave" id="wave"></div><div class="obj" id="obj"></div></div>
         <div class="msg" id="msg"></div>
         <div class="warn" id="warn">تحرّك!</div>
+        <div class="rb" id="rb"><b></b><div class="rbm"><i></i></div></div>
         <div class="feed" id="feed"></div>
         <div class="hp"><div class="hpbar"><div id="hpf"></div><div id="hpg"></div></div><span id="hpt">100</span></div>
         <div class="ammo"><span class="wname" id="wname"></span><span class="mag" id="mag"></span><span class="res" id="res"></span></div>
@@ -32,7 +34,7 @@ export class Hud {
         <div class="end" id="end"></div>
         <div class="fade" id="fade"></div>
       </div>`;
-    this.e = { xh: $('#xh'), hm: $('#hm'), dmg: $('#dmg'), wave: $('#wave'), obj: $('#obj'), msg: $('#msg'), warn: $('#warn'), hpf: $('#hpf'), hpg: $('#hpg'), hpt: $('#hpt'), wname: $('#wname'), mag: $('#mag'), res: $('#res'), powers: $('#powers'), rulec: $('#rulec'), shards: $('#shards'), feed: $('#feed'), down: $('#downmsg'), fade: $('#fade') };
+    this.e = { rb: $('#rb'), xh: $('#xh'), hm: $('#hm'), dmg: $('#dmg'), wave: $('#wave'), obj: $('#obj'), msg: $('#msg'), warn: $('#warn'), hpf: $('#hpf'), hpg: $('#hpg'), hpt: $('#hpt'), wname: $('#wname'), mag: $('#mag'), res: $('#res'), powers: $('#powers'), rulec: $('#rulec'), shards: $('#shards'), feed: $('#feed'), down: $('#downmsg'), fade: $('#fade') };
     this.pw = {};
     for (const p of data.powers.list) {
       const d = el('div', 'pw locked', `<div class="ic" style="--c:${p.color}">${iconFor(p.id)}</div><div class="cd"></div><kbd>${KEYS[p.id]}</kbd>`);
@@ -44,6 +46,8 @@ export class Hud {
     this.hmT = 0; this.msgT = 0; this.ghost = 1; this.streak = 0; this.streakT = 0; this.lastHp = 100;
   }
   show(on) { $('#hud').style.display = on ? '' : 'none'; }
+  flash(text, t = 2.2) { this.message(text, t); }
+  ruleCard(name) { this.message('<small>القاعدة تغيّرت</small><br>' + name, 2.6, 'big'); this.e.rb.classList.remove('flash'); void this.e.rb.offsetWidth; this.e.rb.classList.add('flash'); }
   message(html, t = 2.2, cls = '') { const m = this.e.msg; m.innerHTML = html; m.className = 'msg on ' + cls; this.msgT = t; }
   onEvent(ev) {
     const me = ev.who === this.pid || ev.by === this.pid;
@@ -81,14 +85,18 @@ export class Hud {
     this.e.cine.className = 'cine' + (on ? ' on' : ''); document.getElementById('hud').classList.toggle('incine', on);
     this.cineC = on ? C : null; this.cineT = 0; this.e.cine.querySelector('.ct').className = 'ct';
   }
-  endScreen(st, onAgain, onMenu) {
+  endScreen(st, cb) {
     const E = this.e.end; E.className = 'end on';
     const mm = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-    E.innerHTML = `<div class="in"><small>انتهى الحيّ الأول</small><b>القاعدة الأولى انكسرت</b>
+    const D = DISTRICTS[st.level] || DISTRICTS.d1, EN = st.ending && ENDINGS[st.ending];
+    const head = EN ? `<small>النهاية</small><b>${EN.t}</b>` : `<small>انتهى ${D.n}: ${D.name}</small><b>القاعدة انكسرت</b>`;
+    const nx = EN ? `<div class="nx">${EN.d}</div>` : `<div class="nx">سرقت قاعدة <b>${D.rule}</b>. ${D.use}</div>`;
+    E.innerHTML = `<div class="in">${head}
       <div class="st"><div><i>${mm(st.time)}</i>الوقت</div><div><i>${st.kills}</i>نسخة محطّمة</div><div><i>${st.deaths}</i>سقطة</div><div><i>${st.combos}</i>تركيبة</div></div>
-      <div class="nx">سرقت قاعدة <b>ممنوع الوقوف</b>: اضغط Q، فتشتعل كل نسخة واقفة.</div>
-      <div class="btns"><button class="main" id="e-again">العب مجددًا</button><button id="e-menu">القائمة الرئيسية</button></div></div>`;
-    E.querySelector('#e-again').onclick = onAgain; E.querySelector('#e-menu').onclick = onMenu;
+      ${nx}
+      <div class="btns">${cb.next ? '<button class="main" id="e-next">الحيّ التالي</button>' : ''}<button ${cb.next ? '' : 'class="main"'} id="e-again">العب مجددًا</button><button id="e-menu">القائمة الرئيسية</button></div></div>`;
+    if (cb.next) E.querySelector('#e-next').onclick = cb.next;
+    E.querySelector('#e-again').onclick = cb.again; E.querySelector('#e-menu').onclick = cb.menu;
   }
   feed(html, cls = '') { const d = el('div', 'f ' + cls, html); this.e.feed.prepend(d); setTimeout(() => d.classList.add('out'), 1800); setTimeout(() => d.remove(), 2400); while (this.e.feed.children.length > 4) this.e.feed.lastChild.remove(); }
   damageArc(from) {
@@ -119,10 +127,17 @@ export class Hud {
       d.className = 'pw' + (st.owned ? '' : ' locked') + (st.owned && st.cd <= 0 ? ' ready' : '');
       d.querySelector('.cd').style.height = st.owned ? (st.cd / def.cooldown * 100).toFixed(0) + '%' : '0%';
     }
-    // rule heat ring around the crosshair + edge warning
-    const heat = Math.min(1, P.heat || 0);
+    // the district rule: a badge top-left (name + meter), and its meter as the ring round the crosshair
+    const R = this.sim.rule, RN = { still: 'ممنوع الوقوف', sound: 'ممنوع الصوت', lowgrav: 'لا جاذبية', reflect: 'كل ضربة ترتدّ' };
+    const shift = this.sim.ruleBase?.id === 'shift';
+    let meter = R?.id === 'still' ? Math.min(1, P.heat || 0) : R?.id === 'sound' ? Math.min(1, this.sim.noiseLvl) : 0;
+    if (R && (this.rbId !== R.id || this.rbShift !== shift)) { this.rbId = R.id; this.rbShift = shift; this.e.rb.className = 'rb on r_' + R.id; this.e.rb.querySelector('b').textContent = (shift ? 'القاعدة الآن: ' : 'القاعدة: ') + (RN[R.id] || R.id); }
+    if (!R && this.rbId) { this.rbId = null; this.e.rb.className = 'rb'; }
+    const bar = shift ? 1 - (this.sim.shiftT || 0) / (this.sim.ruleBase.period || 30) : meter;
+    this.e.rb.querySelector('i').style.width = (bar * 100).toFixed(0) + '%';
+    const heat = meter;
     this.e.rulec.style.strokeDashoffset = (251 * (1 - heat)).toFixed(1); this.e.rulec.style.opacity = heat > 0.05 ? 1 : 0;
-    this.warnT = (this.warnT || 0) - dt; this.e.warn.className = 'warn' + (heat > 0.35 || this.warnT > 0 ? ' on' : '') + (heat >= 1 ? ' burn' : '');
+    this.warnT = (this.warnT || 0) - dt; this.e.warn.textContent = R?.id === 'sound' ? 'اهدأ!' : 'تحرّك!'; this.e.warn.className = 'warn' + ((R?.id === 'sound' ? heat > 0.7 : heat > 0.35) || this.warnT > 0 ? ' on' : '') + (heat >= 1 ? ' burn' : '');
     // wave objective
     const D = this.sim.director;
     if (D) { const alive = this.sim.enemies.filter((e) => e.alive).length; this.e.obj.textContent = D.state === 'fight' ? `بقيت ${alive + D.queue.length} نسخة` : `الموجة التالية بعد ${Math.ceil(D.t)}`; }

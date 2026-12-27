@@ -1,0 +1,35 @@
+// Progress kept in the browser (localStorage): which districts are open, the best run of each, the ending
+// reached. Nothing personal is stored. ?unlock in the address opens every district (for testing).
+const KEY = 'firstrule2_save';
+export const ORDER = ['d1', 'd2', 'd3', 'd4', 'd5'];
+export const DISTRICTS = {
+  d1: { n: 'الحيّ الأول', name: 'السوق', rule: 'ممنوع الوقوف', use: 'اضغط Q: تشتعل كل نسخة واقفة.' },
+  d2: { n: 'الحيّ الثاني', name: 'الأوبرا والمترو', rule: 'ممنوع الصوت', use: 'اضغط E: يُصمّ كل ما حولك، وتضرب النسخ الصمّاء ضعفًا.' },
+  d3: { n: 'الحيّ الثالث', name: 'الميناء الطائر', rule: 'لا جاذبية', use: 'اضغط Z: ترتفع النسخ في الهواء عاجزة.' },
+  d4: { n: 'الحيّ الرابع', name: 'برج الزجاج', rule: 'كل ضربة ترتدّ', use: 'اضغط X: كل ضربة تصيبك ترتدّ على صاحبها.' },
+  d5: { n: 'الحيّ الأخير', name: 'قلب النظام', rule: 'قاعدتك أنت', use: '' },
+};
+export const ENDINGS = {
+  mine: { t: 'قاعدتك', d: 'كسرتَ النظام، وكتبتَ قاعدتك بيدك. المدينة تتبعك الآن.' },
+  free: { t: 'بلا قواعد', d: 'حطّمتَ المحرّك. لا قاعدة لأحد بعد اليوم، ولا نظام يحمي أحدًا.' },
+  together: { t: 'معًا', d: 'تمسّكتم بآدم حتى عاد. النظام انطفأ، والقاعدة الأولى صارت: لا أحد يُترك.' },
+};
+
+export function load() {
+  let s = null; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { }
+  s ||= { open: ['d1'], done: {}, endings: [] };
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('unlock')) s.open = [...ORDER];
+  return s;
+}
+export function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { } }
+// a district finished: open the next one, keep the best time
+export function finish(level, st) {
+  const s = load(); if (!ORDER.includes(level)) return s;
+  const prev = s.done[level];
+  s.done[level] = { time: Math.round(prev ? Math.min(prev.time, st.time) : st.time), deaths: st.deaths, at: Date.now() };
+  const nx = ORDER[ORDER.indexOf(level) + 1]; if (nx && !s.open.includes(nx)) s.open.push(nx);
+  if (st.ending && !s.endings.includes(st.ending)) s.endings.push(st.ending);
+  s.last = nx || level; save(s); return s;
+}
+// the district the "continue" button opens
+export function next(s = load()) { if (!Object.keys(s.done).length) return 'd1'; return s.last && s.open.includes(s.last) ? s.last : s.open[s.open.length - 1] || 'd1'; }

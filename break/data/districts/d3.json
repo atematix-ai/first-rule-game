@@ -1,0 +1,726 @@
+{
+ "_doc": "الحيّ 3 — الميناء الطائر. نفس صيغة d1.json. القاعدة: لا جاذبية (رقمها في balance.json ← rules.lowgrav.grav). القفزة أعلى وأطول، وكل طلقة في الهواء بتزقّك لورا. تحت كل حافّة البحر بعيد: الوقوع بيرجّعك لآخر نقطة.",
+ "id": "d3",
+ "name": "الميناء الطائر",
+ "rule": {
+  "id": "lowgrav"
+ },
+ "look": {
+  "sky": "port_day",
+  "backdrop": "sea",
+  "seaY": -60,
+  "rain": 0,
+  "wet": 0
+ },
+ "far": {
+  "text": "الميزان",
+  "mark": "boss"
+ },
+ "start": {
+  "weapons": [
+   "roar",
+   "saw",
+   "stake",
+   "arc"
+  ],
+  "powers": [
+   "burn",
+   "silence"
+  ],
+  "ups": [
+   "reloadkill",
+   "djump",
+   "slideshot",
+   "combo"
+  ]
+ },
+ "fillerAfter": 14,
+ "spaces": [
+  {
+   "id": "quay",
+   "name": "الرصيف العائم",
+   "gen": "p_quay",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "size": {
+    "len": 70,
+    "w": 20
+   },
+   "amb": "amb_port",
+   "beats": [
+    {
+     "do": "cine",
+     "id": "d3_arrive",
+     "dur": 7
+    },
+    {
+     "do": "goal",
+     "text": "اعبر الرصيف",
+     "at": "q_stack"
+    },
+    {
+     "do": "say",
+     "line": "d3_start_layla",
+     "delay": 0.8
+    },
+    {
+     "do": "say",
+     "line": "d3_start_salim",
+     "delay": 5.5
+    },
+    {
+     "wait": "trig",
+     "id": "q_in"
+    },
+    {
+     "do": "spawn",
+     "tag": "q_a",
+     "mix": {
+      "runner": 4,
+      "gunner": 1
+     },
+     "trickle": 0.6
+    },
+    {
+     "do": "spawn",
+     "tag": "q_float",
+     "mix": {
+      "gunner": 2
+     },
+     "perch": true,
+     "delay": 3
+    },
+    {
+     "do": "say",
+     "line": "d3_recoil_yassin",
+     "delay": 4
+    },
+    {
+     "wait": "kills",
+     "n": 4,
+     "timeout": 30
+    },
+    {
+     "do": "pickup",
+     "weapon": "sticky",
+     "at": "q_gun"
+    },
+    {
+     "do": "spawn",
+     "tag": "q_ware",
+     "mix": {
+      "runner": 4,
+      "shield": 1
+     },
+     "trickle": 0.8
+    },
+    {
+     "do": "spawn",
+     "tag": "q_air",
+     "mix": {
+      "wasp": 2
+     },
+     "delay": 4
+    },
+    {
+     "do": "say",
+     "line": "d3_nour_back",
+     "delay": 6
+    },
+    {
+     "do": "say",
+     "line": "d3_layla_nour",
+     "delay": 9.5
+    },
+    {
+     "wait": "trig",
+     "id": "q_mid",
+     "or": "clear"
+    },
+    {
+     "wait": "clear",
+     "timeout": 45
+    },
+    {
+     "do": "spawn",
+     "tag": "q_b",
+     "mix": {
+      "runner": 3,
+      "gunner": 2
+     },
+     "trickle": 0.7
+    },
+    {
+     "do": "spawn",
+     "tag": "q_ware",
+     "mix": {
+      "runner": 3
+     },
+     "trickle": 0.9,
+     "delay": 4
+    },
+    {
+     "do": "say",
+     "line": "d3_stack_nour",
+     "delay": 3
+    },
+    {
+     "do": "goal",
+     "text": "اقطع حزام الحاويات",
+     "at": "q_stack"
+    },
+    {
+     "wait": "flag",
+     "id": "shot_stackrise",
+     "timeout": 45
+    },
+    {
+     "do": "event",
+     "id": "stackrise"
+    },
+    {
+     "wait": "clear",
+     "timeout": 30
+    },
+    {
+     "do": "goal",
+     "text": "إلى ساحة الحاويات",
+     "at": "q_exit"
+    }
+   ]
+  },
+  {
+   "id": "stacks",
+   "name": "ساحة الحاويات",
+   "gen": "p_stacks",
+   "at": [
+    0,
+    0,
+    -78
+   ],
+   "size": {},
+   "amb": "amb_port",
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "k_in"
+    },
+    {
+     "do": "say",
+     "line": "d3_yard_layla",
+     "delay": 0.3
+    },
+    {
+     "do": "goal",
+     "text": "اصعد فوق الحاويات",
+     "at": "k_up"
+    },
+    {
+     "do": "spawn",
+     "tag": "k_lane",
+     "mix": {
+      "runner": 3,
+      "crawler": 2
+     },
+     "trickle": 0.6
+    },
+    {
+     "do": "spawn",
+     "tag": "k_top",
+     "mix": {
+      "sniper": 1,
+      "gunner": 1
+     },
+     "perch": true,
+     "delay": 2
+    },
+    {
+     "wait": "kills",
+     "n": 4,
+     "timeout": 30
+    },
+    {
+     "do": "event",
+     "id": "liftoff"
+    },
+    {
+     "do": "spawn",
+     "tag": "k_air",
+     "mix": {
+      "wasp": 2
+     },
+     "delay": 1
+    },
+    {
+     "wait": "height",
+     "y": 5,
+     "timeout": 70
+    },
+    {
+     "do": "spawn",
+     "tag": "k_top",
+     "mix": {
+      "gunner": 2
+     },
+     "perch": true
+    },
+    {
+     "do": "spawn",
+     "tag": "k_lane",
+     "mix": {
+      "crawler": 3
+     },
+     "trickle": 0.6
+    },
+    {
+     "do": "say",
+     "line": "d3_crane_yassin",
+     "delay": 3
+    },
+    {
+     "do": "say",
+     "line": "d3_crane_salim",
+     "delay": 6.5
+    },
+    {
+     "do": "say",
+     "line": "d3_crane_yassin2",
+     "delay": 9.5
+    },
+    {
+     "do": "goal",
+     "text": "إلى السفينة",
+     "at": "k_exit"
+    },
+    {
+     "wait": "height",
+     "y": 10,
+     "timeout": 90
+    },
+    {
+     "do": "spawn",
+     "tag": "k_air",
+     "mix": {
+      "wasp": 2,
+      "pylon": 1
+     }
+    },
+    {
+     "wait": "clear",
+     "timeout": 40
+    }
+   ]
+  },
+  {
+   "id": "ship",
+   "name": "السفينة الطائرة",
+   "gen": "p_ship",
+   "at": [
+    0,
+    10.4,
+    -130
+   ],
+   "size": {
+    "len": 60,
+    "w": 14
+   },
+   "amb": "amb_port",
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "h_in"
+    },
+    {
+     "do": "goal",
+     "text": "إلى غرفة القيادة",
+     "at": "h_bridge"
+    },
+    {
+     "do": "spawn",
+     "tag": "h_deck",
+     "mix": {
+      "runner": 4,
+      "shield": 1
+     },
+     "trickle": 0.7
+    },
+    {
+     "do": "spawn",
+     "tag": "h_box",
+     "mix": {
+      "gunner": 2
+     },
+     "perch": true
+    },
+    {
+     "wait": "kills",
+     "n": 4,
+     "timeout": 35
+    },
+    {
+     "do": "spawn",
+     "tag": "h_climb",
+     "mix": {
+      "crawler": 3
+     },
+     "trickle": 0.8
+    },
+    {
+     "wait": "trig",
+     "id": "h_bridge"
+    },
+    {
+     "do": "say",
+     "line": "d3_ship_nour",
+     "delay": 0.3
+    },
+    {
+     "do": "hold",
+     "trig": "h_bridge",
+     "time": 60,
+     "waves": [
+      {
+       "at": 0,
+       "tag": "h_deck",
+       "mix": {
+        "runner": 4
+       }
+      },
+      {
+       "at": 8,
+       "tag": "h_air",
+       "mix": {
+        "wasp": 2
+       }
+      },
+      {
+       "at": 18,
+       "tag": "h_climb",
+       "mix": {
+        "crawler": 2,
+        "runner": 2
+       }
+      },
+      {
+       "at": 28,
+       "tag": "h_box",
+       "mix": {
+        "gunner": 2
+       },
+       "perch": true
+      },
+      {
+       "at": 36,
+       "tag": "h_deck",
+       "mix": {
+        "brute": 1,
+        "runner": 2
+       }
+      },
+      {
+       "at": 48,
+       "tag": "h_air",
+       "mix": {
+        "wasp": 2,
+        "pylon": 1
+       }
+      }
+     ]
+    },
+    {
+     "do": "say",
+     "line": "d3_ship_go"
+    },
+    {
+     "do": "event",
+     "id": "shiplurch"
+    },
+    {
+     "wait": "clear",
+     "timeout": 20
+    },
+    {
+     "do": "calm",
+     "s": 10
+    },
+    {
+     "do": "say",
+     "line": "d3_laugh_salim",
+     "delay": 1
+    },
+    {
+     "do": "say",
+     "line": "d3_laugh_nour",
+     "delay": 4
+    },
+    {
+     "do": "say",
+     "line": "d3_laugh_yassin",
+     "delay": 7
+    },
+    {
+     "do": "reward",
+     "up": "dash3"
+    },
+    {
+     "do": "goal",
+     "text": "اعبر إلى ذراع الونش",
+     "at": "h_exit"
+    }
+   ]
+  },
+  {
+   "id": "cranes",
+   "name": "أذرع الونش",
+   "gen": "p_cranes",
+   "at": [
+    4,
+    19.4,
+    -192
+   ],
+   "size": {},
+   "amb": "amb_port",
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "cr_in"
+    },
+    {
+     "do": "goal",
+     "text": "اعبر الذراع إلى الذراع العالي",
+     "at": "cr_b"
+    },
+    {
+     "do": "spawn",
+     "tag": "cr_air",
+     "mix": {
+      "wasp": 3
+     },
+     "trickle": 0.8
+    },
+    {
+     "do": "spawn",
+     "tag": "cr_boom",
+     "mix": {
+      "runner": 2
+     },
+     "trickle": 0.6
+    },
+    {
+     "wait": "trig",
+     "id": "cr_mid",
+     "or": "clear"
+    },
+    {
+     "do": "event",
+     "id": "boomdrop"
+    },
+    {
+     "do": "say",
+     "line": "d3_boom_layla",
+     "delay": 0.3
+    },
+    {
+     "do": "spawn",
+     "tag": "cr_far",
+     "mix": {
+      "sniper": 1,
+      "gunner": 1
+     },
+     "perch": true
+    },
+    {
+     "do": "spawn",
+     "tag": "cr_air",
+     "mix": {
+      "wasp": 2,
+      "pylon": 1
+     },
+     "delay": 3
+    },
+    {
+     "wait": "trig",
+     "id": "cr_far",
+     "or": "clear"
+    },
+    {
+     "do": "spawn",
+     "tag": "cr_boom",
+     "mix": {
+      "phantom": 1,
+      "runner": 2
+     },
+     "trickle": 0.7
+    },
+    {
+     "wait": "clear",
+     "timeout": 45
+    },
+    {
+     "do": "goal",
+     "text": "انزل بقفص المصعد",
+     "at": "cr_lift"
+    }
+   ]
+  },
+  {
+   "id": "dock",
+   "name": "الحوض الجافّ",
+   "gen": "p_dock",
+   "at": [
+    9,
+    -8,
+    -244
+   ],
+   "size": {
+    "w": 30,
+    "d": 50
+   },
+   "amb": "amb_port",
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "dk_in"
+    },
+    {
+     "do": "say",
+     "line": "d3_dock_salim",
+     "delay": 0.4
+    },
+    {
+     "do": "goal",
+     "text": "اعبر الحوض إلى البوابة",
+     "at": "dk_gate"
+    },
+    {
+     "do": "spawn",
+     "tag": "dk_floor",
+     "mix": {
+      "runner": 4,
+      "shield": 2
+     },
+     "trickle": 0.6
+    },
+    {
+     "do": "spawn",
+     "tag": "dk_step",
+     "mix": {
+      "gunner": 2
+     },
+     "perch": true,
+     "delay": 2
+    },
+    {
+     "wait": "kills",
+     "n": 5,
+     "timeout": 40
+    },
+    {
+     "do": "pickup",
+     "weapon": "disc",
+     "at": "dk_gun"
+    },
+    {
+     "do": "spawn",
+     "tag": "dk_floor",
+     "mix": {
+      "brute": 1,
+      "runner": 3
+     },
+     "trickle": 0.8
+    },
+    {
+     "do": "spawn",
+     "tag": "dk_step",
+     "mix": {
+      "grenadier": 1,
+      "gunner": 1
+     },
+     "perch": true,
+     "delay": 3
+    },
+    {
+     "wait": "trig",
+     "id": "dk_far",
+     "or": "clear"
+    },
+    {
+     "do": "say",
+     "line": "d3_gate_nour",
+     "delay": 0.2
+    },
+    {
+     "do": "event",
+     "id": "gateburst"
+    },
+    {
+     "do": "spawn",
+     "tag": "dk_gate",
+     "mix": {
+      "runner": 4,
+      "twin": 1
+     },
+     "trickle": 0.6,
+     "delay": 2.5
+    },
+    {
+     "wait": "clear",
+     "timeout": 50
+    },
+    {
+     "do": "calm",
+     "s": 7
+    },
+    {
+     "do": "say",
+     "line": "d3_before_boss",
+     "delay": 1
+    },
+    {
+     "do": "goal",
+     "text": "اصعد إلى الميزان",
+     "at": "dk_exit"
+    }
+   ]
+  },
+  {
+   "id": "scale",
+   "name": "الميزان",
+   "gen": "p_scale",
+   "at": [
+    9,
+    0,
+    -309
+   ],
+   "size": {},
+   "amb": "amb_port",
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "sc_in"
+    },
+    {
+     "do": "boss",
+     "id": "scale",
+     "cine": "d3_boss",
+     "cineDur": 3.6
+    },
+    {
+     "do": "reward",
+     "power": "float"
+    },
+    {
+     "do": "cine",
+     "id": "d3_end",
+     "dur": 16
+    },
+    {
+     "do": "end"
+    }
+   ]
+  }
+ ]
+}

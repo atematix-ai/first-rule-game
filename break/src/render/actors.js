@@ -3,7 +3,7 @@
 // wind-up, strike, aim, stagger, tumble, float, burning, spawn-in). Model slot: enemy_<type>.
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, uniform, vec3, vec4, float, mix, smoothstep, color, mx_worley_noise_float, mx_noise_float, oneMinus, positionWorld, step, time, sin, max } from 'three/tsl';
+import { attribute, uniform, vec3, vec4, float, mix, smoothstep, color, mx_worley_noise_float, mx_noise_float, oneMinus, positionWorld, step, time, sin, max, hash, screenCoordinate, normalView, positionView } from 'three/tsl';
 
 // bone: [name, parent, offset from parent]
 const BONES = [
@@ -30,7 +30,22 @@ function buildGeometry(type) {
   };
   const S = (r, sx = 1, sy = 1, sz = 1, seg = 14) => new THREE.SphereGeometry(r, seg, Math.round(seg * 0.7)).scale(sx, sy, sz);
   const C = (r, len, seg = 10) => new THREE.CapsuleGeometry(r, len, 4, seg);
-  const thin = type === 'runner', big = type === 'brute' || type === 'guard';
+  if (type === 'wasp') { // a flying porcelain mask with two glass wings (wings ride the arm bones and flap)
+    add(S(0.2, 1, 1.15, 0.45, 18), 'chest', [0, 0.05, 0]);
+    add(new THREE.BoxGeometry(0.22, 0.03, 0.05), 'chest', [0, 0.1, -0.08], 1);
+    add(new THREE.ConeGeometry(0.05, 0.22, 8).rotateX(Math.PI / 2), 'chest', [0, -0.02, 0.16]);
+    for (const [s, k] of [['R', 1], ['L', -1]]) add(new THREE.BoxGeometry(0.5, 0.01, 0.2), 'arm' + s, [k * 0.25, 0, 0.02], 0.25);
+    const g = mergeGeometries(parts); g.setAttribute('rest', g.attributes.position.clone()); return g;
+  }
+  if (type === 'pylon') { // a porcelain column with one eye; threads of light leave from the eye
+    add(new THREE.CylinderGeometry(0.16, 0.24, 1.2, 10), 'hips', [0, -0.35, 0]);
+    add(new THREE.CylinderGeometry(0.2, 0.16, 0.5, 10), 'chest', [0, 0, 0]);
+    add(S(0.17, 1, 1, 1, 18), 'head', [0, 0.05, 0]);
+    add(S(0.07, 1, 1, 0.5), 'head', [0, 0.06, -0.14], 1);
+    for (let i = 0; i < 3; i++) add(new THREE.TorusGeometry(0.22, 0.02, 6, 20).rotateX(Math.PI / 2), 'spine', [0, i * 0.12 - 0.05, 0], 0.6);
+    const g = mergeGeometries(parts); g.setAttribute('rest', g.attributes.position.clone()); return g;
+  }
+  const thin = type === 'runner' || type === 'phantom' || type === 'crawler' || type === 'mirror' || type === 'mimage', big = type === 'brute' || type === 'guard' || type === 'bell' || type === 'scale';
   const armK = thin ? 1.12 : 1;
   // torso
   add(S(0.16, 1.05, 0.62, 0.72), 'hips', [0, 0.02, 0]);
@@ -64,6 +79,48 @@ function buildGeometry(type) {
     add(S(0.13, 1.2, 0.6, 1.1), 'armR', [0.03, 0.06, 0]); add(S(0.13, 1.2, 0.6, 1.1), 'armL', [-0.03, 0.06, 0]);
     add(S(0.075, 1, 1, 0.5), 'chest', [0, 0.06, 0.12], 1);
   }
+  if (type === 'caller') { // a porcelain robe and a hand bell
+    add(new THREE.ConeGeometry(0.3, 0.9, 14), 'hips', [0, -0.35, 0]);
+    add(new THREE.CylinderGeometry(0.02, 0.09, 0.12, 10), 'handR', [0, -0.12, 0], 0.8);
+    add(S(0.03), 'handR', [0, -0.03, 0]);
+    add(new THREE.TorusGeometry(0.12, 0.02, 6, 16).rotateX(Math.PI / 2), 'head', [0, 0.25, 0], 1);
+  }
+  if (type === 'phantom') { // long fingers, a hood, a face that is only the slit
+    add(S(0.14, 1.05, 1.1, 1.2, 16), 'head', [0, 0.14, 0.03]);
+    for (const s of ['R', 'L']) add(new THREE.ConeGeometry(0.025, 0.3, 6).rotateX(Math.PI), 'hand' + s, [0, -0.18, 0], 0.5);
+  }
+  if (type === 'crawler') { // spikes along the back, claws
+    for (let i = 0; i < 4; i++) add(new THREE.ConeGeometry(0.035, 0.14, 6).rotateX(-0.6), 'spine', [0, 0.05 + i * 0.08, 0.12], 0.3);
+    for (const s of ['R', 'L']) add(new THREE.ConeGeometry(0.03, 0.15, 6).rotateX(Math.PI), 'hand' + s, [0, -0.08, -0.03], 0.6);
+  }
+  if (type === 'twin') { // the twin wears your outline: a hood and a gun hand
+    add(new THREE.BoxGeometry(0.07, 0.09, 0.32), 'handR', [0, -0.05, -0.1]);
+    add(S(0.13, 1.05, 1.05, 1.1, 16), 'head', [0, 0.13, 0.03]);
+  }
+  if (type === 'bell') { // the Bell: a singer's gown down to the floor, and for a head a bronze bell with no face — only a glowing mouth
+    add(new THREE.ConeGeometry(0.42, 1.0, 18, 1, true), 'hips', [0, -0.4, 0]);
+    add(new THREE.CylinderGeometry(0.1, 0.24, 0.3, 20, 1, true), 'head', [0, 0.14, 0]);
+    add(S(0.1, 1, 0.6, 1, 14), 'head', [0, 0.29, 0]);
+    add(new THREE.TorusGeometry(0.235, 0.02, 6, 24).rotateX(Math.PI / 2), 'head', [0, -0.01, 0], 1);
+    add(S(0.05), 'head', [0, -0.04, 0], 1);
+    for (const s of ['R', 'L']) add(new THREE.ConeGeometry(0.09, 0.3, 10), 'fore' + s, [0, -0.2, 0]);
+    add(S(0.075, 1, 1, 0.5), 'chest', [0, 0.06, 0.13], 1);
+  }
+  if (type === 'mirror' || type === 'mimage') { // the Mirror: a gown of long shards to the floor, an oval mirror for a face, a crown of glass
+    add(new THREE.ConeGeometry(0.36, 1.05, 12, 1, true), 'hips', [0, -0.42, 0]);
+    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; add(new THREE.BoxGeometry(0.05, 0.5, 0.012).rotateY(a), 'hips', [Math.sin(a) * 0.3, -0.5, Math.cos(a) * 0.3], 0.35); }
+    add(S(0.13, 0.8, 1.15, 0.3, 18), 'head', [0, 0.14, 0.05], 0.6);
+    for (let i = 0; i < 7; i++) { const a = (i - 3) * 0.32; add(new THREE.ConeGeometry(0.02, 0.16 + (i % 2) * 0.08, 4), 'head', [Math.sin(a) * 0.12, 0.33 + Math.cos(a) * 0.03, -0.02], 0.8); }
+    add(S(0.06, 1, 1, 0.5), 'chest', [0, 0.06, 0.13], 1);
+  }
+  if (type === 'scale') { // the Scale: a harbour master's coat, a yoke across the shoulders with a pan hanging from each end, a crane hook for a right hand
+    add(new THREE.BoxGeometry(0.9, 0.04, 0.05), 'chest', [0, 0.2, 0.02]);
+    for (const x of [-0.45, 0.45]) { add(new THREE.CylinderGeometry(0.004, 0.004, 0.32, 4), 'chest', [x, 0.04, 0.02]); add(new THREE.CylinderGeometry(0.13, 0.09, 0.04, 16), 'chest', [x, -0.13, 0.02], 0.4); }
+    add(new THREE.TorusGeometry(0.07, 0.022, 6, 12, Math.PI * 1.4), 'handR', [0, -0.1, 0], 0.3);
+    add(new THREE.ConeGeometry(0.26, 0.6, 14, 1, true), 'hips', [0, -0.2, 0]);
+    add(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 16), 'head', [0, 0.17, 0]); add(S(0.09, 1, 0.5, 1), 'head', [0, 0.2, 0]);
+    add(S(0.06, 1, 1, 0.5), 'chest', [0, 0.06, 0.13], 1);
+  }
   if (type === 'guard') { // the Guard: a fire warden's helmet, air tanks, and a burning heart on his back (hit it: x2.2)
     add(S(0.135, 1.05, 0.72, 1.12, 18), 'head', [0, 0.19, 0.01]);
     add(new THREE.CylinderGeometry(0.23, 0.24, 0.025, 22), 'head', [0, 0.16, 0.04]);
@@ -82,6 +139,7 @@ function material(def) {
   const glowC = new THREE.Color(def.glow || '#ff3b2f');
   const m = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.24, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06 });
   const U = uniform(new THREE.Vector4()).onObjectUpdate(({ object }) => object.userData.u);
+  const U2 = uniform(new THREE.Vector4()).onObjectUpdate(({ object }) => object.userData.u2); // x shell (chrome), y cloak
   const rest = attribute('rest', 'vec3'), glow = attribute('glow', 'float');
   const cr = mx_worley_noise_float(rest.mul(7.5));
   const crack = oneMinus(smoothstep(0.0, 0.05, cr.sub(0.08).abs()));
@@ -98,6 +156,14 @@ function material(def) {
   const edge = positionWorld.y.sub(U.z);
   m.opacityNode = step(edge, 0);
   m.emissiveNode = m.emissiveNode.add(color(glowC).mul(smoothstep(-0.12, 0, edge).mul(8)));
+  // chrome: the mirror district's shells (and the twin, always)
+  const chrome = def.id === 'twin' ? float(1).sub(dmg.mul(0.6)) : U2.x;
+  m.colorNode = mix(m.colorNode, vec3(0.92, 0.95, 1.0), chrome);
+  m.metalnessNode = chrome; m.roughnessNode = mix(float(0.24), float(0.03), chrome);
+  // cloak: a screen-door fade with a cold rim (the phantom)
+  const rim = oneMinus(normalView.dot(positionView.normalize().negate()).abs()).pow(3);
+  m.opacityNode = m.opacityNode.mul(step(hash(screenCoordinate.xy), oneMinus(U2.y.mul(0.93))));
+  m.emissiveNode = m.emissiveNode.add(vec3(0.6, 0.85, 1).mul(rim.mul(U2.y).mul(2.5))).add(vec3(0.7, 0.85, 1).mul(rim.mul(U2.x).mul(1.2)));
   m.alphaTest = 0.5;
   return m;
 }
@@ -114,7 +180,7 @@ export class Actors {
     const mesh = new THREE.SkinnedMesh(GEO[t], MAT[t]);
     mesh.add(bones[0]); mesh.bind(new THREE.Skeleton(bones));
     mesh.castShadow = true; mesh.frustumCulled = false;
-    mesh.userData.u = new THREE.Vector4(0, 0, -100, 0);
+    mesh.userData.u = new THREE.Vector4(0, 0, -100, 0); mesh.userData.u2 = new THREE.Vector4(0, 0, 0, 0);
     const holder = new THREE.Group(); holder.add(mesh); holder.scale.setScalar(e.scale);
     this.root.add(holder);
     const A = { e, holder, mesh, bones: Object.fromEntries(bones.map((b) => [b.name, b])), phase: Math.random() * 6, yaw: e.yaw, jolt: [0, 0], strike: 0, shoot: 0, pos: new THREE.Vector3(...e.body.p), tumble: 0, roll: 0 };
@@ -133,6 +199,7 @@ export class Actors {
     const sim = this.sim;
     for (const e of sim.enemies) {
       let A = this.map.get(e.id);
+      if (e.def.noModel) continue;
       if (!A) { if (!e.alive) continue; A = this.make(e); }
       if (!e.alive) { if (A.holder.visible) { A.holder.visible = false; } continue; }
       this.animate(A, e, dt, alpha, camPos);
@@ -157,6 +224,7 @@ export class Actors {
     u.y += ((burning ? 1 : e.st.heat * 0.6) - u.y) * Math.min(1, dt * 6);
     u.z = e.spawnT > 0 ? H.position.y - 0.1 + (1 - e.spawnT / 0.75) * 2.2 * e.scale : 1e4;
     u.w = 1 - Math.max(0, e.hp) / e.maxHp;
+    const u2 = A.mesh.userData.u2; u2.x += ((e.shell ? 1 : 0) - u2.x) * Math.min(1, dt * 10); u2.y += ((e.cloak ? 1 : 0) - u2.y) * Math.min(1, dt * 6);
     // locomotion phase
     const stride = e.def.id === 'brute' ? 2.4 : 1.7;
     A.phase += sp * dt / stride * Math.PI;
@@ -200,6 +268,17 @@ export class Actors {
       set('armR', 2.4 + Math.sin(w) * 0.6, 0, -0.4); set('armL', 2.4 + Math.cos(w) * 0.6, 0, 0.4); set('foreR', 1.2, 0, 0); set('foreL', 1.2, 0, 0); T.head[0] = -0.4;
     }
     if (e.spawnT > 0) { const k = e.spawnT / 0.75; T.spine[0] = 0.9 * k; T.head[0] = 0.6 * k; set('armR', 0, 0, -0.6 * k); set('armL', 0, 0, 0.6 * k); }
+    const id = e.def.id;
+    if (id === 'wasp') { const f = Math.sin(performance.now() * 0.06 + e.id) * 0.7; set('armR', 0, 0, f); set('armL', 0, 0, -f); T.spine[0] = 0.2 + run * 0.4; hipsY = 0; }
+    if (id === 'pylon') { for (const n in T) T[n] = [0, 0, 0]; T.spine = [0, performance.now() * 0.002, 0]; hipsY = 0; }
+    if (id === 'crawler' && !air && !flt) { // on all fours
+      T.spine[0] = 1.25; T.chest[0] = 0.2; T.neck[0] = -1.1; T.head[0] = -0.3;
+      set('armR', 1.5 - s * 0.7 * walk, 0, -0.1); set('armL', 1.5 + s * 0.7 * walk, 0, 0.1); set('foreR', 0.2, 0, 0); set('foreL', 0.2, 0, 0);
+      set('thighR', 0.9 + s * 0.6 * walk, 0, 0); set('thighL', 0.9 - s * 0.6 * walk, 0, 0); set('shinR', -1.5, 0, 0); set('shinL', -1.5, 0, 0); hipsY = -0.45;
+      if (e.crouchT > 0) { hipsY = -0.6; T.spine[0] = 1.45; }
+    }
+    if (id === 'caller' && e.ring > 0) { const w = Math.sin(performance.now() * 0.03); set('armR', 2.6 + w * 0.4, 0, -0.2); set('foreR', 0.3, 0, 0); T.head[0] = -0.3; }
+    if (id === 'twin' && e.aware) { set('armR', Math.PI / 2 + A.shoot * 0.3, 0, 0); set('foreR', 0, 0, 0); set('armL', 1.2, 0, 0.6); set('foreL', 1.2, 0, 0); }
     // hit jolt (decays fast) bends the torso away from the hit
     const jl = A.jolt; jl[0] *= Math.max(0, 1 - dt * 9); jl[1] *= Math.max(0, 1 - dt * 9);
     const cy = Math.cos(A.yaw), sy = Math.sin(A.yaw); const lx = jl[0] * cy - jl[1] * sy, lz = jl[0] * sy + jl[1] * cy;

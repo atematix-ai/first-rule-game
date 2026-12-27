@@ -5,7 +5,7 @@ import { aimDir } from './weapons.js';
 
 export class Bot {
   constructor(sim, id, o = {}) {
-    this.sim = sim; this.id = id; this.skill = o.skill ?? 0.7; this.goal = null; this.stuck = 0; this.last = null; this.t = 0;
+    this.sim = sim; this.id = id; this.skill = o.skill ?? 0.7; this.ending = o.ending || 'mine'; this.goal = null; this.stuck = 0; this.last = null; this.t = 0;
     this.yaw = 0; this.pitch = 0; this.tgt = null; this.react = 0; this.strafe = 1; this.strafeT = 0; this.path = null; this.pi = 0; this.pathT = 0;
   }
   think(dt) {
@@ -16,23 +16,34 @@ export class Bot {
     // revive a downed friend
     const down = S.players.find((o) => o !== P && o.down);
     if (down && Math.hypot(down.body.p[0] - b.p[0], down.body.p[2] - b.p[2]) < 2.2) { inp.use = true; inp.mz = 0.2; return inp; }
+    // the last choice (district 5): hold Adam, if that is the ending this bot plays for
+    const SB = S.mission?.boss, adam = SB?.adam && !SB.ending && this.ending === 'together' ? SB.adam : null;
+    if (adam && Math.hypot(adam.p[0] - b.p[0], adam.p[2] - b.p[2]) < 2) inp.use = true;
     // ---- pick a target: nearest visible enemy
     this.react -= dt;
     if (this.react <= 0) {
       this.react = 0.25 + (1 - this.skill) * 0.35;
       let best = null, bd = 1e9;
       for (const e of S.enemies) {
-        if (!e.alive || e.spawnT > 0) continue;
-        const d = Math.hypot(e.body.p[0] - b.p[0], e.body.p[1] - b.p[1], e.body.p[2] - b.p[2]);
+        if (!e.alive || e.spawnT > 0 || e.reflectAll) continue;
+        if (e.type === 'engine' && this.ending !== 'free') continue;
+        if (e.boss && SB?.adam && this.ending !== 'mine') continue;
+        const d = Math.hypot(e.body.p[0] - b.p[0], e.body.p[1] - b.p[1], e.body.p[2] - b.p[2]) + (e.shell && this.skill > 0.5 ? 12 : 0);
         if (d > 60 || d > bd) continue;
         if (!S.world.los(b.p[0], b.p[1] + b.eye, b.p[2], e.body.p[0], e.body.p[1] + e.body.h * 0.6, e.body.p[2])) continue;
         bd = d; best = e;
+      }
+      // a set piece to shoot (the factory's vats): with no enemy in sight, aim at it
+      const G = S.mission?.goal;
+      if (!best && G?.p && G.id?.startsWith?.('vat') && !S.mission.flags[G.id + 'gone']) {
+        const d = Math.hypot(G.p[0] - b.p[0], G.p[1] + 2 - b.p[1], G.p[2] - b.p[2]);
+        if (d < 30) { best = this.fakeT ||= { alive: true, fake: true, def: { id: 'vat' }, body: { p: [0, 0, 0], v: [0, 0, 0], h: 3 } }; best.body.p = [G.p[0], G.p[1] + 0.6, G.p[2]]; bd = d; }
       }
       this.tgt = best; this.tgtD = bd;
     }
     const e = this.tgt && this.tgt.alive ? this.tgt : null;
     // ---- movement goal: down friend > keep distance band from target > wander
-    let goal = down ? down.body.p : null;
+    let goal = down ? down.body.p : adam ? adam.p : null;
     if (!goal && e) {
       const want = P.arsenal.cur === 'roar' ? 5 : 11;
       const dx = b.p[0] - e.body.p[0], dz = b.p[2] - e.body.p[2], dl = Math.hypot(dx, dz) || 1;
@@ -47,7 +58,10 @@ export class Bot {
       const wk = S.pickups.find((k) => k.kind === 'weapon');
       const route = this.routeGoal(S, P, b);
       const fwClose = M.fw && !M.fw.stop && M.fw.p && ((b.p[0] - M.fw.a[0]) * M.fw.dir[0] + (b.p[2] - M.fw.a[2]) * M.fw.dir[2]) - M.fw.s < 9;
-      if (wk) goal = wk.p;
+      const rw = this.route?.[this.ri], ridingLift = rw?.lift && Math.hypot(rw.p[0] - b.p[0], rw.p[2] - b.p[2]) < 2.2 && b.p[1] > rw.p[1] - 1;
+      const narrow = rw?.stair && Math.hypot(rw.p[0] - b.p[0], rw.p[2] - b.p[2]) < 9 && Math.abs(rw.p[1] - b.p[1]) < 3;
+      if (ridingLift || narrow) { goal = route; this.onRoute = true; } // never step off a lift (or a narrow path) to fight
+      else if (wk) goal = wk.p;
       else if (M.hold && M.hold.trig) { const m = M.hold.trig; if (Math.hypot(m.p[0] - b.p[0], m.p[2] - b.p[2]) > m.r * 0.55) goal = m.p; }
       else if (M.boss && !M.boss.dead && M.boss.mode !== 'climb' && Math.hypot(M.boss.e.body.p[0] - b.p[0], M.boss.e.body.p[2] - b.p[2]) < 45) { if (!goal) goal = M.boss.e.body.p; } // find him, never wander off
       else if (M.boss && M.boss.mode === 'climb' || fwClose || (!goal && route)) { goal = route; this.onRoute = true; }
@@ -95,6 +109,8 @@ export class Bot {
       this.firedLast = inp.fire;
       // weapon choice
       if (P.arsenal.owned.includes('roar')) inp.wslot = P.arsenal.owned.indexOf(d < 8 ? 'roar' : P.arsenal.owned.includes('saw') && d < 26 ? 'saw' : 'knock');
+      // under "no sound": a careful player switches to the quiet weapons when the bell is filling up
+      if (S.rule?.id === 'sound' && S.noiseLvl > 0.5) { const q = P.arsenal.owned.includes('stake') && d < 30 && this.skill > 0.5 ? 'stake' : P.arsenal.owned.includes('saw') ? 'saw' : null; if (q) inp.wslot = P.arsenal.owned.indexOf(q); }
       if (d < 2.2 && S.rng.chance(dt * 3)) inp.melee = true;
       // powers: burn when several enemies are bunched up
       if (P.pw.burn?.owned && P.pw.burn.cd <= 0) {
@@ -107,9 +123,13 @@ export class Bot {
     }
     inp.yaw = this.yaw; inp.pitch = this.pitch;
     // convert world move to local (mz forward, mx right)
-    if (ml > 0.2) {
+    // a gust: lean into the wind (a careful player steps toward the wall)
+    const Wd = S.mission?.wind; let lean = null;
+    if (Wd?.was && Wd.dir && this.skill > 0.4) lean = [-Wd.dir[0], -Wd.dir[1]];
+    if (ml > 0.2 || lean) {
       const f = aimDir(this.yaw, 0), r = [-f[2], 0, f[0]];
-      const nx = mdx / ml, nz = mdz / ml;
+      let nx = ml > 0.2 ? mdx / ml : 0, nz = ml > 0.2 ? mdz / ml : 0;
+      if (lean) { nx = nx * 0.3 + lean[0]; nz = nz * 0.3 + lean[1]; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; }
       inp.mz = nx * f[0] + nz * f[2]; inp.mx = nx * r[0] + nz * r[2];
     }
     // parkour: jump gaps and ledges on the way, slide under low obstacles, dodge boss attacks
@@ -146,12 +166,12 @@ Bot.prototype.routeGoal = function (S, P, b) {
   this.lastP = [...b.p];
   // lost (fell somewhere the path doesn't go on from): no progress for 6 s -> take the nearest route point again
   this.progT = (this.progT || 0) + 1 / 60;
-  if (this.progT > 1) { this.progT = 0; const P0 = R[this.ri].p, d = Math.hypot(P0[0] - b.p[0], (P0[1] - b.p[1]) * 3, P0[2] - b.p[2]); if (this.bestD == null || d < this.bestD - 0.5 || this.bestRi !== this.ri) { this.bestD = d; this.bestRi = this.ri; this.noProg = 0; } else if (++this.noProg >= 6) { let bi = this.ri, bd = 1e9; for (let i = 0; i < R.length; i++) { const q = R[i].p, dd = Math.hypot(q[0] - b.p[0], (q[1] - b.p[1]) * 3, q[2] - b.p[2]); if (dd < bd) { bd = dd; bi = i; } } this.ri = bi; this.noProg = 0; this.bestD = null; this.lostFix = (this.lostFix || 0) + 1; } }
+  if (this.progT > 1) { this.progT = 0; const P0 = R[this.ri].p, d = Math.hypot(P0[0] - b.p[0], (P0[1] - b.p[1]) * 3, P0[2] - b.p[2]); if (this.bestD == null || d < this.bestD - 0.5 || this.bestRi !== this.ri) { this.bestD = d; this.bestRi = this.ri; this.noProg = 0; } else if (++this.noProg >= 6) { let bi = this.ri, bd = 1e9; for (let i = 0; i < R.length; i++) { const q = R[i].p, dy = q[1] - b.p[1], dd = Math.hypot(q[0] - b.p[0], dy * (dy > 1.5 ? 8 : 3), q[2] - b.p[2]); if (dd < bd) { bd = dd; bi = i; } } this.ri = bi; this.noProg = 0; this.bestD = null; this.lostFix = (this.lostFix || 0) + 1; } }
   // never run ahead of the story: stay inside the space the mission is in
   let maxI = R.length - 1; const sid = M.space?.id; if (sid) { let li = -1; for (let i = 0; i < R.length; i++) if (R[i].space === sid) li = i; if (li >= 0) maxI = li; }
   if (this.ri > maxI) this.ri = maxI;
   if (this.lostFix && this.ri < maxI) { /* walking back up a past space: route forward from here */ }
-  while (this.ri < maxI) { const w = R[this.ri]; if (Math.hypot(w.p[0] - b.p[0], w.p[2] - b.p[2]) < (w.zip ? 1.2 : 1.8) && Math.abs(w.p[1] - b.p[1]) < 1.6) this.ri++; else break; }
+  while (this.ri < maxI) { const w = R[this.ri]; if (Math.hypot(w.p[0] - b.p[0], w.p[2] - b.p[2]) < (w.zip ? 1.2 : 1.8) && Math.abs(w.p[1] - b.p[1]) < 1.6) { if (w.lift && Math.abs(R[this.ri + 1].p[1] - b.p[1]) > 1.2 && Math.hypot(w.p[0] - b.p[0], w.p[2] - b.p[2]) < 1.8) { this.onLift = true; break; } this.ri++; } else break; }
   this.routeP = R[this.ri].p; return this.routeP;
 };
 const ang = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };

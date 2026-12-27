@@ -1,0 +1,753 @@
+{
+ "_doc": "الحيّ 4 — برج الزجاج. نفس صيغة d1.json. القاعدة: كل ضربة ترتدّ (balance.json ← rules.reflect): درع مرايا بيفتح ويقفل على كل عدو؛ الطلقة على درع مقفول بترجعلك، والركلة بتكسره. بتطلع البرج دور ورا دور.",
+ "id": "d4",
+ "name": "برج الزجاج",
+ "rule": {
+  "id": "reflect"
+ },
+ "look": {
+  "sky": "tower_dusk",
+  "backdrop": "below",
+  "rain": 0,
+  "wet": 0
+ },
+ "far": {
+  "text": "المرآة",
+  "mark": "boss"
+ },
+ "start": {
+  "weapons": [
+   "roar",
+   "saw",
+   "stake",
+   "arc",
+   "sticky",
+   "disc"
+  ],
+  "powers": [
+   "burn",
+   "silence",
+   "float"
+  ],
+  "ups": [
+   "reloadkill",
+   "djump",
+   "slideshot",
+   "combo",
+   "dash3"
+  ]
+ },
+ "fillerAfter": 14,
+ "spaces": [
+  {
+   "id": "atrium",
+   "name": "البهو الزجاجي",
+   "gen": "g_atrium",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "size": {},
+   "amb": "amb_tower",
+   "beats": [
+    {
+     "do": "cine",
+     "id": "d4_arrive",
+     "dur": 7
+    },
+    {
+     "do": "goal",
+     "text": "اصعد بالمصعد الزجاجي",
+     "at": "a_lift"
+    },
+    {
+     "do": "say",
+     "line": "d4_start_yassin",
+     "delay": 0.6
+    },
+    {
+     "do": "say",
+     "line": "d4_start_layla",
+     "delay": 4.5
+    },
+    {
+     "wait": "trig",
+     "id": "a_in"
+    },
+    {
+     "do": "spawn",
+     "tag": "a_floor",
+     "mix": {
+      "runner": 3,
+      "gunner": 1
+     },
+     "trickle": 0.6
+    },
+    {
+     "do": "spawn",
+     "tag": "a_galA",
+     "mix": {
+      "gunner": 2
+     },
+     "perch": true,
+     "delay": 12
+    },
+    {
+     "do": "say",
+     "line": "d4_eotm_salim",
+     "delay": 9
+    },
+    {
+     "wait": "kills",
+     "n": 5,
+     "timeout": 35
+    },
+    {
+     "do": "spawn",
+     "tag": "a_air",
+     "mix": {
+      "wasp": 2
+     }
+    },
+    {
+     "do": "spawn",
+     "tag": "a_floor",
+     "mix": {
+      "runner": 3,
+      "shield": 1
+     },
+     "trickle": 0.7,
+     "delay": 2
+    },
+    {
+     "do": "say",
+     "line": "d4_lift_nour",
+     "delay": 3
+    },
+    {
+     "wait": "trig",
+     "id": "a_A",
+     "or": "clear",
+     "timeout": 60
+    },
+    {
+     "do": "spawn",
+     "tag": "a_galA",
+     "mix": {
+      "runner": 3,
+      "shield": 1
+     },
+     "trickle": 0.7
+    },
+    {
+     "do": "spawn",
+     "tag": "a_floor",
+     "mix": {
+      "gunner": 2,
+      "runner": 2
+     },
+     "trickle": 0.8,
+     "delay": 2
+    },
+    {
+     "do": "say",
+     "line": "d4_clamp_layla",
+     "delay": 2
+    },
+    {
+     "do": "goal",
+     "text": "أسقط المنحوتة على الطابق",
+     "at": "a_clamp"
+    },
+    {
+     "wait": "flag",
+     "id": "shot_prismfall",
+     "timeout": 40
+    },
+    {
+     "do": "event",
+     "id": "prismfall"
+    },
+    {
+     "wait": "clear",
+     "timeout": 30
+    },
+    {
+     "do": "goal",
+     "text": "إلى المصعد الثاني",
+     "at": "a_lift2"
+    },
+    {
+     "wait": "trig",
+     "id": "a_B",
+     "timeout": 90
+    },
+    {
+     "do": "spawn",
+     "tag": "a_galB",
+     "mix": {
+      "gunner": 2
+     },
+     "perch": true
+    },
+    {
+     "do": "spawn",
+     "tag": "a_air",
+     "mix": {
+      "wasp": 2
+     },
+     "delay": 2
+    },
+    {
+     "wait": "clear",
+     "timeout": 40
+    },
+    {
+     "do": "goal",
+     "text": "إلى الدور المفتوح",
+     "at": "a_exit"
+    }
+   ]
+  },
+  {
+   "id": "office",
+   "name": "الدور المفتوح",
+   "gen": "g_office",
+   "at": [
+    0,
+    16,
+    -46
+   ],
+   "size": {},
+   "amb": "amb_tower",
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "o_in"
+    },
+    {
+     "do": "say",
+     "line": "d4_office_nour",
+     "delay": 0.3
+    },
+    {
+     "do": "goal",
+     "text": "اعبر الدور إلى الدرج",
+     "at": "o_stairs"
+    },
+    {
+     "do": "spawn",
+     "tag": "o_far",
+     "mix": {
+      "gunner": 3,
+      "runner": 3
+     },
+     "trickle": 0.7
+    },
+    {
+     "do": "spawn",
+     "tag": "o_side",
+     "mix": {
+      "phantom": 2
+     },
+     "delay": 4
+    },
+    {
+     "do": "say",
+     "line": "d4_eye_yassin",
+     "delay": 6
+    },
+    {
+     "wait": "kills",
+     "n": 5,
+     "timeout": 35
+    },
+    {
+     "do": "pickup",
+     "weapon": "rail",
+     "at": "o_eye"
+    },
+    {
+     "do": "spawn",
+     "tag": "o_near",
+     "mix": {
+      "runner": 3,
+      "shield": 1
+     },
+     "trickle": 0.7,
+     "delay": 2
+    },
+    {
+     "wait": "trig",
+     "id": "o_mid",
+     "or": "clear",
+     "timeout": 45
+    },
+    {
+     "do": "event",
+     "id": "sprinklers"
+    },
+    {
+     "do": "say",
+     "line": "d4_sprink_salim",
+     "delay": 1.5
+    },
+    {
+     "do": "spawn",
+     "tag": "o_far",
+     "mix": {
+      "phantom": 2,
+      "gunner": 2
+     },
+     "trickle": 0.8
+    },
+    {
+     "do": "spawn",
+     "tag": "o_side",
+     "mix": {
+      "runner": 4
+     },
+     "trickle": 0.6,
+     "delay": 3
+    },
+    {
+     "wait": "clear",
+     "timeout": 50
+    },
+    {
+     "do": "calm",
+     "s": 6
+    },
+    {
+     "do": "goal",
+     "text": "اصعد الدرج",
+     "at": "o_stairs"
+    }
+   ]
+  },
+  {
+   "id": "maze",
+   "name": "متاهة المرايا",
+   "gen": "g_maze",
+   "at": [
+    -20,
+    22,
+    -107
+   ],
+   "size": {},
+   "amb": "amb_tower",
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "z_in"
+    },
+    {
+     "do": "say",
+     "line": "d4_maze_layla",
+     "delay": 0.3
+    },
+    {
+     "do": "goal",
+     "text": "إلى غرفة المشكال في القلب",
+     "at": "z_mid"
+    },
+    {
+     "do": "spawn",
+     "tag": "z_cells",
+     "mix": {
+      "runner": 3,
+      "gunner": 1
+     },
+     "trickle": 0.7
+    },
+    {
+     "wait": "kills",
+     "n": 3,
+     "timeout": 30
+    },
+    {
+     "do": "say",
+     "line": "d4_dead_nour",
+     "delay": 1
+    },
+    {
+     "do": "spawn",
+     "tag": "z_cells",
+     "mix": {
+      "runner": 2,
+      "phantom": 1
+     },
+     "trickle": 0.8
+    },
+    {
+     "wait": "trig",
+     "id": "z_mid",
+     "or": "clear",
+     "timeout": 80
+    },
+    {
+     "do": "spawn",
+     "tag": "z_room",
+     "mix": {
+      "twin": 2
+     }
+    },
+    {
+     "do": "say",
+     "line": "d4_twins_yassin",
+     "delay": 1.5
+    },
+    {
+     "wait": "kills",
+     "n": 2,
+     "timeout": 40
+    },
+    {
+     "do": "event",
+     "id": "shatterall"
+    },
+    {
+     "do": "say",
+     "line": "d4_shatter_salim",
+     "delay": 1.5
+    },
+    {
+     "do": "spawn",
+     "tag": "z_back",
+     "mix": {
+      "runner": 4,
+      "gunner": 2
+     },
+     "trickle": 0.6
+    },
+    {
+     "do": "spawn",
+     "tag": "z_cells",
+     "mix": {
+      "phantom": 2,
+      "shield": 1
+     },
+     "delay": 3
+    },
+    {
+     "wait": "clear",
+     "timeout": 45
+    },
+    {
+     "do": "reward",
+     "up": "headdash"
+    },
+    {
+     "do": "goal",
+     "text": "إلى قاعة الخوادم",
+     "at": "z_exit"
+    }
+   ]
+  },
+  {
+   "id": "servers",
+   "name": "قاعة الخوادم",
+   "gen": "g_servers",
+   "at": [
+    -20,
+    22,
+    -146
+   ],
+   "size": {},
+   "amb": "amb_tower",
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "v_in"
+    },
+    {
+     "do": "say",
+     "line": "d4_servers_nour",
+     "delay": 0.3
+    },
+    {
+     "do": "goal",
+     "text": "اعبر الممرّات",
+     "at": "v_cross"
+    },
+    {
+     "do": "spawn",
+     "tag": "v_aisles",
+     "mix": {
+      "gunner": 3,
+      "sniper": 1
+     },
+     "trickle": 0.7
+    },
+    {
+     "do": "spawn",
+     "tag": "v_cross",
+     "mix": {
+      "runner": 4
+     },
+     "trickle": 0.6,
+     "delay": 3
+    },
+    {
+     "wait": "trig",
+     "id": "v_mid",
+     "or": "clear",
+     "timeout": 50
+    },
+    {
+     "do": "say",
+     "line": "d4_adam_nour",
+     "delay": 0.5
+    },
+    {
+     "do": "say",
+     "line": "d4_adam_layla",
+     "delay": 4
+    },
+    {
+     "do": "spawn",
+     "tag": "v_far",
+     "mix": {
+      "grenadier": 1,
+      "gunner": 2
+     }
+    },
+    {
+     "wait": "kills",
+     "n": 5,
+     "timeout": 30
+    },
+    {
+     "do": "event",
+     "id": "coolfail"
+    },
+    {
+     "do": "say",
+     "line": "d4_cool_yassin",
+     "delay": 0.4
+    },
+    {
+     "do": "spawn",
+     "tag": "v_aisles",
+     "mix": {
+      "runner": 5,
+      "shield": 1
+     },
+     "trickle": 0.5,
+     "delay": 1
+    },
+    {
+     "wait": "time",
+     "s": 11
+    },
+    {
+     "wait": "clear",
+     "timeout": 40
+    },
+    {
+     "do": "reward",
+     "up": "kickboom"
+    },
+    {
+     "do": "calm",
+     "s": 6
+    },
+    {
+     "do": "goal",
+     "text": "اخرج إلى الواجهة",
+     "at": "v_exit"
+    }
+   ]
+  },
+  {
+   "id": "facade",
+   "name": "الواجهة",
+   "gen": "g_facade",
+   "at": [
+    -33.5,
+    22,
+    -197
+   ],
+   "size": {},
+   "amb": "amb_port",
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "f_in"
+    },
+    {
+     "do": "event",
+     "id": "windon"
+    },
+    {
+     "do": "say",
+     "line": "d4_facade_salim",
+     "delay": 0.5
+    },
+    {
+     "do": "say",
+     "line": "d4_wind_layla",
+     "delay": 4
+    },
+    {
+     "do": "goal",
+     "text": "اركب سلّة تنظيف النوافذ",
+     "at": "f_cradle"
+    },
+    {
+     "do": "spawn",
+     "tag": "f_ledge",
+     "mix": {
+      "runner": 3,
+      "shield": 1
+     },
+     "trickle": 0.7
+    },
+    {
+     "do": "spawn",
+     "tag": "f_air",
+     "mix": {
+      "wasp": 2
+     },
+     "delay": 3
+    },
+    {
+     "do": "spawn",
+     "tag": "f_tower",
+     "mix": {
+      "sniper": 2
+     },
+     "perch": true,
+     "delay": 5
+    },
+    {
+     "wait": "trig",
+     "id": "f_up",
+     "timeout": 120
+    },
+    {
+     "do": "say",
+     "line": "d4_view_yassin",
+     "delay": 1
+    },
+    {
+     "do": "spawn",
+     "tag": "f_ledge2",
+     "mix": {
+      "runner": 3,
+      "gunner": 1
+     },
+     "trickle": 0.7
+    },
+    {
+     "do": "spawn",
+     "tag": "f_air",
+     "mix": {
+      "wasp": 2
+     },
+     "delay": 2
+    },
+    {
+     "wait": "trig",
+     "id": "f_last",
+     "timeout": 120
+    },
+    {
+     "do": "goal",
+     "text": "اركب السلّة الأخيرة",
+     "at": "f_cradle2"
+    },
+    {
+     "do": "spawn",
+     "tag": "f_air",
+     "mix": {
+      "wasp": 3
+     },
+     "trickle": 0.8
+    },
+    {
+     "wait": "flag",
+     "id": "shot_cradlesnap",
+     "timeout": 90
+    },
+    {
+     "do": "say",
+     "line": "d4_snap_nour"
+    },
+    {
+     "wait": "trig",
+     "id": "f_balc",
+     "timeout": 30
+    },
+    {
+     "do": "spawn",
+     "tag": "f_balc",
+     "mix": {
+      "twin": 1,
+      "runner": 3
+     },
+     "trickle": 0.6
+    },
+    {
+     "wait": "clear",
+     "timeout": 40
+    },
+    {
+     "do": "event",
+     "id": "windoff"
+    },
+    {
+     "do": "calm",
+     "s": 7
+    },
+    {
+     "do": "say",
+     "line": "d4_before_boss",
+     "delay": 1
+    },
+    {
+     "do": "goal",
+     "text": "إلى قاعة المجلس",
+     "at": "f_exit"
+    }
+   ]
+  },
+  {
+   "id": "dome",
+   "name": "قاعة المجلس",
+   "gen": "g_dome",
+   "at": [
+    -35,
+    36,
+    -288
+   ],
+   "size": {},
+   "amb": "amb_tower",
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "dm_in"
+    },
+    {
+     "do": "boss",
+     "id": "mirror",
+     "cine": "d4_boss",
+     "cineDur": 3.6
+    },
+    {
+     "do": "reward",
+     "power": "mirror"
+    },
+    {
+     "do": "cine",
+     "id": "d4_end",
+     "dur": 16
+    },
+    {
+     "do": "end"
+    }
+   ]
+  }
+ ]
+}

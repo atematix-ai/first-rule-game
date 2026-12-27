@@ -34,9 +34,15 @@
     { "id": "crawler", "name": "الزاحف", "hp": 40, "speed": 8, "accel": 26, "role": "ambush", "attack": "pounce", "dmg": 16, "rate": 1.4, "range": 6, "climb": true,
       "scale": 0.8, "look": "على أربعة، ماشي على الحيطان والسقف", "glow": "#ff3b2f", "shards": 3, "first": "d2",
       "forces": "بينزل عليك من السقف. بيخليك تبص لفوق." },
-    { "id": "twin", "name": "القرين", "hp": 150, "speed": 8.6, "accel": 30, "role": "duel", "attack": "copy", "dmg": 9, "rate": 0.35, "range": 30, "acc": 0.75, "dash": true, "reflectFirst": true,
+    { "id": "twin", "name": "القرين", "hp": 120, "speed": 8.6, "accel": 30, "role": "duel", "attack": "copy", "dmg": 6, "rate": 0.45, "range": 30, "acc": 0.65, "dash": true, "reflectFirst": true,
       "scale": 1.0, "look": "مراية على شكل لاعب، ماسك نسخة من سلاحك", "glow": "#9fd6ea", "shards": 12, "first": "d4",
-      "forces": "بيعمل زيك بالظبط: بيجري، ويتزحلق، ويرد أول ضربة. محتاج مهارة." }
+      "forces": "بيعمل زيك بالظبط: بيجري، ويتزحلق، ويرد أول ضربة. محتاج مهارة." },
+    { "id": "engine", "name": "محرّك القواعد", "hp": 1800, "speed": 0, "accel": 0, "role": "support", "attack": "none", "dmg": 0, "rate": 9, "range": 0, "acc": 0, "static": true, "noSquad": true, "noModel": true, "orb": 1.7,
+      "scale": 2.2, "look": "عمود حلقات بيلف، قلبه أحمر، بيطلع من أرض القلب", "glow": "#ff3a3a", "shards": 30, "first": "d5",
+      "forces": "يظهر لما القلب يتفتح. لو اتكسر، القواعد كلها تنطفي (نهاية «لا قواعد»)." },
+    { "id": "mimage", "name": "انعكاس المرآة", "hp": 500, "speed": 0, "accel": 0, "role": "support", "attack": "shard", "dmg": 7, "rate": 3, "range": 40, "acc": 0.6, "static": true, "noSquad": true,
+      "scale": 1.9, "look": "صورة المرآة واقفة جوّه لوح مراية", "glow": "#bfe8ff", "shards": 14, "first": "d4",
+      "forces": "الضرر اللي بيوصله بيوصل للمرآة نفسها. ده الطريق الوحيد لإيذائها." }
   ],
   "squad": {
     "_doc": "مخرج الفريق: كل ثانية بيوزع الأدوار على الأعداء اللي شايفين اللاعب.",
@@ -45,8 +51,8 @@
   "bosses": [
     { "id": "guard", "name": "الحارس", "hp": 5200, "phases": [0.66, 0.33], "district": "d1" },
     { "id": "bell", "name": "الجرس", "hp": 6000, "phases": [0.66, 0.33], "district": "d2" },
-    { "id": "scale", "name": "الميزان", "hp": 6800, "phases": [0.66, 0.33], "district": "d3" },
-    { "id": "mirror", "name": "المراية", "hp": 7400, "phases": [0.66, 0.33], "district": "d4" },
-    { "id": "system", "name": "النظام", "hp": 9000, "phases": [0.66, 0.33], "district": "d5" }
+    { "id": "scale", "name": "الميزان", "hp": 5600, "phases": [0.66, 0.33], "district": "d3" },
+    { "id": "mirror", "name": "المرآة", "hp": 12000, "phases": [0.66, 0.33], "district": "d4" },
+    { "id": "system", "name": "النظام", "hp": 5600, "phases": [0.66, 0.33], "district": "d5" }
   ]
 }

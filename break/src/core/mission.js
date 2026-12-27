@@ -8,8 +8,14 @@
 import { spawnEnemy, ignite } from './enemies.js';
 import { damageEnemy, damagePlayer, dist2, dist2xz } from './combat.js';
 import { giveWeapon, switchWeapon } from './weapons.js';
-import { EVENTS } from './events_d1.js';
+import { EVENTS as E1 } from './events_d1.js';
+import { EVENTS as E2 } from './events_d2.js';
+import { EVENTS as E3 } from './events_d3.js';
+import { EVENTS as E4 } from './events_d4.js';
+import { EVENTS as E5 } from './events_d5.js';
 import { Boss } from './boss.js';
+import { BOSSES } from './bosses.js';
+const EVENTS = { ...E1, ...E2, ...E3, ...E4, ...E5 };
 
 export class Mission {
   constructor(sim, L) {
@@ -30,8 +36,13 @@ export class Mission {
       if (b.sign) sim.shootables.set(b.id, { hit: (s) => this.dropSign(b) });
       if (b.rope) sim.shootables.set(b.id, { hit: (s, dmg, P) => this.burnAwning(b.rope, P?.id) });
       if (b.jbox) sim.shootables.set(b.id, { hit: (s, dmg, P) => this.shockPuddle(b.jbox, P?.id, b) });
+      // generic: a box with shoot:'<event>' runs that set-piece event once when shot (chains, valves, cables)
+      if (b.shoot) sim.shootables.set(b.id, { hit: (s, dmg, P) => { if (this.flags['shot_' + b.shoot] || b.dead) return; this.flags['shot_' + b.shoot] = true; b.dead = true; b.shootable = false; this.log('shot ' + b.shoot); EVENTS[b.shoot]?.(this, { by: P?.id }); this.emit({ t: 'set', id: b.shoot }); } });
     }
-    this.enterSpace(0);
+    // a chapter start (menu "continue" / tests): begin at a later space, at its first checkpoint
+    const s0 = sim.opts.space ? Math.max(0, this.spaces.findIndex((s) => s.id === sim.opts.space)) : 0;
+    if (s0 > 0) { const cp = this.marks.find((m) => m.t === 'checkpoint' && m.space === this.spaces[s0].id); if (cp) sim.checkpoint = cp; this.startCp = cp; }
+    this.enterSpace(s0);
   }
   get space() { return this.spaces[this.si]; }
   mark(t, id) { return this.marks.find((m) => m.t === t && (m.id === id || m.tag === id) && (!id || true)); }
@@ -46,6 +57,19 @@ export class Mission {
     this.log('enter'); this.emit({ t: 'space', id: this.space.id, name: this.space.name, i });
   }
 
+  // the opera's rule: the bell rang, a wave comes from the doors of this space that are out of sight
+  toll(R) {
+    const sp = this.space?.id, P = this.alivePlayers()[0]; if (!P) return;
+    const marks = this.marks.filter((m) => m.t === 'spawn' && m.space === sp && !m.perch && dist2(m.p, P.body.p) > 8 * 8);
+    if (!marks.length) return;
+    this.tolls = (this.tolls || 0) + 1;
+    const alive = this.sim.enemies.filter((e) => e.alive && !e.boss).length;
+    if (alive >= (R.cap ?? 7)) return; // the hall is already full: the bell only wakes them
+    const mix = {}; for (const [t, n] of R.wave || [['runner', 3]]) mix[t] = n;
+    if (R.callerEvery && this.tolls % R.callerEvery === 0) mix.caller = 1;
+    this.spawners.push({ b: { mix, aware: true }, marks, q: Object.entries(mix).flatMap(([t, n]) => Array(Math.round(n * this.sim.mods.spawn)).fill(t)), t: 0.6, every: 0.4 });
+    if (!this.tolled) { this.tolled = true; this.emit({ t: 'say', key: 'd2_toll_first', who: this.sim.D.story?.lines?.d2_toll_first?.who, text: this.sim.D.story?.lines?.d2_toll_first?.ar }); }
+  }
   // never respawn behind a running fire wall: take the nearest checkpoint or route point ahead of it
   safeSpawn(cp) {
     const F = this.fw; if (!F || F.stop || !cp) return null;
@@ -61,7 +85,8 @@ export class Mission {
     if (this.cine) { this.cine.t += dt; if (this.cine.t >= this.cine.dur || this.cine.skip) { this.emit({ t: 'cineEnd', id: this.cine.id }); this.cine = null; } else return; }
     // triggers latch; the district runs toward -z, so a player who got past one (fell, jumped a gap) set it off too
     for (const m of this.trigs ||= this.marks.filter((x) => x.t === 'trig')) if (!this.hit[m.id] && this.alivePlayers().some((P) => (dist2xz(P.body.p, m.p) < (m.r || 4) ** 2 && Math.abs(P.body.p[1] - m.p[1]) < 3) || (m.space === this.space?.id && !this.boss && P.body.p[2] < m.p[2] - (m.r || 4) - 5 && Math.abs(P.body.p[0] - m.p[0]) < 30 && (!m.lvl || P.body.p[1] > m.p[1] - 2)))) this.hit[m.id] = this.sim.time;
-    this.stepSpawners(dt); this.stepZip(dt); this.stepElevs(dt); this.stepFirewall(dt); this.stepPits(); this.stepHold(dt); this.stepTimers(dt);
+    this.stepSpawners(dt); this.stepZip(dt); this.stepElevs(dt); this.stepFirewall(dt); this.stepPits(); this.stepWind(dt); this.stepHold(dt); this.stepTimers(dt);
+    if (this.tickers?.length) this.tickers = this.tickers.filter((f) => !f(dt));
     this.boss?.step(dt);
     this.stepFiller(dt);
     // run beats until one blocks
@@ -83,7 +108,7 @@ export class Mission {
       case 'say': this.later(b.delay || 0, () => { const line = sim.D.story?.lines?.[b.line]; this.emit({ t: 'say', key: b.line, who: line?.who, text: line?.ar }); }); break;
       case 'spawn': this.addSpawner(b); break;
       case 'demo': this.demo(b); break;
-      case 'event': this.log('event ' + b.id); EVENTS[b.id]?.(this, b); this.emit({ t: 'set', id: b.id }); break;
+      case 'event': if (this.flags['shot_' + b.id]) break; this.flags['shot_' + b.id] = true; this.log('event ' + b.id); EVENTS[b.id]?.(this, b); this.emit({ t: 'set', id: b.id }); break;
       case 'firewall': this.later(b.delay || 0, () => this.startFirewall(b)); break;
       case 'firewall_stop': if (this.fw) { this.fw.stop = true; this.emit({ t: 'fwstop' }); } this.fw = null; break;
       case 'hold': this.hold = { ...b, p: 0, wi: 0, trig: this.markById(b.trig) }; this.emit({ t: 'hold', on: true }); this.wait = { wait: 'hold' }; break;
@@ -91,10 +116,10 @@ export class Mission {
       case 'reward': this.reward(b); break;
       case 'calm': this.calmT = b.s; break;
       case 'checkpoint': { const m = this.markById(b.at); if (m) sim.checkpoint = m; break; }
-      case 'boss': this.boss = new Boss(sim, this, b.id); this.wait = { wait: 'boss' }; this.log('boss');
+      case 'boss': this.boss = new (BOSSES[b.id] || Boss)(sim, this, b.id); this.wait = { wait: 'boss' }; this.log('boss');
         if (b.cine) { this.cine = { id: b.cine, t: 0, dur: sim.opts.fastCine ? 0.01 : b.cineDur || 4 }; this.emit({ t: 'cine', id: b.cine, dur: this.cine.dur }); } // he is already there when the camera finds him
         break;
-      case 'cine': this.cine = { id: b.id, t: 0, dur: sim.opts.fastCine ? 0.01 : b.dur || 8 }; this.emit({ t: 'cine', id: b.id, dur: this.cine.dur }); this.log('cine ' + b.id); break;
+      case 'cine': if (b.id.includes('{ending}')) b = { ...b, id: b.id.replace('{ending}', this.flags.endingBase || 'mine') }; this.cine = { id: b.id, t: 0, dur: sim.opts.fastCine ? 0.01 : b.dur || 8 }; this.emit({ t: 'cine', id: b.id, dur: this.cine.dur }); this.log('cine ' + b.id); break;
       case 'end': this.done = true; this.log('end'); this.emit({ t: 'mission', what: 'done' }); break;
     }
   }
@@ -110,6 +135,7 @@ export class Mission {
       case 'hold': return !this.hold;
       case 'boss': return !this.boss || this.boss.dead;
       case 'zip': return this.zipUsed || timeout;
+      case 'flag': return !!this.flags[w.id] || timeout;
       case 'height': return alive.some((P) => P.body.p[1] > w.y && P.body.onGround) || timeout;
       case 'route': { const R = this.routes[this.def.spaces[this.si].id] || [], m = R[w.k]; return !m || alive.some((P) => dist2(P.body.p, m.p) < 16); }
     }
@@ -130,7 +156,7 @@ export class Mission {
     for (const S of this.spawners) {
       S.t -= dt; if (S.t > 0) continue;
       const type = S.q.shift(); S.t = S.every;
-      const marks = this.tagged(S.b.tag); if (!marks.length) continue;
+      const marks = S.marks || this.tagged(S.b.tag); if (!marks.length) continue;
       const m = this.pickMark(marks, S.b.perch);
       const jitter = S.b.perch ? [0, 0] : [this.sim.rng.range(-0.8, 0.8), this.sim.rng.range(-0.8, 0.8)];
       const e = spawnEnemy(this.sim, type, [m.p[0] + jitter[0], m.p[1] + 0.05, m.p[2] + jitter[1]], { aware: S.b.aware !== false || type === 'sniper', yaw: this.yawToPlayer(m.p) });
@@ -196,7 +222,7 @@ export class Mission {
     const g = this.group(name); if (!g) return;
     let minx = 1e9, minz = 1e9, maxx = -1e9, maxz = -1e9;
     for (const b of g.boxes) {
-      if (act === 'appear') { b.dead = false; b.solid = !b.shootOnly; } else if (act === 'fall' || act === 'open' || act === 'remove' || act === 'blast' || act === 'break') { b.dead = true; b.solid = false; }
+      if (act === 'appear') { b.dead = false; b.solid = !b.shootOnly; } else if (act === 'fall' || act === 'open' || act === 'remove' || act === 'blast' || act === 'break' || act === 'rise') { b.dead = true; b.solid = false; }
       minx = Math.min(minx, b.minx); minz = Math.min(minz, b.minz); maxx = Math.max(maxx, b.maxx); maxz = Math.max(maxz, b.maxz);
     }
     if (g.boxes.length) this.sim.nav?.rebuildRect(minx, minz, maxx, maxz);
@@ -250,11 +276,23 @@ export class Mission {
     const w = m.w || 3, E = { m, y0: m.p[1], y1: m.p[1] + m.top, y: m.p[1], v: 0, wait: 0, empty: 0 };
     E.box = { hx: w / 2, hy: 0.15, hz: w / 2, c: 1, s: 0, solid: true, mat: 'metal', id: -9000 - this.sim.nextId++, elev: true };
     this.syncElev(E); this.sim.world.dyn.push(E.box);
+    // glass cabs and cradles: side walls that ride with the deck (m.walls: sides among 'x-','x+','z-','z+'; m.wallH)
+    E.walls = (m.walls || []).map((sd) => { const ax = sd[0] === 'x', sg = sd[1] === '+' ? 1 : -1, h = m.wallH || 2.4; const b = { hx: ax ? 0.06 : w / 2, hy: h / 2, hz: ax ? w / 2 : 0.06, c: 1, s: 0, solid: true, mat: 'inv', id: -9000 - this.sim.nextId++, elev: true, dx: ax ? sg * w / 2 : 0, dz: ax ? 0 : sg * w / 2 }; this.sim.world.dyn.push(b); return b; });
+    this.syncElev(E);
     return E;
   }
-  syncElev(E) { const b = E.box, p = E.m.p; b.x = p[0]; b.z = p[2]; b.y = E.y - 0.15; b.minx = p[0] - b.hx; b.maxx = p[0] + b.hx; b.minz = p[2] - b.hz; b.maxz = p[2] + b.hz; b.miny = E.y - 0.3; b.maxy = E.y; }
+  syncElev(E) { const b = E.box, p = E.m.p; b.x = p[0]; b.z = p[2]; b.y = E.y - 0.15; b.minx = p[0] - b.hx; b.maxx = p[0] + b.hx; b.minz = p[2] - b.hz; b.maxz = p[2] + b.hz; b.miny = E.y - 0.3; b.maxy = E.y; for (const w of E.walls || []) { w.x = p[0] + w.dx; w.z = p[2] + w.dz; w.y = E.y + w.hy; w.minx = w.x - w.hx; w.maxx = w.x + w.hx; w.minz = w.z - w.hz; w.maxz = w.z + w.hz; w.miny = E.y; w.maxy = E.y + 2 * w.hy; if (E.snapped && E.y <= E.y0 - 40) w.solid = false; } }
   stepElevs(dt) {
     for (const E of this.elevs) {
+      if (E.m.lock && !E.open) continue;
+      if (E.snapped) { // the cable is gone: it falls out of the world
+        if (E.y > E.y0 - 40) { E.y -= 18 * dt; E.v = -18; this.syncElev(E); if (E.y <= E.y0 - 40) { E.box.solid = false; E.box.miny = E.box.maxy = -1e5; } }
+        continue;
+      }
+      if (E.broken > 0) { // its cable was cut: it drops to the bottom, then the emergency brake resets it
+        E.broken -= dt; if (E.y > E.y0) { E.y = Math.max(E.y0, E.y - 14 * dt); E.v = -14; this.syncElev(E); if (E.y === E.y0) { E.v = 0; this.emit({ t: 'thud', p: [E.m.p[0], E.y, E.m.p[2]], big: true }); } }
+        continue;
+      }
       const riders = this.sim.players.filter((P) => P.alive && Math.abs(P.body.p[0] - E.m.p[0]) < E.box.hx && Math.abs(P.body.p[2] - E.m.p[2]) < E.box.hz && Math.abs(P.body.p[1] - E.y) < 0.35);
       if (riders.length) { E.empty = 0; E.wait += dt; } else { E.wait = 0; E.empty += dt; }
       const target = riders.length && E.wait > 0.5 ? E.y1 : E.empty > 5 ? E.y0 : E.y;
@@ -262,6 +300,7 @@ export class Mission {
       E.v = dir * 3.2; E.y += E.v * dt; if ((dir > 0 && E.y > target) || (dir < 0 && E.y < target)) { E.y = target; E.v = 0; }
       if (dir > 0) for (const P of riders) if (P.body.p[1] < E.y) P.body.p[1] = E.y;
       if (!!was !== !!E.v) this.emit({ t: 'elev', moving: !!E.v, p: [E.m.p[0], E.y, E.m.p[2]] });
+      if (E.m.snap && E.y === E.y1 && riders.length) { E.snapT = (E.snapT || 0) + dt; if (E.snapT > 0.9) { E.snapped = true; this.flags['shot_' + E.m.snap] = true; this.log('event ' + E.m.snap); EVENTS[E.m.snap]?.(this, E); this.emit({ t: 'set', id: E.m.snap }); } }
       this.syncElev(E);
     }
   }
@@ -283,6 +322,22 @@ export class Mission {
     }
     if (sim.tick % 12 === 0) for (const e of sim.enemies) if (e.alive && prog(e.body.p) < F.s - 0.5 && e.st.burn <= 0) ignite(sim, e, null);
   }
+  // wind: gusts along a direction (the facade) or out through a breach (the dome). this.wind = {dir|from, k, period, on}
+  stepWind(dt) {
+    const W = this.wind; if (!W) return;
+    W.t = (W.t || 0) + dt; const ph = W.t % W.period, gust = ph > W.period - W.on;
+    if (gust && !W.was) this.emit({ t: 'gust', dir: W.dir, p: W.from });
+    W.was = gust; if (!gust) return;
+    const push = (b, k) => {
+      let dx, dz; if (W.dir) { dx = W.dir[0]; dz = W.dir[1]; } else { dx = b.p[0] - W.from[0]; dz = b.p[2] - W.from[2]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; if (W.toward) { dx = -dx; dz = -dz; } }
+      b.v[0] += dx * k * dt; b.v[2] += dz * k * dt;
+    };
+    for (const P of this.sim.players) if (P.alive && !P.down && (!W.space || P.space === W.space || true)) push(P.body, W.k * (P.body.onGround ? 1 : 0.6));
+    for (const e of this.sim.enemies) if (e.alive && !e.boss) { push(e.body, W.k * 1.4); if (W.kill && W.kill(e)) damageEnemy(this.sim, e, 999, { how: W.how || 'fall' }); }
+  }
+  // a checkpoint counts only in the current space or one ahead (walking back never moves the respawn back)
+  spaceOk(m) { const o = this.def.spaces.map((s) => s.id); return !this.space || o.indexOf(m.space) >= o.indexOf(this.space.id); }
+  onLift(P) { const p = P.body.p; return this.elevs.some((E) => Math.abs(p[0] - E.m.p[0]) < E.box.hx + 0.5 && Math.abs(p[2] - E.m.p[2]) < E.box.hz + 0.5 && p[1] > E.y - 1.5 && p[1] < E.y + 4); }
   // ---------------------------------------------------------------- falling off roofs
   stepPits() {
     const sim = this.sim;
@@ -290,8 +345,8 @@ export class Mission {
       const yv = m.y, x0 = Math.min(m.x0, m.x1), x1 = Math.max(m.x0, m.x1), z0 = Math.min(m.z0, m.z1), z1 = Math.max(m.z0, m.z1);
       const sp = sim.level.spaces.find((s) => s.id === m.space), o = sp.at;
       const inside = (p) => p[0] > x0 + o[0] && p[0] < x1 + o[0] && p[2] > z0 + o[2] && p[2] < z1 + o[2];
-      for (const P of sim.players) if (P.alive && !P.down && P.body.p[1] < yv + o[1] && inside(P.body.p) && !P.zip) { damagePlayer(sim, P, 15, P.body.p, { how: 'fall' }); sim.placeAt(P, sim.checkpoint); sim.emit({ t: 'pitfall', who: P.id }); }
-      for (const e of sim.enemies) if (e.alive && e.body.p[1] < yv + o[1] - 2 && inside(e.body.p)) damageEnemy(sim, e, 999, { how: 'fall' });
+      for (const P of sim.players) if (P.alive && !P.down && P.body.p[1] < yv + o[1] && !P.body.onGround && inside(P.body.p) && !P.zip && !this.onLift(P)) { damagePlayer(sim, P, 15, P.body.p, { how: 'fall' }); sim.placeAt(P, sim.checkpoint); sim.emit({ t: 'pitfall', who: P.id }); }
+      for (const e of sim.enemies) if (e.alive && e.body.p[1] < yv + o[1] - 2 && !e.body.onGround && inside(e.body.p)) damageEnemy(sim, e, 999, { how: 'fall' });
     }
   }
   // ---------------------------------------------------------------- defence hold

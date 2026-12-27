@@ -1,4 +1,5 @@
 // Title / pause / settings menus (Arabic). The title sits over a live fight (attract mode).
+import * as SAVE from './save.js';
 const QN = { low: 'منخفضة', mid: 'متوسطة', high: 'عالية' };
 export class Menu {
   constructor(root, ctx) {
@@ -7,8 +8,8 @@ export class Menu {
       <div class="menu" id="m-title">
         <div class="logo"><div class="t">القاعدة الأولى</div><div class="s">اكسرها</div></div>
         <div class="tag">النظام وضع قاعدة لكل حيّ. اقتل صاحبها، واسرقها، واستعملها سلاحًا.</div>
-        <div class="btns"><button id="b-d1" class="main">ابدأ — الحيّ الأول: السوق</button><button id="b-play">ساحة التدريب</button><button id="b-set">الإعدادات</button><button id="b-keys">التحكم</button></div>
-        <div class="foot">نسخة المرحلة 4: الحيّ الأول كاملًا — ست ساحات، والحارس، وقاعدته.</div>
+        <div class="btns"><button id="b-d1" class="main">ابدأ — الحيّ الأول: السوق</button><div class="dist" id="b-dist"></div><button id="b-play">ساحة التدريب</button><button id="b-set">الإعدادات</button><button id="b-keys">التحكم</button></div>
+        <div class="foot">نسخة المرحلة 5: الأحياء الخمسة، والزعماء الخمسة، وثلاث نهايات. التقدّم يُحفظ في هذا المتصفح.</div>
       </div>
       <div class="menu hidden" id="m-pause"><div class="h">متوقف</div><div class="btns"><button id="b-resume" class="main">تابع</button><button id="b-set2">الإعدادات</button><button id="b-keys2">التحكم</button><button id="b-quit">القائمة</button></div></div>
       <div class="menu hidden card" id="m-set"><div class="h">الإعدادات</div>
@@ -37,7 +38,8 @@ export class Menu {
     this.m = { title: $('m-title'), pause: $('m-pause'), set: $('m-set'), keys: $('m-keys') };
     const click = () => ctx.audio.play?.('ui_click', null, { vol: 0.4 });
     $('b-play').onclick = () => { click(); this.onPlay?.({ level: 'arena' }); };
-    $('b-d1').onclick = () => { click(); this.onPlay?.({ level: 'd1' }); };
+    $('b-d1').onclick = () => { click(); this.onPlay?.({ level: this.cont || 'd1' }); };
+    this.click = click; this.refresh();
     $('b-resume').onclick = () => { click(); this.onResume?.(); };
     $('b-quit').onclick = () => { click(); this.onQuit?.(); };
     const openSet = (from) => () => { click(); this.back = from; this.only('set'); };
@@ -51,6 +53,19 @@ export class Menu {
     const mu = $('s-mus'); mu.value = ctx.audio.vol.music; mu.oninput = () => ctx.audio.setVolume('music', +mu.value);
     const inv = $('s-inv'); inv.onchange = () => { ctx.input.invert = inv.checked; };
     document.body.classList.add('inmenu');
+  }
+  // the continue button and the row of districts (closed ones are shown, locked)
+  refresh() {
+    const s = SAVE.load(), nx = SAVE.next(s), D = SAVE.DISTRICTS[nx], started = Object.keys(s.done).length > 0;
+    this.cont = nx; const b = document.getElementById('b-d1'); b.textContent = `${started ? 'تابع' : 'ابدأ'} — ${D.n}: ${D.name}`;
+    const row = document.getElementById('b-dist'); row.innerHTML = '';
+    for (const id of SAVE.ORDER) {
+      const d = SAVE.DISTRICTS[id], open = s.open.includes(id), k = document.createElement('button');
+      k.className = 'd' + (open ? '' : ' lock') + (s.done[id] ? ' done' : ''); k.disabled = !open; k.title = d.name;
+      k.innerHTML = `<i>${SAVE.ORDER.indexOf(id) + 1}</i><span>${open ? d.name : 'مغلق'}</span>`;
+      if (open) k.onclick = () => { this.click(); this.onPlay?.({ level: id }); };
+      row.appendChild(k);
+    }
   }
   only(k) { for (const [n, e] of Object.entries(this.m)) e.classList.toggle('hidden', n !== k); document.body.classList.add('inmenu'); }
   title() { this.only('title'); }

@@ -1,6 +1,6 @@
 // Stolen rules (powers), their zones, statuses and combos. Also the district rule that applies
 // to everyone (district 1: whoever stands still burns).
-import { damageEnemy, damagePlayer, dist2, dist2xz } from './combat.js';
+import { damageEnemy, damagePlayer, dist2, dist2xz, alertEnemy } from './combat.js';
 import { ignite } from './enemies.js';
 import { aimDir } from './weapons.js';
 
@@ -36,7 +36,7 @@ export function cast(sim, P, id) {
   }
   if (id === 'mirror') { z.mult = def.reflectMult; z.markTime = def.markTime; z.r = 2.2; }
   sim.zones.push(z);
-  sim.emit({ t: 'power', who: P.id, id, p: at, r: z.r, dur: z.t, zid: z.id });
+  sim.emit({ t: 'power', who: P.id, id, p: at, r: z.r, dur: z.t, zid: z.id }); sim.lastPower = { who: P.id, id };
   sim.stats.powers = (sim.stats.powers || 0) + 1;
   return true;
 }
@@ -114,7 +114,36 @@ export function checkCombos(sim, e, got, by) {
 
 // District rule applied to everyone in the level (players and clones).
 export function stepDistrictRule(sim, dt) {
+  // the System's heart cycles through the four stolen rules; the sky shows which one is on
+  const RB = sim.ruleBase;
+  if (RB?.id === 'shift' && !sim.mission?.cine && !sim.ruleHold) {
+    sim.shiftT = (sim.shiftT || 0) + dt;
+    if (sim.shiftT > (RB.period || 30)) { sim.shiftT = 0; sim.shiftI = ((sim.shiftI || 0) + 1) % RB.cycle.length; sim.setRule(RB.cycle[sim.shiftI]); }
+    if (sim.shiftT > (RB.period || 30) - 4 && !sim.shiftWarn) { sim.shiftWarn = true; sim.emit({ t: 'rulewarnshift', next: RB.cycle[((sim.shiftI || 0) + 1) % RB.cycle.length] }); }
+    if (sim.shiftT < 1) sim.shiftWarn = false;
+  }
   const R = sim.rule; if (!R) return;
+  if (R.id === 'sound') { // every loud shot fills the bell; when it is full it rings and calls a wave
+    sim.tollCd -= dt;
+    sim.noiseLvl = Math.max(0, sim.noiseLvl - (R.decay ?? 0.06) * dt);
+    if (sim.noiseLvl >= 1 && sim.tollCd <= 0 && !sim.mission?.boss) {
+      sim.noiseLvl = 0.2; sim.tollCd = R.cooldown ?? 8;
+      for (const e of sim.enemies) if (e.alive && !e.aware && e.st.silence <= 0) { const P = sim.players.find((p) => p.alive); if (P) alertEnemy(sim, e, P.id); }
+      sim.mission?.toll?.(R);
+      sim.emit({ t: 'toll' });
+    }
+    return;
+  }
+  if (R.id === 'reflect') { // mirror shells open and close on every clone; a hit on a closed shell comes back
+    for (const e of sim.enemies) {
+      if (!e.alive || e.boss || e.spawnT > 0) continue;
+      if (e.shellT === undefined) e.shellT = sim.rng.range(0, R.cycle ?? 6);
+      e.shellT += dt; const c = R.cycle ?? 6, on = (R.on ?? 2.4);
+      const was = e.shell; e.shell = (e.shellT % c) < on;
+      if (e.shell !== was) sim.emit({ t: 'shell', e: e.id, on: e.shell });
+    }
+    return;
+  }
   if (R.id === 'still') {
     for (const P of sim.players) {
       if (!P.alive || P.down) { P.heat = 0; continue; }

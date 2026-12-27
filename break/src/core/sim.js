@@ -29,8 +29,9 @@ export class Sim {
     for (const s of this.level.spaces) for (let i = 0; i < 3; i++) { bmin[i] = Math.min(bmin[i], s.bounds.min[i]); bmax[i] = Math.max(bmax[i], s.bounds.max[i]); }
     this.bounds = { min: bmin, max: bmax };
     this.nav = new Nav(this.world, this.bounds);
-    this.rule = L.rule || null;
-    this.M = data.balance.move;
+    this.L = L; this.M0 = data.balance.move; this.M = { ...this.M0 }; this.g = 23;
+    this.ruleBase = L.rule || null; this.rule = null; this.noiseLvl = 0; this.tollCd = 0;
+    this.setRule(L.rule?.id === 'shift' ? L.rule.cycle[0] : L.rule?.id || null);
     this.checkpoint = this.level.marks.find((m) => m.t === 'player');
     for (const m of this.level.spaces.flatMap((s) => s.props)) this.addProp(m);
     this.setMods();
@@ -42,6 +43,16 @@ export class Sim {
     this.mods = { enemyHp: d.enemyHp * B.coop.enemyHp[n - 1], enemyDmg: d.enemyDmg, enemyAcc: d.enemyAcc, aggro: d.aggro, spawn: d.spawn * B.coop.spawn[n - 1], playerDmg: 1 };
   }
   combo(id) { return this.D.powers.combos.find((c) => c.id === id); }
+  // district rules: the rule's numbers come from data/districts/*.json (or the shared table in balance.rules)
+  setRule(id) {
+    const prev = this.rule?.id;
+    const base = id ? { id, ...(this.D.balance.rules?.[id] || {}), ...(this.ruleBase && this.ruleBase.id === id ? this.ruleBase : {}) } : null;
+    this.rule = base;
+    const gs = base?.id === 'lowgrav' ? base.grav ?? 0.4 : 1;
+    this.M.gravity = this.M0.gravity * gs; this.M.jumpVel = this.M0.jumpVel * (gs < 1 ? 0.82 : 1); this.g = 23 * gs;
+    this.noiseLvl = 0;
+    if (prev !== id && this.tick > 0) this.emit({ t: 'rule', id, prev });
+  }
   emit(e) { this.ev.push(e); }
   drainEvents() { const e = this.ev; this.ev = []; return e; }
   player(id) { return this.players.find((p) => p.id === id); }
@@ -51,12 +62,13 @@ export class Sim {
     const starts = this.level.marks.filter((m) => m.t === 'player'), start = starts[this.players.length % starts.length];
     const P = {
       id, char: ch, maxHp: ch?.passive?.hp || this.D.balance.player.hp, alive: true, down: false, body: makeMover(this.M),
-      arsenal: makeArsenal(this.D, this.opts.unlockAll ? this.D.weapons.list.map((w) => w.id) : ['knock']),
-      pw: makePowers(this.D, this.opts.unlockAll ? ['burn', 'silence', 'float', 'mirror'] : []),
-      rec: [0, 0], ups: new Set(this.opts.ups || []), regenT: 9, hurtT: 9, heat: 0, invuln: 1, safeT: 2, respawnT: 0, shards: 0, kills: 0,
+      arsenal: makeArsenal(this.D, this.opts.unlockAll ? this.D.weapons.list.map((w) => w.id) : [...new Set(['knock', ...(this.L.start?.weapons || []), ...(this.opts.loadout?.weapons || [])])].filter((w) => this.W[w])),
+      pw: makePowers(this.D, this.opts.unlockAll ? ['burn', 'silence', 'float', 'mirror'] : [...new Set([...(this.L.start?.powers || []), ...(this.opts.loadout?.powers || [])])]),
+      rec: [0, 0], ups: new Set([...(this.opts.ups || []), ...(this.L.start?.ups || []), ...(this.opts.loadout?.ups || [])]), regenT: 9, hurtT: 9, heat: 0, invuln: 1, safeT: 2, respawnT: 0, shards: 0, kills: 0,
     };
     P.hp = P.maxHp;
     P.body.p = [...start.p]; P.body.p[0] += (this.players.length % 2) * 1.4; P.body.yaw = start.yaw || 0;
+    if (this.mission?.startCp) { const c = this.mission.startCp; P.body.p = [c.p[0] + (this.players.length % 2) * 1.2, c.p[1], c.p[2] + ((this.players.length >> 1) % 2) * 1.2]; P.body.yaw = c.yaw || 0; }
     if (P.ups.has('djump')) P.body.maxAirJumps = 1;
     if (P.ups.has('dash3')) P.body.dashMax = 3;
     this.players.push(P); this.setMods();
@@ -106,7 +118,7 @@ export class Sim {
     const PB = this.D.balance.player;
     if (P.regenT > PB.regenDelay && P.hp < P.maxHp && P.heat < 1) P.hp = Math.min(P.maxHp, P.hp + PB.regenRate * (P.char?.passive?.regenMult || 1) * dt);
     // checkpoints
-    for (const m of this.level.marks) if (m.t === 'checkpoint' && m !== this.checkpoint && C.dist2xz(m.p, P.body.p) < (m.r || 4) ** 2 && Math.abs(m.p[1] - P.body.p[1]) < 3) { this.checkpoint = m; this.emit({ t: 'checkpoint', id: m.id }); }
+    for (const m of this.level.marks) if (m.t === 'checkpoint' && m !== this.checkpoint && !m.off && (this.mission?.spaceOk?.(m) ?? true) && C.dist2xz(m.p, P.body.p) < (m.r || 4) ** 2 && Math.abs(m.p[1] - P.body.p[1]) < 3) { this.checkpoint = m; this.emit({ t: 'checkpoint', id: m.id }); }
   }
   placeAt(P, m) { P.body.p = [...m.p]; P.body.v = [0, 0, 0]; P.body.yaw = m.yaw ?? P.body.yaw; P.body.mantle = null; }
   respawn(P) {
@@ -145,8 +157,9 @@ export class Sim {
     if (P.ups.has('headdash') && info.head) P.body.dash = Math.min(P.body.dashMax || this.M.dashCharges, P.body.dash + 1);
     if (P.ups.has('overkill') && overkill > 20) this.explode(e.body.p, 3, overkill, P.id, 'overkill', 6);
   }
-  noise(p, r, by) {
+  noise(p, r, by, w) {
     for (const z of this.zones) if (z.kind === 'silence' && C.dist2(z.p, p) < z.r * z.r) { z.stored++; return; }
+    if (this.rule?.id === 'sound' && !this.mission?.cine) { const R = this.rule; this.noiseLvl = Math.min(1.2, this.noiseLvl + (R.per?.[w] ?? R.perShot) * (r > 40 ? 1.4 : 1)); }
     for (const e of this.enemies) if (e.alive && !e.aware && e.st.silence <= 0 && C.dist2(e.body.p, p) < r * r) C.alertEnemy(this, e, by);
     this.onNoise?.(p, r, by);
   }
@@ -172,7 +185,7 @@ export class Sim {
       const sp = Math.hypot(...pr.v);
       if (pr.float > 0) { pr.float -= dt; pr.v[1] += ((pr.floatY - pr.p[1]) * 3 - pr.v[1] * 2) * dt * 3; pr.rot += dt; if (pr.float <= 0) { pr.v[1] = -16; pr.falling = true; } }
       else if (sp < 0.01 && !pr.airborne) continue;
-      else pr.v[1] -= 23 * dt;
+      else pr.v[1] -= this.g * dt;
       pr.box.solid = false;
       const fy = this.world.floorAt(pr.p[0], pr.p[2], pr.r, pr.p[1] + 0.3) ?? -50;
       pr.box.solid = true;

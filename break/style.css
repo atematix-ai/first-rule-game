@@ -78,6 +78,11 @@ body.inmenu #hudroot{display:none}
 .menu button{font:600 19px/1 "Plex",sans-serif;padding:14px 22px;border:1px solid #fff3;background:#0b0f13cc;color:var(--ink);border-radius:8px;cursor:pointer;transition:background .15s,transform .1s}
 .menu button:hover{background:#1b2228}.menu button:active{transform:scale(.98)}
 .menu button.main{background:var(--hot);border-color:var(--hot);color:#140600}.menu button.main:hover{background:#ff7a50}
+.menu .dist{display:flex;gap:6px;justify-content:center}
+.menu .dist button.d{flex:1;min-width:0;padding:8px 4px;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.menu .dist button.d i{font:normal 20px/1 "Rakkas",serif;color:var(--gold)}
+.menu .dist button.d.done i::after{content:' ✓';font-size:13px;color:#7dff9a}
+.menu .dist button.d.lock{opacity:.35;cursor:default}
 .menu .foot{position:absolute;bottom:18px;color:var(--dim);font-size:13px}
 .menu.card{background:#05070acc}
 .menu label{display:flex;justify-content:space-between;align-items:center;gap:20px;width:360px;font-size:17px}
@@ -132,7 +137,7 @@ kbd{display:inline-block;min-width:24px;padding:2px 6px;margin:0 2px;border:1px 
 .cine .ct b{display:block;font:64px/1.2 "Rakkas",serif;color:#fff;text-shadow:0 4px 18px #000}
 .cine .ct small{display:block;font-size:22px;color:var(--gold);margin-top:8px;text-shadow:0 2px 8px #000}
 .cine .skip{position:absolute;bottom:3.5vh;left:24px;font-size:13px;color:#fff8}
-.hud.incine>:not(.cine):not(.sub):not(.fade){opacity:0!important;transition:opacity .3s}
+.hud.incine>:not(.cine):not(.sub):not(.fade):not(.end){opacity:0!important;transition:opacity .3s}
 .end{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:radial-gradient(#0008,#000d);pointer-events:auto}
 .end.on{display:flex}
 .end .in{text-align:center;max-width:680px}
@@ -146,3 +151,8 @@ kbd{display:inline-block;min-width:24px;padding:2px 6px;margin:0 2px;border:1px 
 .end button{font:inherit;font-size:17px;padding:10px 22px;border-radius:8px;border:1px solid #fff4;background:#0008;color:#fff;cursor:pointer}
 .end button.main{background:var(--gold);color:#000;border:0}
 .cine .ct.top{top:14%}
+/* district rule badge */
+.rb{position:absolute;top:18px;left:18px;direction:rtl;font:600 15px/1.2 var(--f,system-ui);color:#fff;opacity:0;transition:opacity .4s;background:rgba(10,10,14,.55);padding:7px 12px 9px;border-radius:6px;border-inline-start:4px solid #ff5a1f;min-width:150px}
+.rb.on{opacity:1}.rb .rbm{height:4px;background:rgba(255,255,255,.15);margin-top:6px;border-radius:2px;overflow:hidden}.rb .rbm i{display:block;height:100%;width:0;background:currentColor}
+.rb.r_still{border-color:#ff5a1f;color:#ffd2b8}.rb.r_sound{border-color:#d9b25a;color:#f4dfa8}.rb.r_lowgrav{border-color:#7fd8ff;color:#cdefff}.rb.r_reflect{border-color:#9fd6ea;color:#e6f6ff}
+.rb.flash{animation:rbf .6s 3}@keyframes rbf{50%{background:rgba(255,255,255,.35)}}
