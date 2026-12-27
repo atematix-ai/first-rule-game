@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, positionWorld, normalWorld, positionView, normalView, faceDirection, mx_noise_float,
   mx_fractal_noise_float, mx_worley_noise_float, floor, fract, abs, mix, smoothstep, step, max, min, select, sin, uniform,
-  color, time, length, clamp, pow, dot, cameraPosition, positionLocal, normalLocal, uv, oneMinus } from 'three/tsl';
+  color, time, length, clamp, pow, dot, cameraPosition, positionLocal, normalLocal, uv, oneMinus, vertexColor, hash, exp } from 'three/tsl';
 
 // Screen-derivative bump from any procedural height value (view-space normal out)
 export const procBump = Fn(([h, s]) => {
@@ -28,6 +28,25 @@ const N3 = (s) => positionWorld.mul(s);
 export const ENV = { wet: uniform(0.0), dirt: uniform(1.0) };
 
 function std(o) { const m = new THREE.MeshStandardNodeMaterial(o); return m; }
+const VC = () => vertexColor().xyz;
+// Rain on the ground: puddles that gather where the noise is low, and on every wet horizontal
+// surface a field of ripple rings (one per 0.5 m cell, random phase) bent into the normal.
+const flat = () => smoothstep(0.6, 0.9, normalWorld.y);
+export const rainRipple = Fn(() => {
+  const q = positionWorld.xz.div(0.5), cell = floor(q), f = fract(q).sub(0.5);
+  const h1 = hash(cell.x.add(cell.y.mul(57.0))), t = fract(time.mul(0.9).add(h1));
+  const d = length(f.add(vec2(h1.sub(0.5).mul(0.4), fract(h1.mul(7.3)).sub(0.5).mul(0.4))));
+  const ring = exp(abs(d.sub(t.mul(0.42))).mul(-34)).mul(oneMinus(t)).mul(sin(d.mul(60).sub(time.mul(12))).mul(0.5).add(0.5));
+  return ring.mul(ENV.wet).mul(flat());
+});
+function wetten(m, baseCol, baseRough, bumpH, bumpS) {
+  const pud = smoothstep(0.58, 0.66, mx_fractal_noise_float(N3(0.14), 3, 2, 0.5).mul(0.5).add(0.5)).mul(flat());
+  const w = clamp(ENV.wet.mul(flat()).mul(0.4).add(pud.mul(ENV.wet)), 0, 1);
+  m.colorNode = baseCol.mul(mix(float(1), float(0.5), w));
+  m.roughnessNode = mix(baseRough, float(0.08), w);
+  m.normalNode = procBump(bumpH.mul(oneMinus(w.mul(0.85))).add(rainRipple().mul(0.6)), bumpS);
+  return m;
+}
 
 const BUILD = {
   asphalt() {
@@ -98,6 +117,124 @@ const BUILD = {
     return m;
   },
   rail() { const m = std({ metalness: 0.85, roughness: 0.35, color: 0x8a8f94 }); return m; },
+  tile() {
+    const u = wuv(), g = u.div(0.5), f = fract(g), id = floor(g);
+    const grout = oneMinus(smoothstep(0.0, 0.05, min(min(f.x, oneMinus(f.x)), min(f.y, oneMinus(f.y)))));
+    const chk = fract(id.x.add(id.y).mul(0.5)).mul(2);
+    const var1 = hash(id.x.add(id.y.mul(91.0))), wear = mx_fractal_noise_float(N3(0.4), 3, 2, .5).mul(.5).add(.5);
+    const c = mix(vec3(0.42, 0.33, 0.24), vec3(0.62, 0.56, 0.46), chk).mul(var1.mul(0.2).add(0.85)).mul(wear.mul(0.35).add(0.7));
+    const m = std({ roughness: 0.6 });
+    return wetten(m, mix(c, vec3(0.16, 0.15, 0.14), grout).mul(VC()), float(0.55).add(grout.mul(0.4)), oneMinus(grout).add(var1.mul(0.1)), float(0.02));
+  },
+  plaster() {
+    const n = mx_fractal_noise_float(N3(0.9), 4, 2, 0.5).mul(0.5).add(0.5);
+    const peel = smoothstep(0.62, 0.66, mx_fractal_noise_float(N3(0.35), 4, 2, 0.5).mul(0.5).add(0.5));
+    const streak = smoothstep(0.4, 1.0, mx_noise_float(vec3(positionWorld.x.mul(2.5), positionWorld.y.mul(0.12), positionWorld.z.mul(2.5))).mul(.5).add(.5)).mul(0.45);
+    const base = VC().mul(n.mul(0.25).add(0.8)).mul(oneMinus(streak));
+    const brickUnder = vec3(0.36, 0.17, 0.11).mul(n.mul(0.4).add(0.7));
+    const m = std({ roughness: 0.92 });
+    // tops of buildings are roofs: dark bitumen with patched seams, wet like the street
+    const top = smoothstep(0.75, 0.95, normalWorld.y);
+    const patch = smoothstep(0.5, 0.55, mx_noise_float(N3(0.3)).mul(.5).add(.5));
+    const roof = mix(vec3(0.13, 0.125, 0.12), vec3(0.2, 0.17, 0.14), patch).mul(n.mul(0.35).add(0.75));
+    const wall = mix(base, brickUnder, peel);
+    const wm = wetten(m, mix(wall, roof, top), mix(float(0.92), float(0.7), top), n.mul(0.4).add(peel.mul(0.8)).mul(oneMinus(top)).add(n.mul(top).mul(0.3)), float(0.02));
+    wm.colorNode = mix(wall, roof.mul(mix(float(1), float(0.5), ENV.wet.mul(0.7))), top);
+    return wm;
+  },
+  wood() {
+    const u = wuv(), pl = fract(u.x.mul(3.3)), gap = oneMinus(smoothstep(0.0, 0.05, min(pl, oneMinus(pl))));
+    const grain = mx_noise_float(vec3(u.x.mul(30), u.y.mul(1.4), 0.2)).mul(.5).add(.5), id = hash(floor(u.x.mul(3.3)));
+    const c = mix(vec3(0.24, 0.15, 0.08), vec3(0.42, 0.29, 0.17), grain.mul(0.6).add(id.mul(0.4))).mul(oneMinus(gap.mul(0.6))).mul(VC());
+    return wetten(std({ roughness: 0.8 }), c, float(0.8), oneMinus(gap).add(grain.mul(0.15)), float(0.02));
+  },
+  rubble() {
+    const w = mx_worley_noise_float(N3(2.2)), n = mx_fractal_noise_float(N3(3), 3, 2, .5).mul(.5).add(.5);
+    const m = std({ roughness: 0.95 });
+    m.colorNode = mix(vec3(0.2, 0.18, 0.16), vec3(0.45, 0.4, 0.34), n).mul(w.mul(0.6).add(0.5)).mul(VC());
+    m.normalNode = procBump(w.add(n.mul(0.5)), float(0.08));
+    return m;
+  },
+  stone() {
+    const u = wuv(), bw = float(0.9), bh = float(0.45), row = floor(u.y.div(bh)), ux = u.x.div(bw).add(row.mod(2).mul(0.5));
+    const fx = fract(ux), fy = fract(u.y.div(bh));
+    const joint = max(oneMinus(smoothstep(0.0, 0.04, min(fx, oneMinus(fx)))), oneMinus(smoothstep(0.0, 0.08, min(fy, oneMinus(fy)))));
+    const id = hash(floor(ux).add(row.mul(31.0))), n = mx_fractal_noise_float(N3(2.5), 3, 2, .5).mul(.5).add(.5);
+    const c = mix(vec3(0.5, 0.45, 0.37), vec3(0.66, 0.6, 0.5), id).mul(n.mul(0.3).add(0.75));
+    return wetten(std({ roughness: 0.85 }), mix(c, vec3(0.2, 0.18, 0.16), joint).mul(VC()), float(0.85), oneMinus(joint).add(n.mul(0.2)), float(0.025));
+  },
+  roofslab() {
+    const n = mx_fractal_noise_float(N3(0.7), 4, 2, .5).mul(.5).add(.5);
+    const tar = smoothstep(0.55, 0.6, mx_fractal_noise_float(N3(0.25), 3, 2, .5).mul(.5).add(.5));
+    const c = mix(vec3(0.24, 0.235, 0.22).mul(n.mul(0.3).add(0.8)), vec3(0.04, 0.04, 0.045), tar).mul(VC());
+    return wetten(std({ roughness: 0.85 }), c, mix(float(0.88), float(0.35), tar), n, float(0.015));
+  },
+  roofwood() {
+    const u = wuv(), beam = fract(u.x.div(1.2)), b = smoothstep(0.0, 0.1, min(beam, oneMinus(beam)));
+    const m = std({ roughness: 0.9 });
+    m.colorNode = mix(vec3(0.06, 0.04, 0.03), vec3(0.2, 0.13, 0.08), b).mul(VC());
+    m.normalNode = procBump(b, float(0.05));
+    return m;
+  },
+  // ---- deco materials: colour comes from the vertex colours the deco builders write
+  paint() {
+    const n = mx_fractal_noise_float(N3(1.3), 3, 2, .5).mul(.5).add(.5), g = mx_noise_float(N3(18)).mul(.5).add(.5);
+    const m = std({ roughness: 0.75 });
+    m.colorNode = VC().mul(n.mul(0.3).add(0.75)).mul(g.mul(0.12).add(0.9));
+    m.normalNode = procBump(g.mul(0.3).add(n.mul(0.2)), float(0.01));
+    return m;
+  },
+  paintd() { const m = BUILD.paint(); m.side = THREE.DoubleSide; return m; },
+  paintm() {
+    const n = mx_fractal_noise_float(N3(1.7), 3, 2, .5).mul(.5).add(.5), rust = smoothstep(0.62, 0.8, mx_fractal_noise_float(N3(0.9), 3, 2, .5).mul(.5).add(.5));
+    const m = std({ roughness: 0.45, metalness: 0.6 });
+    m.colorNode = mix(VC().mul(n.mul(0.25).add(0.8)), vec3(0.3, 0.14, 0.06), rust.mul(0.7));
+    m.roughnessNode = mix(float(0.4), float(0.85), rust); m.metalnessNode = mix(float(0.65), float(0.2), rust);
+    return m;
+  },
+  ribbed() {
+    const r = sin(positionWorld.y.mul(Math.PI * 2 / 0.09)).mul(0.5).add(0.5), n = mx_fractal_noise_float(N3(1.1), 3, 2, .5).mul(.5).add(.5);
+    const m = std({ roughness: 0.5, metalness: 0.5 });
+    m.colorNode = VC().mul(r.mul(0.25).add(0.7)).mul(n.mul(0.3).add(0.75));
+    m.normalNode = procBump(r, float(0.03));
+    return m;
+  },
+  fabric() {
+    const u = uv(), weave = sin(positionLocal.x.mul(260)).mul(sin(positionLocal.y.mul(260))).mul(0.5).add(0.5), n = mx_noise_float(N3(2)).mul(.5).add(.5);
+    const m = std({ roughness: 0.95, side: THREE.DoubleSide });
+    m.colorNode = VC().mul(weave.mul(0.12).add(0.85)).mul(n.mul(0.25).add(0.8));
+    return m;
+  },
+  awning() {
+    const st = step(0.5, fract(positionLocal.x.mul(1.1)));
+    const m = std({ roughness: 0.9, side: THREE.DoubleSide });
+    m.colorNode = mix(VC(), vec3(0.85, 0.82, 0.74), st.mul(0.85)).mul(mx_noise_float(N3(1.5)).mul(0.15).add(0.85));
+    return m;
+  },
+  spice() {
+    const g = mx_noise_float(N3(40)).mul(.5).add(.5), n = mx_noise_float(N3(3)).mul(.5).add(.5);
+    const m = std({ roughness: 1 });
+    m.colorNode = VC().mul(g.mul(0.3).add(0.75)).mul(n.mul(0.2).add(0.9));
+    m.normalNode = procBump(g, float(0.01));
+    return m;
+  },
+  glass() {
+    const m = std({ roughness: 0.06, metalness: 0.1 });
+    m.colorNode = VC(); m.envMapIntensity = 1.4;
+    return m;
+  },
+  water() {
+    const m = std({ roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.85 });
+    m.colorNode = VC();
+    m.normalNode = procBump(rainRipple().mul(1.5).add(mx_noise_float(vec3(positionWorld.x.mul(0.8), time.mul(0.4), positionWorld.z.mul(0.8))).mul(0.2)), float(0.03));
+    return m;
+  },
+  dialface() {
+    const n = mx_fractal_noise_float(N3(0.8), 3, 2, .5).mul(.5).add(.5), vein = oneMinus(smoothstep(0.0, 0.04, mx_worley_noise_float(N3(0.5)).sub(0.1).abs())).mul(0.25);
+    const m = std({ roughness: 0.4, side: THREE.DoubleSide });
+    m.colorNode = VC().mul(n.mul(0.2).add(0.85)).mul(oneMinus(vein));
+    return m;
+  },
 };
 
 const cache = {};
@@ -113,6 +250,13 @@ export function porcelain(glow = 0xff3b2f) {
   const n = mx_noise_float(positionLocal.mul(4)).mul(0.5).add(0.5);
   m.colorNode = mix(vec3(0.86, 0.84, 0.8), vec3(0.95, 0.93, 0.9), n).mul(oneMinus(crack.mul(0.6)));
   m.emissiveNode = color(glow).mul(crack.mul(0.0));
+  return m;
+}
+// self-lit (windows, lamps, neon tubes): vertex colour x strength, with a faint mains flicker
+export function glowVC(k = 3, fog = true) {
+  const m = new THREE.MeshBasicNodeMaterial({ fog });
+  const fl = sin(time.mul(9).add(positionWorld.x.mul(3.1)).add(positionWorld.z.mul(2.3))).mul(0.04).add(0.96);
+  m.colorNode = VC().mul(k).mul(fl);
   return m;
 }
 export function glowMat(c, k = 4) { const m = new THREE.MeshBasicNodeMaterial({ color: c }); m.colorNode = color(c).mul(k); m.fog = false; return m; }

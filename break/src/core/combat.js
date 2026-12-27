@@ -45,6 +45,7 @@ export function rayPlayers(sim, o, d, maxT, rad = 0.1) {
 // Apply damage to an enemy. info: {by, w, dir, knock, up, head, p, how, status}
 export function damageEnemy(sim, e, dmg, info = {}) {
   if (!e.alive || e.spawnT > 0) return 0;
+  if (e.invuln) { sim.emit({ t: 'immune', e: e.id, p: info.p }); return 0; }
   // shield bearer blocks frontal hits
   if (e.shieldHp > 0 && info.dir && !info.ignoreShield) {
     const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw);
@@ -59,8 +60,9 @@ export function damageEnemy(sim, e, dmg, info = {}) {
   if (e.links && e.links.length && !info.ignoreLink) dmg *= 1 - (sim.D.enemies.list.find((x) => x.id === 'pylon')?.reduce ?? 0.8);
   if (info.head) dmg *= (e.def.headMult || 1) * (info.headMult || 1);
   if (!e.aware && e.st.silence > 0) dmg *= sim.D.powers.list.find((x) => x.id === 'silence').unawareMult;
+  if (e.def.backMult && info.dir && info.how !== 'rule') { const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw); if (info.dir[0] * fx + info.dir[2] * fz > 0.35) { dmg *= e.def.backMult; info.back = true; } }
   dmg *= sim.mods.playerDmg;
-  e.hp -= dmg; e.flash = 0.08; e.lastHitBy = info.by; e.hitT = 0;
+  e.hp -= dmg; if (e.boss && e.hp < 1) e.hp = 1; e.flash = 0.08; e.lastHitBy = info.by; e.hitT = 0;
   sim.onHit?.(e, dmg, info);
   if (info.dir && info.knock) {
     const k = info.knock * (e.def.id === 'brute' ? 0.25 : 1) / Math.max(0.6, e.scale);
@@ -70,7 +72,7 @@ export function damageEnemy(sim, e, dmg, info = {}) {
   }
   if (!e.aware) alertEnemy(sim, e, info.by);
   const killed = e.hp <= 0;
-  sim.emit({ t: 'hit', e: e.id, p: info.p || [e.body.p[0], e.body.p[1] + 1.2, e.body.p[2]], dmg: Math.round(dmg), head: !!info.head, kill: killed, w: info.w, who: info.by, how: info.how });
+  sim.emit({ t: 'hit', e: e.id, p: info.p || [e.body.p[0], e.body.p[1] + 1.2, e.body.p[2]], dmg: Math.round(dmg), head: !!info.head, back: !!info.back, kill: killed, w: info.w, who: info.by, how: info.how });
   if (killed) killEnemy(sim, e, info, -e.hp);
   return dmg;
 }
@@ -120,7 +122,7 @@ export function nearestPlayer(sim, p, needLos = false) {
 // Damage to a player. from: world position of the source (for direction indicator)
 export function damagePlayer(sim, P, dmg, from, info = {}) {
   if (!P.alive || P.down || P.invuln > 0 || sim.opts.god) return;
-  dmg *= sim.mods.enemyDmg;
+  dmg *= sim.mods.enemyDmg * ((P.mercyT || 0) > 0 ? 0.5 : 1);
   P.hp -= dmg; P.regenT = 0; P.hurtT = 0;
   sim.emit({ t: 'pdmg', who: P.id, dmg, from, how: info.how });
   if (P.hp <= 0) {

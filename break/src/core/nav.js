@@ -14,9 +14,10 @@ export class Nav {
   idx(i, j, l) { return (j * this.nx + i) * LAYERS + l; }
   cellOf(x, z) { return [Math.floor((x - this.x0) / CELL), Math.floor((z - this.z0) / CELL)]; }
   center(i, j) { return [this.x0 + (i + 0.5) * CELL, this.z0 + (j + 0.5) * CELL]; }
-  build() {
+  build(i0 = 0, j0 = 0, i1 = this.nx - 1, j1 = this.nz - 1) {
     const W = this.w, q = [];
-    for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) {
+    for (let j = Math.max(0, j0); j <= Math.min(this.nz - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(this.nx - 1, i1); i++) {
+      for (let l = 0; l < LAYERS; l++) this.h[this.idx(i, j, l)] = NaN;
       const [x, z] = this.center(i, j);
       W.query(x - 0.6, z - 0.6, x + 0.6, z + 0.6, q);
       const tops = [];
@@ -35,6 +36,8 @@ export class Nav {
       }
     }
   }
+  // rebuild the cells under a world rectangle (after a floor falls or a gate opens)
+  rebuildRect(minx, minz, maxx, maxz) { const [i0, j0] = this.cellOf(minx - 1, minz - 1), [i1, j1] = this.cellOf(maxx + 1, maxz + 1); this.build(i0, j0, i1, j1); }
   clear(x, z, y, q) {
     for (const b of q) {
       if (!b.solid || b.ramp) continue;

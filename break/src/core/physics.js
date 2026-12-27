@@ -79,6 +79,7 @@ export class World {
     const wasGround = body.onGround; let ground = false;
     const list = this._q2 || (this._q2 = []);
     for (let s = 0; s < sub; s++) {
+      let stepTop = null;
       // horizontal
       p[0] += v[0] * sdt; p[2] += v[2] * sdt;
       this.query(p[0] - r - 1, p[2] - r - 1, p[0] + r + 1, p[2] + r + 1, list);
@@ -91,7 +92,7 @@ export class World {
           const c = World.circleRect(b, p[0], p[2], r); if (!c) continue;
           // step up small ledges when grounded
           if ((wasGround || body.onGround) && top - feet <= (body.stepH ?? 0.45) && this.headClear(p[0], p[2], r, top, h, list)) {
-            p[1] = top; body.stepped = (body.stepped || 0) + (top - feet); continue;
+            p[1] = top; stepTop = top; body.stepped = (body.stepped || 0) + (top - feet); continue;
           }
           p[0] += c[1] * c[0]; p[2] += c[2] * c[0];
           const vn = v[0] * c[1] + v[2] * c[2];
@@ -113,8 +114,9 @@ export class World {
         if (top <= Math.max(prevFeet, p[1]) + (b.ramp ? 0.5 : 0.02) && top > floorY) floorY = top;
         if (!b.ramp && b.miny >= prevFeet + h - 0.05 && b.miny < ceilY) ceilY = b.miny;
       }
+      if (stepTop != null && stepTop > floorY && p[1] <= stepTop + EPS) floorY = stepTop; // the ledge we just stepped onto
       if (p[1] <= floorY + EPS && v[1] <= 0.01) { if (!ground && !wasGround && v[1] < -1) body.landed = -v[1]; p[1] = floorY; v[1] = 0; ground = true; }
-      else if (wasGround && v[1] <= 0 && p[1] - floorY < 0.4 && p[1] - floorY > 0) { p[1] = floorY; v[1] = 0; ground = true; } // snap down stairs/ramps
+      else if (wasGround && v[1] <= 0 && p[1] - floorY < (body.stepH ?? 0.45) + 0.07 && p[1] - floorY > 0) { p[1] = floorY; v[1] = 0; ground = true; } // snap down stairs/ramps
       if (p[1] + h > ceilY) { p[1] = ceilY - h; if (v[1] > 0) v[1] = 0; body.hitCeil = true; }
     }
     body.onGround = ground;
@@ -142,7 +144,7 @@ export class World {
       const a = this.grid.get(this.key(i, j));
       if (a) for (const b of a) {
         if (b._st === st || b.dead) continue; b._st = st;
-        if (!b.solid && !b.shootable) continue; if (filter && !filter(b)) continue;
+        if ((!b.solid && !b.shootable) || b.see) continue; if (filter && !filter(b)) continue;
         const h = rayBox(b, ox, oy, oz, dx, dy, dz, bt); if (h && h.t < bt) { bt = h.t; best = h; best.box = b; }
       }
       if (tx < tz) { tcell = tx; tx += tdx; i += si; } else { tcell = tz; tz += tdz; j += sj; }

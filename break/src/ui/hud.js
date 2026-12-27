@@ -14,13 +14,22 @@ export class Hud {
         <div class="dmg" id="dmg"></div>
         <div class="top"><div class="wave" id="wave"></div><div class="obj" id="obj"></div></div>
         <div class="msg" id="msg"></div>
-        <div class="warn" id="warn">اتحرّك!</div>
+        <div class="warn" id="warn">تحرّك!</div>
         <div class="feed" id="feed"></div>
         <div class="hp"><div class="hpbar"><div id="hpf"></div><div id="hpg"></div></div><span id="hpt">100</span></div>
         <div class="ammo"><span class="wname" id="wname"></span><span class="mag" id="mag"></span><span class="res" id="res"></span></div>
         <div class="powers" id="powers"></div>
         <div class="shards"><span id="shards">0</span> <i>◆</i></div>
         <div class="down" id="downmsg"></div>
+        <div class="mk" id="mk"><i></i><span></span></div>
+        <div class="goal" id="goal"><b></b><span></span><small></small></div>
+        <div class="boss" id="boss"><div class="bn"></div><div class="bb"><i></i><u></u></div><div class="bp"></div></div>
+        <div class="holdb" id="holdb"><div class="ht">احمِ الترام</div><div class="hb"><i></i></div></div>
+        <div class="sub" id="sub"></div>
+        <div class="card" id="card"><small></small><b></b></div>
+        <div class="prompt" id="prompt"></div>
+        <div class="cine" id="cine"><div class="bar t"></div><div class="bar b"></div><div class="ct"><b></b><small></small></div><div class="skip">للتخطي: مسافة أو A</div></div>
+        <div class="end" id="end"></div>
         <div class="fade" id="fade"></div>
       </div>`;
     this.e = { xh: $('#xh'), hm: $('#hm'), dmg: $('#dmg'), wave: $('#wave'), obj: $('#obj'), msg: $('#msg'), warn: $('#warn'), hpf: $('#hpf'), hpg: $('#hpg'), hpt: $('#hpt'), wname: $('#wname'), mag: $('#mag'), res: $('#res'), powers: $('#powers'), rulec: $('#rulec'), shards: $('#shards'), feed: $('#feed'), down: $('#downmsg'), fade: $('#fade') };
@@ -29,6 +38,9 @@ export class Hud {
       const d = el('div', 'pw locked', `<div class="ic" style="--c:${p.color}">${iconFor(p.id)}</div><div class="cd"></div><kbd>${KEYS[p.id]}</kbd>`);
       d.title = p.name; this.e.powers.appendChild(d); this.pw[p.id] = d;
     }
+    for (const k of ['mk', 'goal', 'boss', 'holdb', 'sub', 'card', 'prompt', 'cine', 'end']) this.e[k] = $('#' + k);
+    this.subs = []; this.cardT = 0; this.bossE = null;
+    if (sim.mission) { this.e.wave.style.display = 'none'; }
     this.hmT = 0; this.msgT = 0; this.ghost = 1; this.streak = 0; this.streakT = 0; this.lastHp = 100;
   }
   show(on) { $('#hud').style.display = on ? '' : 'none'; }
@@ -37,20 +49,46 @@ export class Hud {
     const me = ev.who === this.pid || ev.by === this.pid;
     switch (ev.t) {
       case 'hit': if (ev.who === this.pid && ev.how !== 'burn') { this.hmT = 0.12; this.e.hm.className = 'hm on' + (ev.kill ? ' kill' : '') + (ev.head ? ' head' : ''); } break;
-      case 'kill': if (ev.by === this.pid) { this.hmT = 0.25; this.e.hm.className = 'hm on kill'; this.streak++; this.streakT = 2.5; if (this.streak >= 3) this.feed(`تكسير ×${this.streak}`); } break;
+      case 'kill': if (ev.by === this.pid) { this.hmT = 0.25; this.e.hm.className = 'hm on kill'; this.streak++; this.streakT = 2.5; if (this.streak >= 3) this.feed(`تحطيم ×${this.streak}`); } break;
       case 'pdmg': if (ev.who === this.pid) this.damageArc(ev.from); break;
       case 'wave': this.e.wave.textContent = `الموجة ${ev.n}`; this.message(`<b>الموجة ${ev.n}</b>`, 1.6, 'big'); break;
-      case 'waveclear': this.message('الموجة خلصت — خد نفسك', 2); break;
-      case 'reward': { const W = this.sim.W[ev.what], P = this.D.powers.list.find((p) => p.id === ev.what); const name = W?.name || P?.name || ({ dash3: 'اندفاعة تالتة', djump: 'نطة في الهوا' })[ev.what] || ev.what; this.message(`<small>${P ? 'قاعدة مسروقة' : 'مكافأة'}</small><b>${name}</b>${P ? `<small>اضغط ${KEYS[P.id]}: ${P.feel || ''}</small>` : W ? `<small>${W.feel || ''}</small>` : ''}`, 4.5, 'reward'); break; }
+      case 'waveclear': this.message('انتهت الموجة — التقط أنفاسك', 2); break;
+      case 'reward': { const W = this.sim.W[ev.what], P = this.D.powers.list.find((p) => p.id === ev.what); const name = W?.name || P?.name || ({ dash3: 'اندفاع ثالث', djump: 'قفزة في الهواء', reloadkill: 'التعبئة بالقتل' })[ev.what] || ev.what; this.message(`<small>${P ? 'قاعدة مسروقة' : 'مكافأة'}</small><b>${name}</b>${P ? `<small>اضغط ${KEYS[P.id]}: ${P.feel || ''}</small>` : W ? `<small>${W.feel || ''}</small>` : ''}`, 4.5, 'reward'); break; }
       case 'combo': if (me) { const c = this.sim.combo(ev.id); this.feed(`<b>${c?.name || ev.id}</b>`, 'combo'); } break;
       case 'rulewarn': if (ev.who === this.pid) this.warnT = 1.5; break;
-      case 'pdown': if (ev.who === this.pid) this.e.down.textContent = 'وقعت — صاحبك يقدر يقوّمك'; break;
+      case 'pdown': if (ev.who === this.pid) this.e.down.textContent = 'سقطت — يستطيع رفيقك أن ينعشك'; break;
       case 'revive': if (ev.who === this.pid) this.e.down.textContent = ''; break;
-      case 'pdeath': if (ev.who === this.pid) { this.e.fade.className = 'fade on'; this.message('<b>اتكسرت</b><small>راجع حالًا…</small>', 2.4, 'big dead'); } break;
+      case 'pdeath': if (ev.who === this.pid) { this.e.fade.className = 'fade on'; this.message('<b>انكسرت</b><small>تعود حالًا…</small>', 2.4, 'big dead'); } break;
       case 'prespawn': if (ev.who === this.pid) { this.e.fade.className = 'fade'; this.e.down.textContent = ''; } break;
-      case 'nopower': if (ev.who === this.pid) this.feed('لسه مسرقتش القاعدة دي'); break;
+      case 'nopower': if (ev.who === this.pid) this.feed('لم تسرق هذه القاعدة بعد'); break;
       case 'checkpoint': this.feed('نقطة رجوع'); break;
+      case 'say': if (ev.text) { this.subs.push({ who: ev.who, text: ev.text, t: 0, dur: Math.max(2.6, ev.text.length * 0.085) }); if (this.subs.length > 2) this.subs.shift(); this.drawSubs(); } break;
+      case 'goal': this.e.goal.querySelector('b').textContent = ev.text; this.e.goal.classList.remove('new'); void this.e.goal.offsetWidth; this.e.goal.classList.add('new'); break;
+      case 'space': { const M = this.sim.mission; this.e.card.querySelector('small').textContent = `${M?.def?.name || ''} · ${ev.i + 1} / ${M?.spaces.length || 6}`; this.e.card.querySelector('b').textContent = ev.name; this.cardT = 3.6; this.e.card.className = 'card on'; break; }
+      case 'boss': this.bossE = ev.e; this.e.boss.querySelector('.bn').textContent = ev.name; this.e.boss.className = 'boss on'; this.bossPhase(1); break;
+      case 'bossphase': this.bossPhase(ev.phase); break;
+      case 'bossdead': this.e.boss.className = 'boss'; this.bossE = null; break;
+      case 'hold': this.e.holdb.className = 'holdb' + (ev.on ? ' on' : ''); break;
+      case 'holdp': this.e.holdb.querySelector('i').style.width = (ev.p * 100).toFixed(1) + '%'; this.e.holdb.classList.toggle('out', !ev.inZone); break;
+      case 'cine': { const C = this.D.cines?.[ev.id]; this.cineOn(true, C); break; }
+      case 'cineEnd': this.cineOn(false); break;
+      case 'pitfall': if (ev.who === this.pid) this.feed('عُدتَ إلى ساحة القتال'); break;
     }
+  }
+  bossPhase(n) { this.e.boss.querySelector('.bp').innerHTML = [1, 2, 3].map((i) => `<i class="${i < n ? 'done' : i === n ? 'cur' : ''}"></i>`).join(''); }
+  drawSubs() { this.e.sub.innerHTML = this.subs.map((s) => `<div><b>${s.who || ''}</b> ${s.text}</div>`).join(''); }
+  cineOn(on, C) {
+    this.e.cine.className = 'cine' + (on ? ' on' : ''); document.getElementById('hud').classList.toggle('incine', on);
+    this.cineC = on ? C : null; this.cineT = 0; this.e.cine.querySelector('.ct').className = 'ct';
+  }
+  endScreen(st, onAgain, onMenu) {
+    const E = this.e.end; E.className = 'end on';
+    const mm = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+    E.innerHTML = `<div class="in"><small>انتهى الحيّ الأول</small><b>القاعدة الأولى انكسرت</b>
+      <div class="st"><div><i>${mm(st.time)}</i>الوقت</div><div><i>${st.kills}</i>نسخة محطّمة</div><div><i>${st.deaths}</i>سقطة</div><div><i>${st.combos}</i>تركيبة</div></div>
+      <div class="nx">سرقت قاعدة <b>ممنوع الوقوف</b>: اضغط Q، فتشتعل كل نسخة واقفة.</div>
+      <div class="btns"><button class="main" id="e-again">العب مجددًا</button><button id="e-menu">القائمة الرئيسية</button></div></div>`;
+    E.querySelector('#e-again').onclick = onAgain; E.querySelector('#e-menu').onclick = onMenu;
   }
   feed(html, cls = '') { const d = el('div', 'f ' + cls, html); this.e.feed.prepend(d); setTimeout(() => d.classList.add('out'), 1800); setTimeout(() => d.remove(), 2400); while (this.e.feed.children.length > 4) this.e.feed.lastChild.remove(); }
   damageArc(from) {
@@ -58,8 +96,9 @@ export class Hud {
     const a = Math.atan2(from[0] - P.body.p[0], from[2] - P.body.p[2]) - Math.atan2(-Math.sin(P.body.yaw), -Math.cos(P.body.yaw));
     const d = el('div', 'arc'); d.style.transform = `rotate(${-a}rad)`; this.e.dmg.appendChild(d); setTimeout(() => d.remove(), 900);
   }
-  update(dt) {
+  update(dt, cam) {
     const P = this.sim.player(this.pid); if (!P) return;
+    this.updateMission(dt, P, cam);
     const A = P.arsenal, W = this.sim.W[A.cur], S = A.st[A.cur];
     // crosshair spread
     const b = P.body, moving = Math.hypot(b.v[0], b.v[2]) / 8.6;
@@ -86,13 +125,48 @@ export class Hud {
     this.warnT = (this.warnT || 0) - dt; this.e.warn.className = 'warn' + (heat > 0.35 || this.warnT > 0 ? ' on' : '') + (heat >= 1 ? ' burn' : '');
     // wave objective
     const D = this.sim.director;
-    if (D) { const alive = this.sim.enemies.filter((e) => e.alive).length; this.e.obj.textContent = D.state === 'fight' ? `${alive + D.queue.length} نسخة فاضلة` : `الموجة الجاية بعد ${Math.ceil(D.t)}`; }
+    if (D) { const alive = this.sim.enemies.filter((e) => e.alive).length; this.e.obj.textContent = D.state === 'fight' ? `بقيت ${alive + D.queue.length} نسخة` : `الموجة التالية بعد ${Math.ceil(D.t)}`; }
     this.e.shards.textContent = P.shards;
     this.msgT -= dt; if (this.msgT <= 0 && this.e.msg.classList.contains('on')) this.e.msg.classList.remove('on');
     this.streakT -= dt; if (this.streakT <= 0) this.streak = 0;
-    if (P.down) this.e.down.textContent = `وقعت — ${Math.ceil(P.downT)} ثانية` + (P.reviveP > 0 ? ` · ${Math.round(P.reviveP * 100)}%` : '');
+    if (P.down) this.e.down.textContent = `سقطت — ${Math.ceil(P.downT)} ثانية` + (P.reviveP > 0 ? ` · ${Math.round(P.reviveP * 100)}%` : '');
   }
 }
+Hud.prototype.updateMission = function (dt, P, cam) {
+  const M = this.sim.mission; if (!M) return;
+  // subtitles fade out one by one
+  let ch = false; for (const s of this.subs) s.t += dt; while (this.subs.length && this.subs[0].t > this.subs[0].dur) { this.subs.shift(); ch = true; } if (ch) this.drawSubs();
+  this.cardT -= dt; if (this.cardT <= 0 && this.e.card.classList.contains('on')) this.e.card.className = 'card';
+  // cine title card
+  if (this.cineC) { this.cineT += dt; const c = this.cineC.card, ct = this.e.cine.querySelector('.ct'); if (c) { ct.querySelector('b').textContent = c.title; ct.querySelector('small').textContent = c.sub || ''; ct.className = 'ct' + (c.pos === 'top' ? ' top' : '') + (this.cineT > c.at && this.cineT < c.at + c.dur ? ' on' : ''); } }
+  // objective: text + distance + an on-screen marker that sticks to the edges
+  const G = M.goal, gp = G?.p || (M.boss && !M.boss.dead && M.boss.mode !== 'climb' ? M.boss.e.body.p : null);
+  const gEl = this.e.goal; gEl.style.display = G && !this.cineC ? '' : 'none';
+  if (G) gEl.querySelector('small').textContent = M.far ? `الهدف البعيد: ${M.far.text}` : '';
+  const mk = this.e.mk;
+  if (gp && cam && !this.cineC) {
+    const d = Math.hypot(gp[0] - P.body.p[0], gp[1] - P.body.p[1], gp[2] - P.body.p[2]);
+    gEl.querySelector('span').textContent = d > 4 ? `${Math.round(d)} م` : '';
+    const v = this.tmpV ||= { x: 0, y: 0, z: 0 };
+    const e = cam.matrixWorldInverse.elements, pr = cam.projectionMatrix.elements;
+    const x = gp[0], y = gp[1] + 1.2, z = gp[2];
+    const vx = e[0] * x + e[4] * y + e[8] * z + e[12], vy = e[1] * x + e[5] * y + e[9] * z + e[13], vz = e[2] * x + e[6] * y + e[10] * z + e[14];
+    let sx, sy; const behind = vz > -0.1;
+    const cx = (pr[0] * vx + pr[8] * vz) / -vz, cy = (pr[5] * vy + pr[9] * vz) / -vz;
+    sx = behind ? (vx > 0 ? 1 : -1) * 0.92 : Math.max(-0.92, Math.min(0.92, cx)); sy = behind ? -0.6 : Math.max(-0.85, Math.min(0.85, cy));
+    mk.style.display = d > 3 ? '' : 'none'; mk.style.transform = `translate(${((sx + 1) / 2 * innerWidth).toFixed(0)}px, ${((1 - sy) / 2 * innerHeight).toFixed(0)}px)`;
+    mk.classList.toggle('edge', behind || Math.abs(cx) > 0.92 || Math.abs(cy) > 0.85);
+    mk.querySelector('span').textContent = d > 4 ? Math.round(d) : '';
+  } else mk.style.display = 'none';
+  // boss bar
+  if (this.bossE != null) { const B = M.boss, e = B?.e; if (e) { const k = Math.max(0, e.hp / e.maxHp); this.e.boss.querySelector('i').style.width = (k * 100).toFixed(1) + '%'; this.bossGhost = (this.bossGhost ?? 1) + (k - (this.bossGhost ?? 1)) * Math.min(1, dt * 2); this.e.boss.querySelector('u').style.width = (this.bossGhost * 100).toFixed(1) + '%'; } }
+  // context prompts: zip lines and lifts
+  let pr = '';
+  if (P.zip) pr = 'مسافة: اقفز عن الحبل';
+  else if (M.zips?.some((m) => (m.p[0] - P.body.p[0]) ** 2 + (m.p[2] - P.body.p[2]) ** 2 < 9 && Math.abs(P.body.p[1] - m.p[1]) < 2.5)) pr = 'اقترب من الحبل لتنزلق';
+  else if (M.elevs?.some((E) => !E.v && (E.m.p[0] - P.body.p[0]) ** 2 + (E.m.p[2] - P.body.p[2]) ** 2 < 4 && Math.abs(P.body.p[1] - E.y) < 1)) pr = 'المصعد يتحرك حين تقف عليه';
+  if (pr !== this.lastPr) { this.e.prompt.textContent = pr; this.e.prompt.className = 'prompt' + (pr ? ' on' : ''); this.lastPr = pr; }
+};
 function iconFor(id) {
   return { burn: '<svg viewBox="0 0 24 24"><path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-4 1-6 1-9z"/></svg>',
     silence: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6" stroke-width="2" stroke="currentColor" fill="none"/></svg>',

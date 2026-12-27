@@ -3,8 +3,9 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { color, vec3, vec2, float, mix, smoothstep, normalWorld, positionWorld, floor, fract, mx_noise_float, step, uniform, time, sin, uv, abs, max, oneMinus, positionLocal } from 'three/tsl';
-import { mat, glowMat } from './mats.js';
+import { color, vec3, vec2, float, mix, smoothstep, normalWorld, positionWorld, floor, fract, mx_noise_float, mx_fractal_noise_float, step, uniform, time, sin, uv, abs, max, oneMinus, positionLocal, vertexColor, texture, hash, instanceIndex, normalize, length, atan, clamp } from 'three/tsl';
+import { mat, glowMat, glowVC, ENV } from './mats.js';
+import { DECO, Kit, NeonAtlas, signDeco } from './decos.js';
 
 function wedge(w, h, d) {
   // triangular prism: bottom at -h/2, rising along +z
@@ -20,9 +21,15 @@ function wedge(w, h, d) {
 export class WorldView {
   constructor(gfx, sim) {
     this.g = gfx; this.sim = sim; this.root = new THREE.Group(); gfx.scene.add(this.root);
-    this.buildSky(); this.buildStatic(); this.buildCity(); this.buildProps();
+    this.look = sim.level.data.look || {}; this.night = this.look.sky === 'night_rain';
+    ENV.wet.value = this.look.wet ? 1 : 0;
+    this.atlas = new NeonAtlas(); this.mcache = {}; this.groups = {}; this.anims = []; this.emitters = [];
+    this.buildSky(); this.buildStatic(); this.buildDecos(); this.buildCity(); this.buildProps();
+    if (this.look.rain) this.buildRain();
+    this.atlas.draw();
   }
   buildSky() {
+    if (this.night) return this.buildNight();
     const g = this.g, S = g.scene;
     // dusk gradient sky dome (no texture), also feeds reflections through PMREM
     const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
@@ -48,15 +55,57 @@ export class WorldView {
       sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03;
     }
     // level lights
-    for (const s of this.sim.level.spaces) for (const l of s.lights) {
+    for (const s of this.sim.level.spaces) for (const l of s.lights.slice(0, 12)) {
       const L = new THREE.PointLight(l.color, l.intensity, l.range, 1.6); L.position.set(...l.p); S.add(L);
     }
+  }
+  // night rain: low clouds lit orange from below by the city, a cold moon behind them, lightning
+  buildNight() {
+    const g = this.g, S = g.scene, L = this.look;
+    this.lightning = uniform(0);
+    const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
+    const d = positionWorld.sub(vec3(0)).normalize(), y = d.y;
+    const cloud = mx_fractal_noise_float(vec3(d.x.mul(3).add(time.mul(0.01)), d.y.mul(6), d.z.mul(3)), 4, 2, 0.5).mul(0.5).add(0.5);
+    const glowH = oneMinus(smoothstep(-0.05, 0.35, y)).pow(2);
+    const base = mix(vec3(0.05, 0.06, 0.1), vec3(0.012, 0.016, 0.03), smoothstep(0.0, 0.6, y));
+    const city = vec3(0.42, 0.2, 0.12).mul(glowH).mul(cloud.mul(0.8).add(0.4));
+    const moonDir = vec3(-0.35, 0.45, -0.82).normalize(), md = d.dot(moonDir).max(0);
+    const moon = vec3(0.6, 0.7, 0.9).mul(md.pow(200).mul(4).add(md.pow(12).mul(0.25))).mul(oneMinus(cloud.mul(0.7)));
+    skyMat.colorNode = base.add(city).add(moon).add(vec3(0.5, 0.6, 1).mul(this.lightning).mul(cloud.mul(1.4)));
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(360, 32, 16), skyMat); this.sky.frustumCulled = false; S.add(this.sky);
+    S.background = null;
+    const fc = L.fog || [0.1, 0.09, 0.16];
+    S.fog = new THREE.FogExp2(new THREE.Color(fc[0] * 0.5, fc[1] * 0.5, fc[2] * 0.5), L.fogDensity || 0.016);
+    try {
+      const envScene = new THREE.Scene(); const em = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
+      em.colorNode = mix(vec3(0.08, 0.06, 0.08), vec3(0.03, 0.04, 0.07), smoothstep(-0.1, 0.5, positionWorld.normalize().y)).add(vec3(0.5, 0.25, 0.15).mul(oneMinus(smoothstep(-0.05, 0.25, positionWorld.normalize().y)).mul(0.5)));
+      envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), em));
+      const pm = new THREE.PMREMGenerator(g.r); S.environment = pm.fromScene(envScene, 0.02).texture; S.environmentIntensity = 0.5;
+    } catch (e) { console.warn('env', e); }
+    this.hemi = new THREE.HemisphereLight(0x5a6a90, 0x2a1a12, 0.9); S.add(this.hemi);
+    const sun = this.sun = new THREE.DirectionalLight(0x9ab0dd, 0.9);
+    sun.position.set(-14, 30, -30); S.add(sun, sun.target);
+    if (g.q.shadows) {
+      sun.castShadow = true; sun.shadow.mapSize.set(g.q.shadowMap, g.q.shadowMap);
+      const c = sun.shadow.camera; c.left = -30; c.right = 30; c.top = 30; c.bottom = -30; c.near = 1; c.far = 90;
+      sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+    }
+    this.sunOff = [-14, 30, -30];
+    // a pool of point lights follows the camera and takes the nearest level lamps (shader cost stays flat)
+    this.levelLights = this.sim.level.spaces.flatMap((s) => s.lights);
+    this.pool = []; for (let i = 0; i < Math.min(8, g.q.maxLights); i++) { const P = new THREE.PointLight(0xffffff, 0, 10, 1.6); S.add(P); this.pool.push(P); }
+    this.poolT = 0;
   }
   buildStatic() {
     const groups = {};
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    const PL = ['#c9b48f', '#b9c2b8', '#c7a79a', '#d8d2c4', '#8fa3b3', '#c99a6a'].map((c) => new THREE.Color(c));
+    this.groupBoxes = {};
     for (const b of this.sim.level.parts) {
       if (b.visualOnly) continue;
+      if (b.sign) { (this.groupBoxes[b.grp] ||= []).push(b); continue; }
+      if (b.mat === 'inv') continue;
+      if (b.grp) { (this.groupBoxes[b.grp] ||= []).push(b); continue; }
       const k = b.mat || 'concrete';
       let geo;
       if (b.ramp) geo = wedge(b.hx * 2, b.hy * 2, b.hz * 2);
@@ -66,7 +115,7 @@ export class WorldView {
       geo = geo.index ? geo.toNonIndexed() : geo;
       for (const a of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(a)) geo.deleteAttribute(a);
       q.setFromAxisAngle(up, b.yaw || 0); m4.compose(new THREE.Vector3(b.x, b.y, b.z), q, new THREE.Vector3(1, 1, 1));
-      geo.applyMatrix4(m4);
+      geo.applyMatrix4(m4); this.tint(geo, b, PL);
       (groups[k] ||= []).push(geo);
       if (b.mat === 'container') this.containerTrim(b);
     }
@@ -74,6 +123,120 @@ export class WorldView {
       const mesh = new THREE.Mesh(mergeGeometries(list), mat(k));
       mesh.castShadow = k !== 'asphalt'; mesh.receiveShadow = true; this.root.add(mesh);
     }
+  }
+  tint(geo, b, PL) {
+    const sh = b.shade ?? (Math.abs(Math.sin(b.x * 12.9 + b.z * 78.2) * 43758) % 1);
+    const c = b.mat === 'plaster' ? PL[Math.floor(sh * PL.length) % PL.length] : new THREE.Color().setScalar(b.mat === 'brick' ? 0.82 + sh * 0.25 : 0.9 + sh * 0.12);
+    const n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+    geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  }
+  // material for a deco key (vertex-coloured), cached
+  dmat(k) {
+    if (this.mcache[k]) return this.mcache[k];
+    let m;
+    const brokenFlicker = () => { const h = hash(floor(positionWorld.x).add(floor(positionWorld.z).mul(13.0))); return mix(float(1), step(0.25, hash(floor(time.mul(11)).add(h.mul(100)))), step(0.8, h)); };
+    if (k === 'glow') m = glowVC(3);
+    else if (k === 'face') { m = glowVC(1.5, false); }
+    else if (k === 'neon') { m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); m.colorNode = vertexColor().xyz.mul(texture(this.atlas.tex).a.mul(5)).mul(brokenFlicker()); }
+    else if (k === 'neonsoft') { m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }); m.colorNode = vertexColor().xyz.mul(1.6); m.opacityNode = texture(this.atlas.tex).a; }
+    else if (k === 'fire') m = fireMat();
+    else m = mat(k);
+    return (this.mcache[k] = m);
+  }
+  // decorations: static ones merge per material; grouped ones (things that fall, open, slide) get their own object
+  buildDecos() {
+    const buckets = {}, gparts = {}, A = this.atlas, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    const push = (d, K) => {
+      q.setFromAxisAngle(up, d.yaw || 0); m4.compose(new THREE.Vector3(d.x, d.y, d.z), q, new THREE.Vector3(1, 1, 1));
+      for (const p of K.parts) { p.g.applyMatrix4(m4); if (d.grp) (gparts[d.grp] ||= []).push(p); else (buckets[p.m] ||= []).push(p.g); }
+    };
+    for (const d of this.sim.level.parts) {
+      if (!d.visualOnly || !DECO[d.kind]) continue;
+      const K = new Kit(); try { DECO[d.kind](K, d, A); } catch (e) { console.warn('deco', d.kind, e); continue; }
+      push(d, K);
+      if (d.kind === 'stallburn') this.emitters.push({ p: [d.x, d.y + 0.5, d.z], kind: 'fire', r: 1.2 });
+      if (d.kind === 'clockface') this.clockFace = d;
+    }
+    // grouped collision boxes (gates, slabs, signs) + their decos
+    const PL = ['#c9b48f', '#b9c2b8', '#c7a79a', '#d8d2c4', '#8fa3b3', '#c99a6a'].map((c) => new THREE.Color(c));
+    for (const [name, list] of Object.entries(this.groupBoxes)) for (const b of list) {
+      if (b.sign) { const K = new Kit(); signDeco(K, b, A); push({ x: b.x, y: b.y, z: b.z, yaw: b.yaw, grp: name }, K); continue; }
+      let geo = b.ramp ? wedge(b.hx * 2, b.hy * 2, b.hz * 2) : new THREE.BoxGeometry(b.hx * 2, b.hy * 2, b.hz * 2);
+      geo = geo.index ? geo.toNonIndexed() : geo; this.tint(geo, b, PL);
+      q.setFromAxisAngle(up, b.yaw || 0); m4.compose(new THREE.Vector3(b.x, b.y, b.z), q, new THREE.Vector3(1, 1, 1)); geo.applyMatrix4(m4);
+      (gparts[name] ||= []).push({ g: geo, m: b.mat, off: b.off });
+    }
+    for (const [k, list] of Object.entries(buckets)) {
+      const mesh = new THREE.Mesh(mergeGeometries(list), this.dmat(k)); mesh.castShadow = !['glow', 'neon', 'neonsoft', 'fire', 'face', 'fabric'].includes(k); mesh.receiveShadow = true; this.root.add(mesh);
+    }
+    for (const [name, parts] of Object.entries(gparts)) {
+      const box = new THREE.Box3(); for (const p of parts) { p.g.computeBoundingBox(); box.union(p.g.boundingBox); }
+      const pivot = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2);
+      const obj = new THREE.Group(); obj.position.copy(pivot); const by = {};
+      for (const p of parts) { p.g.translate(-pivot.x, -pivot.y, -pivot.z); (by[p.m] ||= []).push(p.g); }
+      for (const [k, list] of Object.entries(by)) { const mesh = new THREE.Mesh(mergeGeometries(list), this.dmat(k)); mesh.castShadow = k !== 'glow' && k !== 'fire'; mesh.receiveShadow = true; obj.add(mesh); }
+      obj.visible = !parts.every((p) => p.off); this.root.add(obj);
+      this.groups[name] = { obj, pivot: pivot.clone(), size: box.getSize(new THREE.Vector3()), fire: parts.some((p) => p.m === 'fire') };
+    }
+    if (this.clockFace) this.buildClockHands(this.clockFace);
+  }
+  buildClockHands(d) {
+    const r = d.r || 10, g = new THREE.Group(); g.position.set(d.x, d.y + r, d.z + 0.25);
+    const mk = (len, w) => { const p = new THREE.Group(); const m = new THREE.Mesh(new THREE.BoxGeometry(w, len, 0.12), this.dmat('paintm')); m.position.y = len / 2 - 0.6; const geo = m.geometry; this.tint(geo, { mat: 'x', x: 0, z: 0, shade: 0.1 }, []); p.add(m); g.add(p); return p; };
+    this.hHour = mk(r * 0.55, 0.5); this.hMin = mk(r * 0.85, 0.3); this.root.add(g);
+  }
+  // events from the sim that change the world: groups fall / open / appear, the square floods
+  onEvent(ev) {
+    if (ev.t === 'grp') this.animGroup(ev.id, ev.act, ev);
+    if (ev.t === 'thunder' && this.lightning) this.flashT = 0.6;
+  }
+  animGroup(id, act, ev) {
+    const G = this.groups[id]; if (!G) return;
+    const o = G.obj, rnd = (a) => (Math.random() - 0.5) * a;
+    if (act === 'appear') { o.visible = true; G.anim = { kind: 'appear', t: 0 }; }
+    else if (act === 'remove') o.visible = false;
+    else if (act === 'open') G.anim = G.fire ? { kind: 'douse', t: 0 } : { kind: 'open', t: 0 };
+    else if (act === 'fall') {
+      const fl = this.sim.world.floorAt(G.pivot.x, G.pivot.z, 0.5, G.pivot.y - 0.2) ?? G.pivot.y - 12;
+      const topple = G.size.y > Math.max(G.size.x, G.size.z) * 0.8;
+      G.anim = { kind: 'fall', t: 0, vy: 0, floor: fl, topple, rx: topple ? 1.35 : rnd(0.5), rz: topple ? rnd(0.3) : rnd(0.5), burn: ev.burn };
+    }
+    else if (act === 'blast') G.anim = { kind: 'blast', t: 0, v: [rnd(6), 16, rnd(6)], s: [rnd(3), rnd(2), rnd(3)] };
+    else if (act === 'break') G.anim = { kind: 'break', t: 0 };
+    else if (act === 'slide') { const B = this.sim.level.groups.tramB?.boxes[0]; if (B) G.anim = { kind: 'slide', t: 0, from: o.position.clone(), to: new THREE.Vector3(B.x, o.position.y, B.z), dy: (B.yaw || 0) - (this.sim.level.groups.tramA?.boxes[0]?.yaw || 0) }; }
+    if (G.anim) this.anims.push(G);
+  }
+  stepAnims(dt) {
+    for (let i = this.anims.length - 1; i >= 0; i--) {
+      const G = this.anims[i], A = G.anim, o = G.obj; A.t += dt; let done = false;
+      if (A.kind === 'appear') { const k = Math.min(1, A.t / 0.35); o.position.y = G.pivot.y - (1 - k) * 1.5; done = k >= 1; }
+      else if (A.kind === 'open') { const k = Math.min(1, A.t / 1.4); o.position.y = G.pivot.y + (k * k * (3 - 2 * k)) * (G.size.y + 0.4); if (k >= 1) { o.visible = false; done = true; } }
+      else if (A.kind === 'douse') { const k = Math.min(1, A.t / 0.8); o.scale.set(1, Math.max(0.001, 1 - k), 1); if (k >= 1) { o.visible = false; done = true; } }
+      else if (A.kind === 'fall') {
+        const k = Math.min(1, A.t / (A.topple ? 1.1 : 0.9));
+        A.vy -= 24 * dt; o.position.y = Math.max(A.floor + (A.topple ? 0.2 : 0), o.position.y + A.vy * dt);
+        o.rotation.x = A.rx * (A.topple ? k * k : k); o.rotation.z = A.rz * k;
+        if (A.burn && A.t > 1.6) { o.visible = false; done = true; }
+        if (o.position.y <= A.floor + 0.21 && k >= 1) { done = true; this.dust = [o.position.x, A.floor, o.position.z]; }
+      }
+      else if (A.kind === 'blast') { A.v[1] -= 9 * dt; o.position.x += A.v[0] * dt; o.position.y += A.v[1] * dt; o.position.z += A.v[2] * dt; o.rotation.x += A.s[0] * dt; o.rotation.y += A.s[1] * dt; o.rotation.z += A.s[2] * dt; if (A.t > 3) { o.visible = false; done = true; } }
+      else if (A.kind === 'break') { const k = Math.min(1, A.t / 0.5); o.position.y = G.pivot.y - k * 0.5; o.rotation.z = k * 0.12; done = k >= 1; }
+      else if (A.kind === 'slide') { const k = Math.min(1, A.t / 1.6), e = 1 - (1 - k) ** 3; o.position.lerpVectors(A.from, A.to, e); o.rotation.y = -A.dy * e; done = k >= 1; }
+      if (done) { G.anim = null; this.anims.splice(i, 1); }
+    }
+  }
+  buildRain() {
+    const n = Math.round(2600 * this.g.q.particles);
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const i = instanceIndex.toFloat(), h1 = hash(i), h2 = hash(i.add(17.3)), h3 = hash(i.add(41.7));
+    const R = 20, H = 18, fall = time.mul(1.15);
+    const ox = h1.mul(2).sub(1).mul(R), oz = h2.mul(2).sub(1).mul(R), oy = fract(h3.sub(fall)).mul(H).sub(H * 0.4);
+    const side = normalize(vec3(oz.negate(), 0, ox).add(vec3(0.001, 0, 0)));
+    m.positionNode = vec3(ox, oy, oz).add(side.mul(positionLocal.x.mul(0.018))).add(vec3(positionLocal.y.mul(0.12), positionLocal.y.mul(0.75), 0));
+    const fade = oneMinus(smoothstep(8, R, length(vec2(ox, oz))));
+    m.colorNode = vec3(0.55, 0.62, 0.78).mul(0.5).mul(fade).mul(uv().y);
+    const mesh = this.rain = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), m, n); mesh.frustumCulled = false; mesh.renderOrder = 5;
+    this.g.scene.add(mesh);
   }
   addRail(b) {
     const g = [], m = mat('rail');
@@ -96,7 +259,13 @@ export class WorldView {
     const rng = this.sim.rng.fork('city'), list = [];
     const B = this.sim.bounds, cx = (B.min[0] + B.max[0]) / 2, cz = (B.min[2] + B.max[2]) / 2;
     const R0 = Math.max(B.max[0] - B.min[0], B.max[2] - B.min[2]) / 2 + 14;
-    for (let i = 0; i < 46; i++) {
+    if (this.night) { // a long district: dark blocks along both sides of the corridor, windows lit
+      for (let z = B.max[2] + 20; z > B.min[2] - 30; z -= rng.range(10, 16)) for (const s of [-1, 1]) {
+        const w = rng.range(10, 18), d = rng.range(9, 15), h = rng.range(18, 50), x = s * rng.range(46, 78);
+        const geo = new THREE.BoxGeometry(w, h, d); geo.translate(x, h / 2 - 12, z); list.push(geo);
+      }
+    }
+    for (let i = 0; i < (this.night ? 0 : 46); i++) {
       const a = (i / 46) * Math.PI * 2 + rng.range(-0.05, 0.05), r = R0 + rng.range(0, 40);
       const w = rng.range(8, 18), d = rng.range(8, 18), h = rng.range(14, 60);
       const geo = new THREE.BoxGeometry(w, h, d); geo.translate(cx + Math.cos(a) * r, h / 2 - 1, cz + Math.sin(a) * r);
@@ -112,11 +281,22 @@ export class WorldView {
     m.colorNode = mix(vec3(0.05, 0.05, 0.06), vec3(0.09, 0.1, 0.12), win);
     m.emissiveNode = vec3(1.0, 0.72, 0.4).mul(win.mul(lit).mul(2.2));
     const mesh = new THREE.Mesh(mergeGeometries(list), m); this.root.add(mesh);
+    if (this.night) {
+      // the far goal: the lit clock face. Beyond the camera's far plane a proxy disc stands in for it
+      if (this.clockFace) { const d = this.clockFace, r = d.r || 10; this.farTarget = new THREE.Vector3(d.x, d.y + r, d.z); this.farR = r; const pm = glowMat(0xffd9a0, 1.6); this.farProxy = new THREE.Mesh(new THREE.CircleGeometry(1, 48), pm); this.farProxy.visible = false; this.root.add(this.farProxy); }
+      return;
+    }
     // a far landmark: the Guard's tower with a red eye (district 1 landmark, visible everywhere)
     const tw = new THREE.Group();
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 4.5, 90, 8), m); shaft.position.y = 44; tw.add(shaft);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(3, 16, 8), glowMat(0xff2a1a, 6)); eye.position.y = 92; tw.add(eye);
     tw.position.set(cx - 30, 0, cz - R0 - 60); this.root.add(tw); this.towerEye = eye;
+  }
+  updateFar(cam) {
+    const T = this.farTarget, d = T.distanceTo(cam.position), lim = cam.far * 0.8;
+    if (d < lim) { this.farProxy.visible = false; return; }
+    const k = lim / d; this.farProxy.visible = true;
+    this.farProxy.position.copy(cam.position).lerp(T, k); this.farProxy.scale.setScalar(this.farR * k); this.farProxy.lookAt(cam.position);
   }
   buildProps() {
     this.propMeshes = new Map();
@@ -128,12 +308,31 @@ export class WorldView {
     const p = positionLocal; stripe.colorNode = mix(color(0xf2c11d), color(0x111111), step(0.5, fract(p.x.add(p.z).add(p.y).mul(6))));
     for (const pr of this.sim.props) {
       const g = new THREE.Group();
+      if (pr.kind === 'sack') { const b = new THREE.Mesh(this.sackGeo ||= new THREE.SphereGeometry(0.45, 12, 8).scale(1, 0.85, 0.8).translate(0, 0.38, 0), this.sackMat ||= new THREE.MeshStandardNodeMaterial({ color: 0x8a6a42, roughness: 1 })); b.castShadow = true; g.add(b); this.root.add(g); this.propMeshes.set(pr.id, g); continue; }
       const body = new THREE.Mesh(geo, pr.kind === 'barrel' ? red : mat('crate')); body.castShadow = true; body.receiveShadow = true; g.add(body);
       if (pr.kind === 'barrel') { const r = new THREE.Mesh(rings, stripe); g.add(r); }
       this.root.add(g); this.propMeshes.set(pr.id, g);
     }
   }
-  update(dt, t) {
+  update(dt, t, cam) {
+    this.stepAnims(dt);
+    if (cam) {
+      if (this.rain) this.rain.position.set(cam.position.x, cam.position.y, cam.position.z);
+      if (this.sky) this.sky.position.copy(cam.position);
+      if (this.night && this.sun) { const o = this.sunOff; const c = cam.position; this.sun.target.position.set(Math.round(c.x), 0, Math.round(c.z)); this.sun.position.set(Math.round(c.x) + o[0], o[1] + Math.max(0, c.y), Math.round(c.z) + o[2]); }
+      if (this.pool && (this.poolT -= dt) <= 0) {
+        this.poolT = 0.25; const c = cam.position;
+        const near = this.levelLights.map((l) => [l, (l.p[0] - c.x) ** 2 + (l.p[1] - c.y) ** 2 + (l.p[2] - c.z) ** 2]).filter((x) => x[1] < 60 * 60).sort((a, b) => a[1] - b[1]);
+        this.pool.forEach((P, i) => { const L = near[i]?.[0]; if (!L) { P.intensity = 0; return; } P.position.set(...L.p); P.color.set(L.color); P.distance = L.range; P.intensity = L.intensity * 0.9; });
+      }
+      if (this.farProxy) this.updateFar(cam);
+    }
+    if (this.lightning) {
+      this.flashT = (this.flashT || 0) - dt; if (this.flashT <= 0 && Math.random() < dt * 0.04) { this.flashT = 0.5; this.onFlash?.(); }
+      const f = this.flashT > 0 ? (Math.sin(this.flashT * 40) > 0 ? 1 : 0.3) * this.flashT * 2 : 0; this.lightning.value = f;
+      if (this.hemi) this.hemi.intensity = 0.9 + f * 2.5;
+    }
+    if (this.hMin) { const k = t * -0.35; this.hMin.rotation.z = k; this.hHour.rotation.z = k / 12 + 1.2; }
     for (const pr of this.sim.props) {
       const g = this.propMeshes.get(pr.id); if (!g) continue;
       if (pr.dead) { if (g.visible) g.visible = false; continue; }
@@ -141,4 +340,13 @@ export class WorldView {
     }
     if (this.towerEye) this.towerEye.scale.setScalar(1 + Math.sin(t * 2) * 0.08);
   }
+}
+
+// a sheet of fire (fire gates, the burning wall): scrolling noise, additive
+export function fireMat() {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const u = uv(), n = mx_fractal_noise_float(vec3(u.x.mul(5), u.y.mul(3).sub(time.mul(2.4)), time.mul(0.5)), 3, 2, 0.5).mul(0.5).add(0.5);
+  const f = smoothstep(0.2, 0.75, n.sub(u.y.mul(0.65)).add(0.3));
+  m.colorNode = mix(vec3(1, 0.22, 0.02), vec3(1, 0.85, 0.45), f.mul(f)).mul(f).mul(3.2);
+  return m;
 }

@@ -30,6 +30,7 @@ export function stepEnemies(sim, dt) {
     if (!e.alive) { e.deadT += dt; continue; }
     e.flash = Math.max(0, e.flash - dt); e.hitT += dt; e.kickT = Math.max(0, (e.kickT || 0) - dt);
     if (e.spawnT > 0) { e.spawnT -= dt; continue; }
+    if (e.boss) continue;
     statusTick(sim, e, dt);
     if (!e.alive) continue;
     if (e.st.float > 0) { floatTick(sim, e, dt); continue; }

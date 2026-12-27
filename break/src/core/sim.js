@@ -9,6 +9,7 @@ import { makeArsenal, stepWeapons, stepProjectiles } from './weapons.js';
 import { stepEnemies, squadDirector, spawnEnemy } from './enemies.js';
 import { makePowers, stepPowers, stepZones, stepDistrictRule, explode, checkCombos } from './powers.js';
 import { ArenaDirector } from './director.js';
+import { Mission } from './mission.js';
 import * as C from './combat.js';
 
 export class Sim {
@@ -32,8 +33,9 @@ export class Sim {
     this.M = data.balance.move;
     this.checkpoint = this.level.marks.find((m) => m.t === 'player');
     for (const m of this.level.spaces.flatMap((s) => s.props)) this.addProp(m);
-    this.director = L.arena ? new ArenaDirector(this, L.arena) : null;
     this.setMods();
+    this.director = L.arena ? new ArenaDirector(this, L.arena) : null;
+    this.mission = L.spaces.some((s) => s.beats) ? new Mission(this, this.level) : null;
   }
   setMods() {
     const B = this.D.balance, d = B.difficulty[this.opts.difficulty || 'normal'], n = Math.max(1, Math.min(4, this.players.length));
@@ -66,6 +68,8 @@ export class Sim {
 
   step(dt) {
     this.time += dt; this.tick++;
+    // a live cinematic holds the world still (no rule heat, no attacks); only the mission clock runs
+    if (this.mission?.cine) { this.mission.step(dt); return; }
     for (const P of this.players) this.stepPlayer(P, dt);
     stepEnemies(this, dt);
     if (this.tick % 60 === 0) squadDirector(this);
@@ -75,6 +79,7 @@ export class Sim {
     this.stepProps(dt);
     this.stepPickups(dt);
     this.director?.step(dt);
+    this.mission?.step(dt);
     for (const P of this.players) saveHeld(P.body, P.inp || {});
   }
   stepPlayer(P, dt) {
@@ -92,12 +97,12 @@ export class Sim {
       else if (P.downT <= 0) { P.down = false; P.alive = false; P.respawnT = this.D.balance.player.respawnTime; this.emit({ t: 'pdeath', who: P.id }); this.stats.deaths++; }
       return;
     }
-    stepMover(P.body, inp, this.M, this.world, dt, this.ev, P.id);
+    if (!P.zip) stepMover(P.body, inp, this.M, this.world, dt, this.ev, P.id);
     if (P.body.fellOut) { P.body.fellOut = false; C.damagePlayer(this, P, 25, P.body.p); this.placeAt(P, this.checkpoint); }
     stepWeapons(this, P, inp, dt);
     stepPowers(this, P, inp, dt);
     // regen
-    P.regenT += dt;
+    P.regenT += dt; if (P.mercyT > 0) P.mercyT -= dt;
     const PB = this.D.balance.player;
     if (P.regenT > PB.regenDelay && P.hp < P.maxHp && P.heat < 1) P.hp = Math.min(P.maxHp, P.hp + PB.regenRate * (P.char?.passive?.regenMult || 1) * dt);
     // checkpoints
@@ -106,10 +111,18 @@ export class Sim {
   placeAt(P, m) { P.body.p = [...m.p]; P.body.v = [0, 0, 0]; P.body.yaw = m.yaw ?? P.body.yaw; P.body.mantle = null; }
   respawn(P) {
     P.alive = true; P.down = false; P.hp = P.maxHp; P.invuln = 2; P.safeT = 2.5; P.heat = 0;
-    this.placeAt(P, this.checkpoint);
+    this.placeAt(P, this.mission?.safeSpawn?.(this.checkpoint) || this.checkpoint);
     for (const e of this.enemies) if (e.alive && C.dist2(e.body.p, P.body.p) < 64) { const dx = e.body.p[0] - P.body.p[0], dz = e.body.p[2] - P.body.p[2], dl = Math.hypot(dx, dz) || 1; e.body.v[0] += dx / dl * 14; e.body.v[2] += dz / dl * 14; e.body.v[1] = 4; e.state = 'air'; e.airT = 0; e.spin = 3; }
     const S = P.arsenal.st; for (const id in S) { const w = this.W[id]; S[id].mag = w.mag; if (w.reserve > 0) S[id].reserve = Math.max(S[id].reserve, Math.floor(w.reserve / 2)); }
     this.emit({ t: 'prespawn', who: P.id });
+    // mercy: three deaths in 90 s means the fight is a wall, not a challenge. The perched ones pull back
+    // and the player takes half damage for a while (no announcement: it should just feel winnable)
+    (P.deathTimes ||= []).push(this.time); P.deathTimes = P.deathTimes.filter((t) => this.time - t < 90);
+    if (P.deathTimes.length >= 3) {
+      P.mercyT = 25; P.deathTimes = [];
+      const far = this.enemies.filter((e) => e.alive && !e.boss && (e.perch || e.type === 'sniper' || e.type === 'grenadier')).sort((a, b) => C.dist2(b.body.p, P.body.p) - C.dist2(a.body.p, P.body.p));
+      for (const e of far.slice(0, 2)) { e.alive = false; e.deadT = 0; this.emit({ t: 'retreat', e: e.id, p: [...e.body.p] }); }
+    }
   }
 
   // ---- hooks used by combat
@@ -177,6 +190,11 @@ export class Sim {
     const keep = [];
     const W = this.D.weapons.ammoDrop;
     for (const k of this.pickups) {
+      if (k.kind === 'weapon') { // a weapon on a stall: walk into it
+        const P = this.players.find((Q) => Q.alive && !Q.down && C.dist2(Q.body.p, k.p) < 2.2 * 2.2);
+        if (P) { this.mission?.collectWeapon(P, k); this.emit({ t: 'pickup', who: P.id, kind: 'weapon', w: k.w, id: k.id }); continue; }
+        keep.push(k); continue;
+      }
       k.t += dt;
       let tgt = null, bd = W.magnetRange ** 2;
       if (k.t > 0.35) for (const P of this.players) { if (!P.alive || P.down) continue; const d2 = C.dist2(P.body.p, k.p); if (d2 < bd) { bd = d2; tgt = P; } }

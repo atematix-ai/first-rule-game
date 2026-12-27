@@ -66,6 +66,8 @@ export function stepZones(sim, dt) {
     } else if (z.kind === 'mirror') {
       const P = sim.player(z.owner); if (P) { const f = aimDir(P.body.yaw, 0); z.d = [f[0], 0, f[2]]; z.p = [P.body.p[0] + f[0] * 0.8, P.body.p[1] + 1.2, P.body.p[2] + f[2] * 0.8]; }
       for (const e of sim.enemies) if (e.alive && dist2(e.body.p, z.p) < 2.2 * 2.2 && e.anim === 'windup') { e.tele = 0; e.stagger = 0.6; const dx = e.body.p[0] - z.p[0], dz = e.body.p[2] - z.p[2], dl = Math.hypot(dx, dz) || 1; e.body.v[0] += dx / dl * 9; e.body.v[2] += dz / dl * 9; }
+    } else if (z.kind === 'shock') {
+      if (sim.tick % 6 === 0) for (const e of sim.enemies) if (e.alive && !e.boss && dist2xz(e.body.p, z.p) < z.r * z.r && e.body.onGround && Math.abs(e.body.p[1] - z.p[1]) < 1.2) { damageEnemy(sim, e, 9, { by: z.owner, how: 'shock' }); e.stagger = Math.max(e.stagger, 0.35); }
     } else if (z.kind === 'fire') {
       // enemy fire field: hurts players standing in it
       if (sim.tick % 10 === 0) for (const P of sim.players) if (P.alive && !P.down && dist2xz(P.body.p, z.p) < z.r * z.r && Math.abs(P.body.p[1] - z.p[1]) < 1.2) damagePlayer(sim, P, z.dps / 6, z.p, { how: 'fire' });
@@ -124,7 +126,8 @@ export function stepDistrictRule(sim, dt) {
       if (P.heat >= 1) { P.ruleAcc = (P.ruleAcc || 0) + R.dps * dt; if (P.ruleAcc >= 4) { damagePlayer(sim, P, P.ruleAcc, P.body.p, { how: 'rule' }); P.ruleAcc = 0; } }
     }
     for (const e of sim.enemies) {
-      if (!e.alive || e.spawnT > 0 || e.def.id === 'pylon') continue;
+      if (!e.alive || e.spawnT > 0 || e.def.id === 'pylon' || e.boss) continue;
+      if (e.demo && !sim.players.some((P) => P.alive && dist2(P.body.p, e.body.p) < 15 * 15)) continue;
       const still = e.stagger > 0 || e.pinned || (e.body.onGround && Math.hypot(e.body.v[0], e.body.v[2]) < R.stillSpeed);
       e.still = still ? e.still + dt : Math.max(0, e.still - dt * 2);
       if (e.still > R.enemyHeatTime && e.st.burn <= 0) { ignite(sim, e, null); sim.emit({ t: 'rulekill', e: e.id }); }

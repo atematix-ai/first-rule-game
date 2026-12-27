@@ -30,7 +30,7 @@ function buildGeometry(type) {
   };
   const S = (r, sx = 1, sy = 1, sz = 1, seg = 14) => new THREE.SphereGeometry(r, seg, Math.round(seg * 0.7)).scale(sx, sy, sz);
   const C = (r, len, seg = 10) => new THREE.CapsuleGeometry(r, len, 4, seg);
-  const thin = type === 'runner', big = type === 'brute';
+  const thin = type === 'runner', big = type === 'brute' || type === 'guard';
   const armK = thin ? 1.12 : 1;
   // torso
   add(S(0.16, 1.05, 0.62, 0.72), 'hips', [0, 0.02, 0]);
@@ -63,6 +63,14 @@ function buildGeometry(type) {
   if (big) { // shoulder plates + glowing heart on the back (weak point)
     add(S(0.13, 1.2, 0.6, 1.1), 'armR', [0.03, 0.06, 0]); add(S(0.13, 1.2, 0.6, 1.1), 'armL', [-0.03, 0.06, 0]);
     add(S(0.075, 1, 1, 0.5), 'chest', [0, 0.06, 0.12], 1);
+  }
+  if (type === 'guard') { // the Guard: a fire warden's helmet, air tanks, and a burning heart on his back (hit it: x2.2)
+    add(S(0.135, 1.05, 0.72, 1.12, 18), 'head', [0, 0.19, 0.01]);
+    add(new THREE.CylinderGeometry(0.23, 0.24, 0.025, 22), 'head', [0, 0.16, 0.04]);
+    add(new THREE.BoxGeometry(0.03, 0.07, 0.26), 'head', [0, 0.27, 0.0]);
+    for (const x of [-0.1, 0.1]) add(new THREE.CylinderGeometry(0.055, 0.055, 0.32, 10), 'chest', [x, 0.06, 0.16]);
+    add(S(0.085, 1, 1, 0.6), 'chest', [0, 0.1, 0.2], 1);
+    add(new THREE.BoxGeometry(0.05, 0.05, 0.05), 'handR', [0, -0.04, 0], 1); add(new THREE.BoxGeometry(0.05, 0.05, 0.05), 'handL', [0, -0.04, 0], 1);
   }
   const g = mergeGeometries(parts);
   g.setAttribute('rest', g.attributes.position.clone());

@@ -5,6 +5,7 @@ import { loadData, browserReader } from './core/data.js';
 import { Sim } from './core/sim.js';
 import { Bot } from './core/bot.js';
 import { WorldView } from './render/world.js';
+import { MissionView } from './render/missionview.js';
 import { Actors } from './render/actors.js';
 import { FX } from './render/fx.js';
 import { View } from './render/view.js';
@@ -30,6 +31,8 @@ class Game {
     this.world = new WorldView(gfx, this.sim);
     this.actors = new Actors(gfx, this.sim);
     this.fx = new FX(gfx, this.sim, this.actors);
+    this.mview = this.sim.mission ? new MissionView(gfx, this.sim, this.world, this.fx) : null;
+    if (!o.attract) { audio.rain(!!this.world.look.rain); this.world.onFlash = () => setTimeout(() => audio.play('thunder', null, { vol: 0.7 + Math.random() * 0.3, rate: 0.85 + Math.random() * 0.3, rev: 0.3 }), 300 + Math.random() * 1500); }
     this.view = new View(gfx, this.sim, this.pid, data);
     this.view.vm.visible = !o.attract;
     this.hud = o.attract ? null : new Hud(document.getElementById('hudroot'), this.sim, this.pid, data);
@@ -40,7 +43,7 @@ class Game {
   dispose() {
     const s = this.gfx.scene;
     for (const o of [...s.children]) if (o !== this.gfx.cam) s.remove(o);
-    this.gfx.cam.remove(this.view.vm); this.fireLoop?.s.stop();
+    this.gfx.cam.remove(this.view.vm); this.fireLoop?.s.stop(); this.audio.stopBeds?.(); try { this.fwLoop?.s.stop(); } catch { }
   }
   tick(dt) {
     const sim = this.sim;
@@ -48,6 +51,7 @@ class Game {
     for (const b of this.bots) sim.input(b.id, b.think(STEP));
     if (!this.o.attract && !this.o.bot) {
       const inp = this.forced ? { ...this.forced, yaw: this.input.yaw, pitch: this.input.pitch } : this.input.read(STEP);
+      if (inp.jump && sim.mission?.cine) this.skipCine(); // gamepad A skips too
       for (const k of ['wslot', 'next', 'prev']) if (this.pend[k] != null) { inp[k] = this.pend[k]; delete this.pend[k]; }
       sim.input(this.pid, inp);
     }
@@ -75,12 +79,21 @@ class Game {
     } else {
       if (this.o.bot) look = { yaw: P.body.yaw, pitch: P.body.pitch };
       this.view.update(dt, alpha, look);
+      const C = this.sim.mission?.cine;
+      this.view.vm.visible = !C && !this.sil;
+      if (C) this.cineCam(C);
     }
     this.actors.update(dt, alpha, this.gfx.cam.position);
     this.projectiles();
     this.fx.update(dt, this.gfx.cam);
-    this.world.update(dt, this.t);
-    this.hud?.update(dt);
+    this.world.update(dt, this.t, this.gfx.cam); this.mview?.update(dt, this.t, this.gfx.cam);
+    this.hud?.update(dt, this.gfx.cam);
+    // under a roof: no rain drops, muffled rain
+    if (this.world.rain && (this.roofT = (this.roofT || 0) - dt) <= 0) {
+      this.roofT = 0.25; const c = this.gfx.cam.position, inside = !this.sim.world.los(c.x, c.y, c.z, c.x, c.y + 40, c.z);
+      if (inside !== this.inside) { this.inside = inside; this.world.rain.visible = !inside && !this.sil; this.audio.rain?.(true, inside ? 0.12 : 0.32); }
+    }
+    const F = this.sim.mission?.fw; if (this.fwLoop && F?.p) { const d = Math.hypot(F.p[0] - P.body.p[0], F.p[2] - P.body.p[2]); this.fwLoop.g.gain.setTargetAtTime(Math.max(0, 1 - d / 40) * 0.9, this.audio.ctx.currentTime, 0.2); }
     // post: hurt, low hp desaturation, power tint
     const hpk = P.alive ? P.hp / P.maxHp : 0;
     this.hurt = Math.max(0, this.hurt - dt * 1.8);
@@ -108,12 +121,49 @@ class Game {
       }
     }
   }
+  // live cinematic: camera rails from data/cines.json, over the running world
+  cineCam(C) {
+    const def = this.D.cines?.[C.id]; if (!def) return;
+    let t = C.t, sh = def.shots[0];
+    for (const s of def.shots) { sh = s; if (t <= s.dur) break; t -= s.dur; }
+    const k = Math.min(1, t / sh.dur), e = k * k * (3 - 2 * k), L = (a, b) => a.map((v, i) => v + ((b || a)[i] - v) * e);
+    const cam = this.gfx.cam;
+    if (sh.orbit) { const O = sh.orbit, a = O.a0 + (O.a1 - O.a0) * e; cam.position.set(O.c[0] + Math.cos(a) * O.r, O.y0 + (O.y1 - O.y0) * e, O.c[2] + Math.sin(a) * O.r); }
+    else cam.position.set(...L(sh.from, sh.to));
+    const lk = L(sh.look, sh.lookTo); cam.lookAt(lk[0], lk[1], lk[2]);
+    for (const [at, key] of def.lines || []) if (C.t >= at && !(C.said ||= {})[key]) { C.said[key] = 1; const l = this.D.story?.lines?.[key]; this.hud?.onEvent({ t: 'say', who: l?.who, text: l?.ar }); }
+  }
+  skipCine() { const C = this.sim.mission?.cine; if (C && C.t > 0.6) C.skip = true; }
   // sim events -> sound, effects, camera, HUD
   react(ev) {
     const A = this.audio, F = this.fx, me = ev.who === this.pid;
-    this.view.onEvent(ev); this.hud?.onEvent(ev); this.actors.onEvent(ev);
+    this.view.onEvent(ev); this.hud?.onEvent(ev); this.actors.onEvent(ev); this.world.onEvent(ev); this.mview?.onEvent(ev);
     const W = ev.w ? this.sim.W[ev.w] : null;
+    const ST = this.stats ||= { kills: 0, deaths: 0, combos: 0 };
+    if (ev.t === 'kill' && ev.by === this.pid) ST.kills++;
+    if (ev.t === 'pdeath' && me) ST.deaths++;
+    if (ev.t === 'combo' && me) ST.combos++;
+    if (ev.t === 'mission' && ev.what === 'done' && !this.o.bot && !this.o.attract) setTimeout(() => this.onMissionDone?.({ ...ST, time: this.sim.time }), 600);
     switch (ev.t) {
+      case 'space': { const amb = this.sim.mission?.def?.spaces?.[ev.i]?.amb; if (amb) A.amb(amb, 0.5); if (ev.i > 0) A.play('space_in', null, { vol: 0.5, rev: 0 }); break; }
+      case 'goal': A.play('goal', null, { vol: 0.5, rev: 0 }); break;
+      case 'say': A.play('sub_blip', null, { vol: 0.4, rev: 0 }); break;
+      case 'grp': if (ev.act === 'fall' || ev.act === 'blast') { const G = this.world.groups[ev.id]; const p = G ? [G.pivot.x, G.pivot.y, G.pivot.z] : null; A.play('crash', p, { vol: 1, ref: 8 }); if (p) { F.puff(p, 10, [0.5, 0.46, 0.42], 2.5, 1, 3); this.view.addTrauma(0.4); } } else if (ev.act === 'open') { const G = this.world.groups[ev.id]; A.play('motor', G ? [G.pivot.x, G.pivot.y, G.pivot.z] : null, { vol: 0.6 }); } break;
+      case 'flood': A.play('water_rush', null, { vol: 0.8 }); break;
+      case 'retreat': F.puff(ev.p, 8, [0.4, 0.4, 0.42], 1.2, 0.8, 2); break;
+      case 'eshock': A.play('zap', ev.p, { vol: 1, ref: 6 }); break;
+      case 'zipon': A.play('zip', null, { vol: 0.7, rev: 0 }); break;
+      case 'elev': if (ev.moving) A.play('motor', ev.p, { vol: 0.7 }); break;
+      case 'fwstart': A.play('boss_roar', null, { vol: 0.35, rate: 1.6 }); this.fwLoop = A.loop('fire_loop', 0.0); break;
+      case 'fwstop': if (this.fwLoop) { this.fwLoop.g.gain.setTargetAtTime(0, A.ctx.currentTime, 0.5); const L = this.fwLoop; setTimeout(() => { try { L.s.stop(); } catch { } }, 3000); this.fwLoop = null; } break;
+      case 'boss': A.play('clock_strike', null, { vol: 0.9 }); setTimeout(() => A.play('boss_roar', null, { vol: 0.9 }), 900); A.setIntensity(2); break;
+      case 'bossroar': A.play('boss_roar', null, { vol: 0.8 }); break;
+      case 'bosswave': A.play('boss_slam', ev.p, { vol: 1, ref: 10 }); this.view.addTrauma(0.6); break;
+      case 'bosssweep': if (ev.on !== false) A.play('flame_jet', null, { vol: 0.8 }); break;
+      case 'hands': if (ev.on) { A.play('clock_strike', null, { vol: 1 }); this.handTick = 0; } break;
+      case 'bossphase': A.play('clock_strike', null, { vol: 1, rate: ev.phase === 3 ? 0.8 : 1 }); A.play('boss_roar', null, { vol: 0.9 }); break;
+      case 'bossdead': A.play('boss_die', null, { vol: 1 }); this.slowmo = 1.4; break;
+      case 'cine': if (ev.id === 'd1_end') A.amb('amb_clock', 0.3); break;
       case 'shot': {
         A.play('wpn_' + ev.w, me ? null : ev.p, { vol: me ? 0.9 : 0.8, var: 0.05, max: 4 });
         if (ev.w === 'roar') setTimeout(() => A.play('wpn_roar_pump', me ? null : ev.p, { vol: 0.6 }), 330);
@@ -198,7 +248,7 @@ async function boot() {
   const audio = G.audio = new Audio(data);
   const menu = G.menu = new Menu(document.getElementById('ui'), { gfx, audio, input });
   let game = null;
-  const start = (o) => { if (game) game.dispose(); game = G.game = new Game(gfx, data, audio, input, o); return game; };
+  let start = (o) => { if (game) game.dispose(); game = G.game = new Game(gfx, data, audio, input, o); return game; };
   start({ attract: true, seed: 7 });
   progress(0.9);
   // compile shaders before showing anything
@@ -211,11 +261,15 @@ async function boot() {
   };
   menu.onResume = () => { input.lock(); game.paused = false; menu.hideAll(); };
   menu.onQuit = () => { start({ attract: true, seed: 7 }); menu.title(); };
-  input.onUnlock = () => { if (game && !game.o.attract && !game.o.bot) { game.paused = true; menu.pause(); } };
+  // a finished district: stats card, then again or back to the menu
+  const hookEnd = () => { if (!game || game.o.attract) return; game.onMissionDone = (st) => { game.paused = true; game.ended = true; input.unlock?.(); document.exitPointerLock?.(); game.hud?.endScreen(st, () => menu.onPlay({ level: game.o.level }), () => { game.hud.e.end.className = 'end'; menu.onQuit(); }); }; };
+  const start0 = start; start = (o) => { const g = start0(o); hookEnd(); return g; };
+  addEventListener('keydown', (e) => { if (['Space', 'Enter', 'Escape'].includes(e.code)) game?.skipCine(); });
+  input.onUnlock = () => { if (game && !game.o.attract && !game.o.bot && !game.ended) { game.paused = true; menu.pause(); } };
   input.onPause = input.onUnlock;
   if (qs.has('play') || qs.has('bot')) { // tools: start straight into the game (bot drives the player)
     if (!qs.has('nosound')) await audio.init().catch(() => { });
-    start({ bot: qs.has('bot'), seed: +(qs.get('seed') || 3), players: +(qs.get('players') || 1) }); menu.hideAll();
+    start({ bot: qs.has('bot'), seed: +(qs.get('seed') || 3), players: +(qs.get('players') || 1), level: qs.get('level') || 'arena' }); menu.hideAll();
   } else menu.title();
   G.ready = true;
   let last = performance.now();
@@ -237,6 +291,13 @@ async function boot() {
     place: (x, y, z, yaw = 0, pitch = 0) => { const P = game.sim.player(game.pid); P.body.p = [x, y, z]; P.body.yaw = yaw; P.body.pitch = pitch; G.input.yaw = yaw; G.input.pitch = pitch; },
     input: (inp) => { game.forced = inp; },
     freeze: (on = true) => { for (const e of game.sim.enemies) e.frozen = on; },
+    // silhouette test: every surface black, sky white, no fog, rain or weapon
+    sil: async () => {
+      const THREE = await import('three/webgpu'); const blk = new THREE.MeshBasicNodeMaterial({ color: 0x000000 }); const S = gfx.scene;
+      S.traverse((o) => { if (o.isMesh || o.isInstancedMesh || o.isSkinnedMesh) { if (o === game.world.sky || o === game.world.rain || o.material?.blending === THREE.AdditiveBlending || o.material?.transparent) o.visible = false; else o.material = blk; } });
+      S.background = new THREE.Color(0xffffff); S.fog = null; S.environment = null; game.view.vm.visible = false; game.world.farProxy && (game.world.farProxy.visible = false);
+      game.sil = true; document.getElementById('hud').style.display = 'none';
+    },
   };
 }
 boot().catch((e) => { console.error(e); G.error = e.message + '\n' + e.stack; document.getElementById('boot').innerHTML = '<div class="s" style="font:14px monospace;direction:ltr;white-space:pre-wrap;max-width:90vw">' + e.message + '\n' + e.stack + '</div>'; });

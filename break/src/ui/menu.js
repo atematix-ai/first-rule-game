@@ -6,37 +6,38 @@ export class Menu {
     root.insertAdjacentHTML('beforeend', `
       <div class="menu" id="m-title">
         <div class="logo"><div class="t">القاعدة الأولى</div><div class="s">اكسرها</div></div>
-        <div class="tag">النظام حاطط قاعدة لكل حي. اقتل صاحبها، واسرقها، واستخدمها سلاح.</div>
-        <div class="btns"><button id="b-play" class="main">ابدأ — ساحة التدريب</button><button id="b-set">الإعدادات</button><button id="b-keys">التحكم</button></div>
-        <div class="foot">نسخة المرحلة 3: إحساس الحركة والضرب. سلاحين، عدوين، وقاعدة الحارس.</div>
+        <div class="tag">النظام وضع قاعدة لكل حيّ. اقتل صاحبها، واسرقها، واستعملها سلاحًا.</div>
+        <div class="btns"><button id="b-d1" class="main">ابدأ — الحيّ الأول: السوق</button><button id="b-play">ساحة التدريب</button><button id="b-set">الإعدادات</button><button id="b-keys">التحكم</button></div>
+        <div class="foot">نسخة المرحلة 4: الحيّ الأول كاملًا — ست ساحات، والحارس، وقاعدته.</div>
       </div>
-      <div class="menu hidden" id="m-pause"><div class="h">متوقف</div><div class="btns"><button id="b-resume" class="main">كمّل</button><button id="b-set2">الإعدادات</button><button id="b-keys2">التحكم</button><button id="b-quit">القائمة</button></div></div>
+      <div class="menu hidden" id="m-pause"><div class="h">متوقف</div><div class="btns"><button id="b-resume" class="main">تابع</button><button id="b-set2">الإعدادات</button><button id="b-keys2">التحكم</button><button id="b-quit">القائمة</button></div></div>
       <div class="menu hidden card" id="m-set"><div class="h">الإعدادات</div>
         <label>الجودة <select id="s-q"><option value="low">منخفضة</option><option value="mid">متوسطة</option><option value="high">عالية</option></select></label>
-        <label>حساسية الماوس <input id="s-sens" type="range" min="0.2" max="3" step="0.05"></label>
+        <label>حساسية الفأرة <input id="s-sens" type="range" min="0.2" max="3" step="0.05"></label>
         <label>الصوت <input id="s-vol" type="range" min="0" max="1" step="0.05"></label>
         <label>الموسيقى <input id="s-mus" type="range" min="0" max="1" step="0.05"></label>
-        <label>اعكس الماوس <input id="s-inv" type="checkbox"></label>
+        <label>اعكس الفأرة <input id="s-inv" type="checkbox"></label>
         <div class="btns"><button id="b-back">رجوع</button></div></div>
       <div class="menu hidden card" id="m-keys"><div class="h">التحكم</div>
         <table class="keys">
-          <tr><td>حركة</td><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td></tr>
-          <tr><td>نطة / تسلق الحافة</td><td><kbd>Space</kbd></td></tr>
-          <tr><td>زحلقة (وانت بتجري)</td><td><kbd>Ctrl</kbd> أو <kbd>C</kbd></td></tr>
-          <tr><td>اندفاعة</td><td><kbd>Shift</kbd></td></tr>
-          <tr><td>ضرب</td><td>الماوس الشمال</td></tr>
-          <tr><td>تعمير</td><td><kbd>R</kbd></td></tr>
-          <tr><td>شلوت</td><td><kbd>V</kbd></td></tr>
+          <tr><td>الحركة</td><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td></tr>
+          <tr><td>قفز / تسلّق الحافة</td><td><kbd>Space</kbd></td></tr>
+          <tr><td>انزلاق (أثناء الركض)</td><td><kbd>Ctrl</kbd> أو <kbd>C</kbd></td></tr>
+          <tr><td>اندفاع</td><td><kbd>Shift</kbd></td></tr>
+          <tr><td>إطلاق</td><td>زر الفأرة الأيسر</td></tr>
+          <tr><td>إعادة التعبئة</td><td><kbd>R</kbd></td></tr>
+          <tr><td>ركلة</td><td><kbd>V</kbd></td></tr>
           <tr><td>القواعد المسروقة</td><td><kbd>Q</kbd><kbd>E</kbd><kbd>Z</kbd><kbd>X</kbd></td></tr>
           <tr><td>تغيير السلاح</td><td><kbd>1</kbd>–<kbd>8</kbd> أو العجلة</td></tr>
-          <tr><td>إنعاش صاحبك</td><td><kbd>F</kbd></td></tr>
+          <tr><td>إنعاش رفيقك</td><td><kbd>F</kbd></td></tr>
         </table>
-        <div class="note">يد التحكم شغالة كمان.</div>
+        <div class="note">يد التحكم مدعومة أيضًا.</div>
         <div class="btns"><button id="b-back2">رجوع</button></div></div>`);
     const $ = (id) => document.getElementById(id);
     this.m = { title: $('m-title'), pause: $('m-pause'), set: $('m-set'), keys: $('m-keys') };
     const click = () => ctx.audio.play?.('ui_click', null, { vol: 0.4 });
-    $('b-play').onclick = () => { click(); this.onPlay?.({}); };
+    $('b-play').onclick = () => { click(); this.onPlay?.({ level: 'arena' }); };
+    $('b-d1').onclick = () => { click(); this.onPlay?.({ level: 'd1' }); };
     $('b-resume').onclick = () => { click(); this.onResume?.(); };
     $('b-quit').onclick = () => { click(); this.onQuit?.(); };
     const openSet = (from) => () => { click(); this.back = from; this.only('set'); };

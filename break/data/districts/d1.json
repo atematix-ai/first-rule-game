@@ -1,0 +1,845 @@
+{
+ "_doc": "الحي 1 — السوق. كل مكان: المولّد (gen)، ومكانه في العالم (at بالمتر)، ومقاساته (size)، وتسلسل الأحداث (beats). غيّر المقاسات هنا والمكان يتبني من جديد. الأحداث: goal هدف، say جملة من story.json، spawn أعداء عند علامات، wait انتظار (trig دخول منطقة، clear خلّصوا، kills عدد قتلى، taken أخد السلاح، zip الحبل، height ارتفاع)، event حدث في المكان، firewall نار بتجري ورا اللاعب، hold دفاع، pickup سلاح على الأرض، reward مكافأة، calm هدوء من غير حشو، boss الزعيم، cine مشهد.",
+ "id": "d1",
+ "name": "السوق",
+ "rule": {
+  "id": "still",
+  "stillSpeed": 1.2,
+  "playerHeatTime": 1.7,
+  "enemyHeatTime": 2.6,
+  "dps": 14,
+  "cool": 2.2
+ },
+ "look": {
+  "sky": "night_rain",
+  "fog": [
+   0.1,
+   0.09,
+   0.16
+  ],
+  "fogDensity": 0.016,
+  "rain": 1,
+  "wet": 1
+ },
+ "far": {
+  "text": "برج الساعة",
+  "mark": "boss"
+ },
+ "fillerAfter": 13,
+ "spaces": [
+  {
+   "id": "gate",
+   "name": "زقاق البوابة",
+   "gen": "m_gate",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "size": {
+    "len": 72,
+    "half": 3.2
+   },
+   "beats": [
+    {
+     "do": "cine",
+     "id": "d1_arrive",
+     "dur": 7
+    },
+    {
+     "do": "goal",
+     "text": "اعبر الزقاق",
+     "at": "g_exit"
+    },
+    {
+     "do": "say",
+     "line": "d1_start_nour",
+     "delay": 1.0
+    },
+    {
+     "do": "demo"
+    },
+    {
+     "do": "say",
+     "line": "d1_start_salim",
+     "delay": 5.5
+    },
+    {
+     "wait": "trig",
+     "id": "g_arch"
+    },
+    {
+     "do": "event",
+     "id": "archfall"
+    },
+    {
+     "do": "say",
+     "line": "d1_arch_yassin",
+     "delay": 0.8
+    },
+    {
+     "do": "spawn",
+     "tag": "g_a",
+     "mix": {
+      "runner": 5
+     },
+     "trickle": 0.6
+    },
+    {
+     "wait": "kills",
+     "n": 4,
+     "timeout": 25
+    },
+    {
+     "do": "spawn",
+     "tag": "g_a",
+     "mix": {
+      "runner": 3,
+      "gunner": 2
+     },
+     "trickle": 0.9
+    },
+    {
+     "do": "spawn",
+     "tag": "g_bal",
+     "mix": {
+      "gunner": 1
+     },
+     "perch": true
+    },
+    {
+     "do": "say",
+     "line": "d1_sign_layla",
+     "delay": 3
+    },
+    {
+     "wait": "trig",
+     "id": "g_bend",
+     "or": "clear"
+    },
+    {
+     "wait": "clear",
+     "timeout": 30
+    },
+    {
+     "do": "spawn",
+     "tag": "g_b",
+     "mix": {
+      "gunner": 3
+     },
+     "trickle": 0.5
+    },
+    {
+     "do": "spawn",
+     "tag": "g_a",
+     "mix": {
+      "runner": 4
+     },
+     "trickle": 1.2,
+     "delay": 2
+    },
+    {
+     "do": "spawn",
+     "tag": "g_bal",
+     "mix": {
+      "gunner": 2
+     },
+     "perch": true,
+     "delay": 4
+    },
+    {
+     "wait": "trig",
+     "id": "g_mid",
+     "or": "clear"
+    },
+    {
+     "do": "spawn",
+     "tag": "g_back",
+     "mix": {
+      "runner": 4
+     },
+     "delay": 3,
+     "trickle": 0.6
+    },
+    {
+     "wait": "clear",
+     "timeout": 50
+    },
+    {
+     "do": "goal",
+     "text": "خذ السلاح من البسطة",
+     "at": "g_gun"
+    },
+    {
+     "do": "pickup",
+     "weapon": "roar",
+     "at": "g_gun"
+    },
+    {
+     "do": "say",
+     "line": "d1_gun_salim",
+     "delay": 0.4
+    },
+    {
+     "do": "spawn",
+     "tag": "g_b",
+     "mix": {
+      "runner": 7
+     },
+     "trickle": 0.45
+    },
+    {
+     "wait": "clear",
+     "timeout": 40
+    },
+    {
+     "do": "calm",
+     "s": 6
+    },
+    {
+     "do": "spawn",
+     "tag": "g_b",
+     "mix": {
+      "brute": 1,
+      "runner": 2
+     },
+     "trickle": 0.8,
+     "delay": 3
+    },
+    {
+     "do": "say",
+     "line": "d1_brute_salim",
+     "delay": 4
+    },
+    {
+     "wait": "clear",
+     "timeout": 60
+    },
+    {
+     "do": "goal",
+     "text": "ادخل سوق القماش",
+     "at": "g_exit"
+    }
+   ],
+   "amb": "amb_alley"
+  },
+  {
+   "id": "cloth",
+   "name": "سوق القماش",
+   "gen": "m_cloth",
+   "at": [
+    0,
+    0,
+    -72
+   ],
+   "size": {
+    "w": 44,
+    "d": 42
+   },
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "c_in"
+    },
+    {
+     "do": "goal",
+     "text": "اعبر المتاهة إلى الساحة",
+     "at": "c_court"
+    },
+    {
+     "do": "spawn",
+     "tag": "c_a",
+     "mix": {
+      "runner": 5
+     },
+     "aware": false,
+     "trickle": 0.2
+    },
+    {
+     "do": "spawn",
+     "tag": "c_gal",
+     "mix": {
+      "gunner": 2
+     },
+     "perch": true
+    },
+    {
+     "do": "say",
+     "line": "d1_cloth_yassin",
+     "delay": 1.5
+    },
+    {
+     "wait": "trig",
+     "id": "c_court",
+     "or": "clear"
+    },
+    {
+     "do": "spawn",
+     "tag": "c_b",
+     "mix": {
+      "runner": 4,
+      "gunner": 1,
+      "shield": 1
+     },
+     "trickle": 1.2
+    },
+    {
+     "wait": "kills",
+     "n": 4,
+     "timeout": 30
+    },
+    {
+     "do": "spawn",
+     "tag": "c_b",
+     "mix": {
+      "runner": 4,
+      "shield": 1
+     },
+     "trickle": 0.9
+    },
+    {
+     "do": "spawn",
+     "tag": "c_gal",
+     "mix": {
+      "gunner": 2
+     },
+     "perch": true,
+     "delay": 5
+    },
+    {
+     "wait": "clear",
+     "timeout": 60
+    },
+    {
+     "do": "calm",
+     "s": 5
+    },
+    {
+     "do": "goal",
+     "text": "إلى البوابة الشمالية",
+     "at": "c_exit"
+    },
+    {
+     "do": "spawn",
+     "tag": "c_b",
+     "mix": {
+      "runner": 5
+     },
+     "aware": false,
+     "delay": 4,
+     "trickle": 0.3
+    },
+    {
+     "wait": "trig",
+     "id": "c_far"
+    },
+    {
+     "do": "say",
+     "line": "d1_fire_layla"
+    },
+    {
+     "do": "event",
+     "id": "clothfire"
+    },
+    {
+     "do": "firewall",
+     "from": "c_fw0",
+     "to": "c_fw1",
+     "speed": 2.4,
+     "delay": 0.6
+    },
+    {
+     "do": "spawn",
+     "tag": "c_exit",
+     "mix": {
+      "runner": 3,
+      "shield": 1
+     },
+     "trickle": 0.5
+    },
+    {
+     "do": "goal",
+     "text": "اخرج قبل أن يسقط السقف المحترق",
+     "at": "c_exit"
+    }
+   ],
+   "amb": "amb_cloth"
+  },
+  {
+   "id": "tram",
+   "name": "ساحة الترام",
+   "gen": "m_tram",
+   "at": [
+    0,
+    0,
+    -122
+   ],
+   "size": {
+    "R": 28,
+    "basin": 9.5
+   },
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "t_in"
+    },
+    {
+     "do": "firewall_stop"
+    },
+    {
+     "do": "calm",
+     "s": 12
+    },
+    {
+     "do": "say",
+     "line": "d1_laugh_salim",
+     "delay": 0.5
+    },
+    {
+     "do": "say",
+     "line": "d1_laugh_nour",
+     "delay": 3.6
+    },
+    {
+     "do": "goal",
+     "text": "قف قرب صندوق الترام حتى يُشحن",
+     "at": "t_box"
+    },
+    {
+     "do": "say",
+     "line": "d1_tram_nour",
+     "delay": 7
+    },
+    {
+     "wait": "trig",
+     "id": "t_hold"
+    },
+    {
+     "do": "hold",
+     "trig": "t_hold",
+     "time": 70,
+     "waves": [
+      {
+       "at": 0,
+       "tag": "t_alley",
+       "mix": {
+        "runner": 4
+       }
+      },
+      {
+       "at": 6,
+       "tag": "t_bal",
+       "mix": {
+        "gunner": 2
+       },
+       "perch": true
+      },
+      {
+       "at": 16,
+       "tag": "t_alley",
+       "mix": {
+        "runner": 3,
+        "shield": 1
+       }
+      },
+      {
+       "at": 28,
+       "tag": "t_alley",
+       "mix": {
+        "runner": 3,
+        "gunner": 2
+       }
+      },
+      {
+       "at": 38,
+       "tag": "t_bal",
+       "mix": {
+        "gunner": 2
+       },
+       "perch": true
+      },
+      {
+       "at": 46,
+       "tag": "t_alley",
+       "mix": {
+        "brute": 1,
+        "runner": 3
+       }
+      },
+      {
+       "at": 58,
+       "tag": "t_alley",
+       "mix": {
+        "runner": 5,
+        "shield": 1
+       }
+      }
+     ]
+    },
+    {
+     "do": "event",
+     "id": "tramcharge"
+    },
+    {
+     "do": "say",
+     "line": "d1_tram_board",
+     "delay": 1.5
+    },
+    {
+     "wait": "clear",
+     "timeout": 25
+    },
+    {
+     "do": "say",
+     "line": "d1_water_nour",
+     "delay": 0.5
+    },
+    {
+     "do": "spawn",
+     "tag": "t_alley",
+     "mix": {
+      "runner": 6,
+      "gunner": 2
+     },
+     "trickle": 0.5,
+     "delay": 2
+    },
+    {
+     "wait": "clear",
+     "timeout": 45
+    },
+    {
+     "do": "goal",
+     "text": "خذ المنشار",
+     "at": "t_exit"
+    },
+    {
+     "do": "pickup",
+     "weapon": "saw",
+     "at": "t_saw"
+    },
+    {
+     "do": "reward",
+     "up": "reloadkill"
+    },
+    {
+     "do": "goal",
+     "text": "اصعد إلى الأسطح",
+     "at": "t_up"
+    }
+   ],
+   "amb": "amb_tram"
+  },
+  {
+   "id": "roofs",
+   "name": "الأسطح",
+   "gen": "m_roofs",
+   "at": [
+    0,
+    10,
+    -203
+   ],
+   "size": {},
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "r_in"
+    },
+    {
+     "do": "say",
+     "line": "d1_roof_yassin"
+    },
+    {
+     "do": "goal",
+     "text": "اجرِ فوق الأسطح — النار خلفك",
+     "at": "r_zip"
+    },
+    {
+     "do": "firewall",
+     "from": "r_fw0",
+     "to": "r_fw1",
+     "speed": 2.7,
+     "delay": 3
+    },
+    {
+     "do": "spawn",
+     "tag": "r_a",
+     "mix": {
+      "runner": 4
+     },
+     "trickle": 0.6
+    },
+    {
+     "do": "spawn",
+     "tag": "r_snipe",
+     "mix": {
+      "sniper": 1
+     },
+     "perch": true
+    },
+    {
+     "wait": "route",
+     "k": 4,
+     "timeout": 60
+    },
+    {
+     "do": "spawn",
+     "tag": "r_b",
+     "mix": {
+      "runner": 4
+     },
+     "trickle": 0.6
+    },
+    {
+     "wait": "zip",
+     "timeout": 80
+    },
+    {
+     "do": "goal",
+     "text": "إلى السطح الأخير",
+     "at": "r_last"
+    },
+    {
+     "do": "spawn",
+     "tag": "r_c",
+     "mix": {
+      "runner": 3,
+      "gunner": 1
+     },
+     "trickle": 0.5
+    },
+    {
+     "wait": "trig",
+     "id": "r_glimpse"
+    },
+    {
+     "do": "event",
+     "id": "glimpse"
+    },
+    {
+     "do": "say",
+     "line": "d1_glimpse_layla",
+     "delay": 0.8
+    },
+    {
+     "do": "spawn",
+     "tag": "r_d",
+     "mix": {
+      "runner": 4
+     },
+     "trickle": 0.6
+    },
+    {
+     "wait": "trig",
+     "id": "r_fall"
+    },
+    {
+     "do": "event",
+     "id": "roofcollapse"
+    },
+    {
+     "do": "firewall_stop"
+    },
+    {
+     "do": "calm",
+     "s": 14
+    },
+    {
+     "do": "say",
+     "line": "d1_pigeons_nour",
+     "delay": 2.5
+    },
+    {
+     "do": "goal",
+     "text": "انزل إلى الشارع",
+     "at": "r_out"
+    }
+   ],
+   "amb": "amb_roofs"
+  },
+  {
+   "id": "spice",
+   "name": "مخزن التوابل",
+   "gen": "m_spice",
+   "at": [
+    0,
+    0,
+    -322
+   ],
+   "size": {
+    "w": 32,
+    "d": 32,
+    "h": 22
+   },
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "s_in"
+    },
+    {
+     "do": "goal",
+     "text": "اصعد إلى الممر العلوي",
+     "at": "s_lift"
+    },
+    {
+     "do": "say",
+     "line": "d1_spice_nour",
+     "delay": 1
+    },
+    {
+     "do": "spawn",
+     "tag": "s_floor",
+     "mix": {
+      "runner": 5
+     },
+     "trickle": 0.5
+    },
+    {
+     "do": "spawn",
+     "tag": "s_l2",
+     "mix": {
+      "grenadier": 1
+     },
+     "perch": true
+    },
+    {
+     "do": "spawn",
+     "tag": "s_l3",
+     "mix": {
+      "sniper": 1
+     },
+     "perch": true
+    },
+    {
+     "wait": "kills",
+     "n": 5,
+     "timeout": 40
+    },
+    {
+     "do": "spawn",
+     "tag": "s_l1",
+     "mix": {
+      "runner": 3,
+      "gunner": 2
+     },
+     "trickle": 1.0
+    },
+    {
+     "do": "spawn",
+     "tag": "s_floor",
+     "mix": {
+      "brute": 1
+     },
+     "delay": 8
+    },
+    {
+     "wait": "height",
+     "y": 3.5,
+     "timeout": 80
+    },
+    {
+     "do": "spawn",
+     "tag": "s_l2",
+     "mix": {
+      "gunner": 1,
+      "grenadier": 1
+     },
+     "perch": true
+    },
+    {
+     "do": "spawn",
+     "tag": "s_floor",
+     "mix": {
+      "runner": 4,
+      "shield": 1
+     },
+     "trickle": 0.8
+    },
+    {
+     "wait": "trig",
+     "id": "s_top"
+    },
+    {
+     "do": "spawn",
+     "tag": "s_l1",
+     "mix": {
+      "runner": 4
+     },
+     "trickle": 0.6
+    },
+    {
+     "wait": "clear",
+     "timeout": 45
+    },
+    {
+     "do": "say",
+     "line": "d1_blast_salim"
+    },
+    {
+     "do": "event",
+     "id": "dustblast"
+    },
+    {
+     "do": "reward",
+     "up": "djump"
+    },
+    {
+     "do": "calm",
+     "s": 10
+    },
+    {
+     "do": "goal",
+     "text": "اعبر الجسر إلى برج الساعة",
+     "at": "s_exit"
+    },
+    {
+     "do": "say",
+     "line": "d1_before_boss",
+     "delay": 3
+    }
+   ],
+   "amb": "amb_spice"
+  },
+  {
+   "id": "clock",
+   "name": "برج الساعة",
+   "gen": "m_clock",
+   "at": [
+    0,
+    0,
+    -384
+   ],
+   "size": {
+    "ring": 18,
+    "low": 26,
+    "top": 28,
+    "tower": 6
+   },
+   "beats": [
+    {
+     "wait": "trig",
+     "id": "k_in"
+    },
+    {
+     "do": "boss",
+     "id": "guard",
+     "cine": "d1_boss",
+     "cineDur": 3.5
+    },
+    {
+     "do": "reward",
+     "power": "burn"
+    },
+    {
+     "do": "cine",
+     "id": "d1_end",
+     "dur": 12
+    },
+    {
+     "do": "end"
+    }
+   ],
+   "amb": "amb_clock"
+  }
+ ]
+}

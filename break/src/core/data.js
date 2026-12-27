@@ -1,5 +1,5 @@
 // Loads every data file through a reader (fetch in the browser, fs in Node).
-export const FILES = ['balance.json', 'weapons.json', 'enemies.json', 'powers.json', 'upgrades.json', 'chars.json', 'story.json', 'slots.json'];
+export const FILES = ['balance.json', 'weapons.json', 'enemies.json', 'powers.json', 'upgrades.json', 'chars.json', 'story.json', 'slots.json', 'cines.json'];
 export const LEVELS = ['arena', 'd1', 'd2', 'd3', 'd4', 'd5', 'base'];
 export async function loadData(read) {
   const D = {};

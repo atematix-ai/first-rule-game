@@ -25,6 +25,9 @@ function formant(sec, f0, f1, forms, vib = 5, rough = 0) { // vocal-ish: saw thr
   const out = buf(sec); for (const [ff, g] of forms) mixIn(out, bp(src.slice(), ff, 6), g); return out;
 }
 
+// make a buffer loop without a click: crossfade the tail into the head
+function loopify(x, fade = 0.4) { const n = Math.floor(fade * SR), L = x.length - n; const y = new Float32Array(L); for (let i = 0; i < L; i++) y[i] = x[i]; for (let i = 0; i < n; i++) { const k = i / n; y[i] = x[i] * k + x[L + i] * (1 - k); } return y; }
+const power_tail = () => lp(noise(2, 0.7, 0.2), 500);
 const R = {
   wpn_knock: () => { const x = buf(0.5); mixIn(x, hp(noise(0.01, 0.002), 3000), 0.8); mixIn(x, sweep(0.3, 170, 50, 0.07), 1); mixIn(x, bp(noise(0.12, 0.04), 2200, 0.8), 0.9); mixIn(x, lp(noise(0.5, 0.22), 900), 0.35); return norm(sat(x, 2)); },
   wpn_roar: () => { const x = buf(1.0); mixIn(x, hp(noise(0.015, 0.004), 2000), 1); mixIn(x, sweep(0.6, 110, 32, 0.16), 1.3); mixIn(x, lp(noise(0.35, 0.09), 2500), 1.2); mixIn(x, lp(noise(1, 0.38), 500), 0.6); for (let k = 0; k < 8; k++) mixIn(x, hp(noise(0.01, 0.003), 1500), 0.3, Math.floor((0.05 + Math.random() * 0.25) * SR)); return norm(sat(x, 3)); },
@@ -65,6 +68,29 @@ const R = {
   wave: () => { const x = sweep(1.4, 110, 108, 0.6, 'saw', 0.15); lp(x, 900); mixIn(x, sweep(1.4, 55, 54, 0.6, 'saw', 0.15), 0.5); return norm(sat(x, 1.5), 0.6); },
   kick_boot: () => norm(mixIn(sweep(0.2, 160, 50, 0.05), bp(noise(0.1, 0.03), 1500, 0.8), 0.6), 0.7),
   bowl: () => norm(mixIn(sweep(0.25, 120, 40, 0.07), clinks(0.3, 8, 1500, 4000, 0.05), 0.6), 0.7),
+  // district 1: rain, thunder, places, set pieces, the Guard
+  rain_loop: () => { const x = noise(4, 99, 0); lp(x, 5000); hp(x, 400); for (let k = 0; k < 900; k++) mixIn(x, bp(noise(0.012, 0.003), 2500 + Math.random() * 4000, 2), 0.25 + Math.random() * 0.3, Math.floor(Math.random() * 3.98 * SR)); return loopify(norm(x, 0.5)); },
+  thunder: () => { const x = buf(5); mixIn(x, lp(noise(5, 1.6, 0.01), 260), 1.4); for (let k = 0; k < 6; k++) mixIn(x, lp(noise(0.6, 0.25), 600 + Math.random() * 500), 0.6, Math.floor(Math.random() * 1.5 * SR)); mixIn(x, sweep(2, 50, 28, 0.9), 0.7); return norm(sat(x, 1.3), 0.9); },
+  amb_alley: () => { const x = lp(noise(6, 99, 0), 300); for (let k = 0; k < 40; k++) mixIn(x, bells(0.08, [1400 + Math.random() * 1600], 0.02), 0.2, Math.floor(Math.random() * 5.9 * SR)); const h = buf(6); for (let i = 0; i < h.length; i++) h[i] = Math.sin(2 * Math.PI * 100 * i / SR) * 0.08 + Math.sin(2 * Math.PI * 200 * i / SR) * 0.03; mixIn(x, h, 1); return loopify(norm(x, 0.45)); },
+  amb_cloth: () => { const x = lp(noise(6, 99, 0), 700); for (let k = 0; k < 14; k++) { const f = bp(noise(0.4, 0.12, 0.05), 900 + Math.random() * 600, 0.6); mixIn(x, f, 0.7, Math.floor(Math.random() * 5.5 * SR)); } for (let k = 0; k < 5; k++) mixIn(x, sweep(0.5, 180, 120, 0.2, 'saw'), 0.05, Math.floor(Math.random() * 5.4 * SR)); return loopify(norm(x, 0.45)); },
+  amb_tram: () => { const x = buf(6); for (let i = 0; i < x.length; i++) { const t = i / SR; x[i] = (Math.sin(2 * Math.PI * 50 * t) + 0.5 * Math.sin(2 * Math.PI * 150 * t) + 0.25 * Math.sin(2 * Math.PI * 250 * t)) * 0.18 * (1 + 0.3 * Math.sin(t * 1.7)); } mixIn(x, lp(noise(6, 99, 0), 1500), 0.3); for (let k = 0; k < 18; k++) mixIn(x, hp(noise(0.01, 0.003), 4000), 0.5, Math.floor(Math.random() * 5.9 * SR)); return loopify(norm(x, 0.45)); },
+  amb_roofs: () => { const x = buf(6); const w = noise(6, 99, 0); bp(w, 500, 0.4); for (let i = 0; i < x.length; i++) x[i] = w[i] * (0.6 + 0.4 * Math.sin(i / SR * 0.9)); for (let k = 0; k < 4; k++) { const o = Math.floor(Math.random() * 5 * SR); mixIn(x, formant(0.5, 420, 380, [[900, 1], [1800, 0.3]], 12, 0), 0.1, o); mixIn(x, formant(0.4, 430, 360, [[900, 1]], 12, 0), 0.08, o + Math.floor(0.55 * SR)); } return loopify(norm(x, 0.45)); },
+  amb_spice: () => { const x = lp(noise(6, 99, 0), 400); for (let k = 0; k < 6; k++) mixIn(x, sweep(0.9, 140 + Math.random() * 80, 90, 0.4, 'saw'), 0.05, Math.floor(Math.random() * 5 * SR)); for (let k = 0; k < 50; k++) mixIn(x, hp(noise(0.004, 0.001), 5000), 0.2, Math.floor(Math.random() * 5.9 * SR)); return loopify(norm(x, 0.4)); },
+  amb_clock: () => { const x = lp(noise(4, 99, 0), 400); for (let k = 0; k < 4; k++) { mixIn(x, mixIn(bp(noise(0.05, 0.015), 1700, 2), bells(0.2, [880, 1320], 0.06), 0.6), 0.9, Math.floor(k * SR)); mixIn(x, sweep(0.3, 80, 50, 0.1), 0.6, Math.floor(k * SR)); } return loopify(norm(x, 0.5)); },
+  crash: () => { const x = buf(2.2); mixIn(x, sweep(0.8, 90, 30, 0.3), 1.2); mixIn(x, lp(noise(1.2, 0.35), 2200), 1); mixIn(x, clinks(1.5, 25, 800, 3500, 0.6), 0.7); for (let k = 0; k < 8; k++) mixIn(x, lp(noise(0.15, 0.05), 900), 0.5, Math.floor((0.1 + Math.random()) * SR)); return norm(sat(x, 1.4), 0.9); },
+  water_rush: () => { const x = noise(3.5, 1.4, 0.4); lp(x, 1800); for (let k = 0; k < 200; k++) mixIn(x, bp(noise(0.02, 0.006), 600 + Math.random() * 1600, 3), 0.4, Math.floor(Math.random() * 3.4 * SR)); return norm(x, 0.7); },
+  zap: () => { const x = buf(0.5); for (let k = 0; k < 7; k++) mixIn(x, sat(sweep(0.06, 3000 + Math.random() * 3000, 200, 0.02, 'sq'), 3), 0.5, Math.floor(Math.random() * 0.4 * SR)); mixIn(x, hp(noise(0.4, 0.15), 2500), 0.6); return norm(x, 0.7); },
+  motor: () => { const x = buf(2); for (let i = 0; i < x.length; i++) { const t = i / SR; x[i] = ((t * 90) % 1 - 0.5) * 0.4 * env(t, 0.2, 99); } lp(x, 600); mixIn(x, bells(0.1, [2400], 0.03), 0.2, Math.floor(1.6 * SR)); return loopify(norm(x, 0.5)); },
+  zip: () => { const x = buf(1.6); let ph = 0; for (let i = 0; i < x.length; i++) { const t = i / SR; ph += (900 + t * 700) / SR; x[i] = Math.sin(ph * 2 * Math.PI) * 0.3 * env(t, 0.1, 0.9) + rnd() * 0.25 * env(t, 0.05, 1); } bp(x, 1500, 0.5); return norm(x, 0.5); },
+  goal: () => norm(bells(0.9, [[587, 1, 0.3], [880, 0.7, 0.5]]), 0.35),
+  space_in: () => { const x = buf(2.4); mixIn(x, sweep(2.4, 55, 52, 1.1, 'saw', 0.3), 0.5); lp(x, 700); [293.7, 370, 440].forEach((f, i) => mixIn(x, bells(1.6, [[f, 1, 0.9], [f * 2, 0.3, 0.6]]), 0.5, Math.floor(i * 0.12 * SR))); return norm(x, 0.6); },
+  sub_blip: () => norm(bells(0.08, [1200], 0.02), 0.12),
+  boss_roar: () => norm(sat(mixIn(formant(2.2, 70, 48, [[320, 1], [700, 0.8], [1400, 0.4]], 4, 0.08), lp(noise(2, 0.8, 0.1), 900), 0.8), 2.5), 0.95),
+  boss_slam: () => { const x = buf(2.4); mixIn(x, sweep(1.2, 70, 24, 0.5), 1.6); mixIn(x, lp(noise(1, 0.3), 1200), 1.2); mixIn(x, power_tail(), 0.5); return norm(sat(x, 1.8), 0.95); },
+  flame_jet: () => { const x = noise(3, 99, 0.1); bp(x, 500, 0.4); for (let k = 0; k < 120; k++) mixIn(x, hp(noise(0.01, 0.003), 3000), 0.5, Math.floor(Math.random() * 2.98 * SR)); return norm(sat(x, 1.6), 0.8); },
+  clock_strike: () => norm(bells(5, [[196, 1, 2.6], [392, 0.6, 1.8], [587, 0.35, 1.2], [523.2, 0.2, 0.9], [1046, 0.15, 0.5]]), 0.9),
+  hand_tick: () => norm(mixIn(bp(noise(0.12, 0.03), 900, 1.2), sweep(0.25, 120, 60, 0.08), 0.9), 0.8),
+  boss_die: () => { const x = buf(5); mixIn(x, sweep(3, 90, 20, 1.2, 'saw'), 0.6); lp(x, 900); mixIn(x, clinks(3, 90, 1500, 7000, 2.5), 0.8); mixIn(x, lp(noise(4, 1.5, 0.3), 1500), 0.8); return norm(sat(x, 1.5), 0.95); },
   // music hits
   m_doum: () => norm(mixIn(sweep(0.5, 150, 70, 0.18), lp(noise(0.05, 0.01), 500), 0.3), 0.9),
   m_tek: () => norm(mixIn(bp(noise(0.08, 0.02), 3500, 1.5), bells(0.08, [1900, 2700], 0.02), 0.6), 0.6),
@@ -124,6 +150,16 @@ export class Audio {
     return s;
   }
   loop(id, vol = 0.5) { if (!this.ready) return null; const C = this.ctx, s = C.createBufferSource(); s.buffer = this.buffers[id]; s.loop = true; const g = C.createGain(); g.gain.value = vol; s.connect(g).connect(this.sfx); s.start(); return { s, g }; }
+  // ambience bed: one loop per place, crossfaded; rain under everything in the open
+  amb(id, vol = 0.5) {
+    if (!this.ready) return; const C = this.ctx, t = C.currentTime;
+    if (this.ambCur?.id === id) return;
+    if (this.ambCur) { const o = this.ambCur; o.g.gain.setTargetAtTime(0, t, 0.8); setTimeout(() => { try { o.s.stop(); } catch { } }, 4000); }
+    if (!this.buffers[id]) { this.ambCur = null; return; }
+    const L = this.loop(id, 0); L.g.gain.setTargetAtTime(vol, t, 1.0); this.ambCur = { id, ...L };
+  }
+  rain(on, vol = 0.32) { if (!this.ready) return; if (on && !this.rainL) { this.rainL = this.loop('rain_loop', 0); this.rainL.g.gain.setTargetAtTime(vol, this.ctx.currentTime, 1.5); } else if (this.rainL) this.rainL.g.gain.setTargetAtTime(on ? vol : 0, this.ctx.currentTime, 0.8); }
+  stopBeds() { for (const L of [this.ambCur, this.rainL]) { try { L?.s.stop(); } catch { } } this.ambCur = null; this.rainL = null; }
   // ---------------- adaptive music (maqsum: DOUM tek - tek DOUM - tek -)
   startMusic() {
     const C = this.ctx; this.bpm = 104; this.step = 0; this.next = C.currentTime + 0.1; this.bar = 0;
