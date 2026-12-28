@@ -197,7 +197,7 @@ function stepEnemyShot(sim, pr, dt) {
   pr.life -= dt; if (pr.life <= 0) return false;
   const sp = Math.hypot(pr.v[0], pr.v[1], pr.v[2]), d = [pr.v[0] / sp, pr.v[1] / sp, pr.v[2] / sp], step = sp * dt;
   // mirror shields reflect
-  for (const z of sim.zones) if (z.kind === 'mirror' && z.t > 0) {
+  for (const z of sim.zones) if ((z.kind === 'mirror' || z.kind === 'mirrorwall') && z.t > 0) {
     const dx = pr.p[0] - z.p[0], dz = pr.p[2] - z.p[2];
     if (dx * dx + dz * dz < z.r * z.r && (dx * z.d[0] + dz * z.d[2]) > 0) { reflectShot(sim, pr, z); return true; }
   }
@@ -206,7 +206,7 @@ function stepEnemyShot(sim, pr, dt) {
   const ph = rayPlayers(sim, pr.p, d, wh ? wh.t : step, pr.rad || 0.08);
   if (ph) { damagePlayer(sim, ph.P, pr.dmg, pr.from, { how: pr.kind }); return false; }
   if (pr.reflected) { const eh = rayEnemies(sim, pr.p, d, wh ? wh.t : step, pr.hit); if (eh) { damageEnemy(sim, eh.e, pr.dmg, { by: pr.by, dir: d, knock: 4, how: 'reflect' }); return false; } }
-  if (wh) { sim.emit({ t: 'impact', p: [wh.x, wh.y, wh.z], n: [wh.nx, wh.ny, wh.nz], mat: wh.box.mat, w: 'enemy' }); if (pr.blast) sim.explode([wh.x, wh.y, wh.z], pr.blast, pr.dmg, 'enemy', pr.kind, 6, pr.fire); return false; }
+  if (wh) { if (wh.box.structRef && !pr.reflected) sim.night?.hitStruct(wh.box.structRef, pr.dmg, pr.from); sim.emit({ t: 'impact', p: [wh.x, wh.y, wh.z], n: [wh.nx, wh.ny, wh.nz], mat: wh.box.mat, w: 'enemy' }); if (pr.blast) sim.explode([wh.x, wh.y, wh.z], pr.blast, pr.dmg, 'enemy', pr.kind, 6, pr.fire); return false; }
   pr.p[0] += pr.v[0] * dt; pr.p[1] += pr.v[1] * dt; pr.p[2] += pr.v[2] * dt;
   if (pr.g) pr.v[1] -= pr.g * dt;
   return true;

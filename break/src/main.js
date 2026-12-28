@@ -15,6 +15,10 @@ import { Hud } from './ui/hud.js';
 import { Input } from './input/input.js';
 import { Audio } from './audio/audio.js';
 import { Menu } from './ui/menu.js';
+import { Tree } from './ui/tree.js';
+import { People, loadPeople } from './render/people.js';
+import { BaseLife } from './render/baselife.js';
+import { NightView } from './render/nightview.js';
 
 const qs = new URLSearchParams(location.search);
 const G = window.G = { ready: false, qs };
@@ -25,20 +29,27 @@ const progress = (k) => { if (bootBar) bootBar.style.width = (k * 100).toFixed(0
 class Game {
   constructor(gfx, data, audio, input, o) {
     this.gfx = gfx; this.D = data; this.audio = audio; this.input = input; this.o = o;
-    this.sim = new Sim(data, { seed: o.seed ?? (Math.random() * 1e6 | 0), difficulty: o.diff || 'normal', level: o.level || 'arena', god: qs.has('god'), unlockAll: qs.has('all'), space: o.space || qs.get('space') || undefined });
+    const sv = SAVE.load();
+    this.sim = new Sim(data, { seed: o.seed ?? (Math.random() * 1e6 | 0), difficulty: o.diff || 'normal', level: o.level || 'arena', god: qs.has('god'), unlockAll: qs.has('all'), space: o.space || qs.get('space') || undefined,
+      ups: o.attract || o.bot ? (o.ups || []) : sv.ups, night: o.night, stage: o.stage ?? Math.max(1, SAVE.stage(sv)) });
     this.pid = this.sim.addPlayer('p1', o.char || 'layla');
     this.bots = [];
     if (o.attract || o.bot) this.bots.push(new Bot(this.sim, this.pid, { skill: 0.75 }));
-    for (let i = 1; i < (o.players || 1); i++) { const id = this.sim.addPlayer('bot' + i); this.bots.push(new Bot(this.sim, id, { skill: 0.7 })); }
+    const others = ['layla', 'salim', 'nour', 'yassin'].filter((c) => c !== (o.char || 'layla'));
+    for (let i = 1; i < (o.players || 1); i++) { const id = this.sim.addPlayer('bot' + i, others[(i - 1) % 3]); this.bots.push(new Bot(this.sim, id, { skill: 0.7 })); }
     this.world = new WorldView(gfx, this.sim);
     this.actors = new Actors(gfx, this.sim);
     this.fx = new FX(gfx, this.sim, this.actors);
     this.mview = this.sim.mission ? new MissionView(gfx, this.sim, this.world, this.fx) : null;
     this.sview = this.o.level === 'd5' ? new SystemView(gfx, this.sim, this.fx) : null;
     if (!o.attract) { audio.rain(!!this.world.look.rain); this.world.onFlash = () => setTimeout(() => audio.play('thunder', null, { vol: 0.7 + Math.random() * 0.3, rate: 0.85 + Math.random() * 0.3, rev: 0.3 }), 300 + Math.random() * 1500); }
+    // the friends: other players (co-op) drawn as people; the base's residents; the night's towers
+    this.allies = this.sim.players.length > 1 ? new People(gfx) : null;
     this.view = new View(gfx, this.sim, this.pid, data);
     this.view.vm.visible = !o.attract;
     this.hud = o.attract ? null : new Hud(document.getElementById('hudroot'), this.sim, this.pid, data);
+    if (o.level === 'base') this.base = new BaseLife(gfx, this.sim, data, this.pid, { stage: this.sim.opts.stage, char: o.char || 'layla', heard: sv.heard, onHeard: SAVE.heard, actions: o.baseActions || {}, label: o.baseLabel });
+    if (this.sim.night) this.nview = new NightView(gfx, this.sim, this.fx, audio, document.getElementById('hudroot'), this.pid);
     this.acc = 0; this.t = 0; this.hitstop = 0; this.slowmo = 0; this.pend = {}; this.hurt = 0; this.orbit = 0;
     const P = this.sim.player(this.pid); input.yaw = P.body.yaw; input.pitch = 0;
     this.fireLoop = null;
@@ -46,6 +57,7 @@ class Game {
   dispose() {
     const s = this.gfx.scene;
     for (const o of [...s.children]) if (o !== this.gfx.cam) s.remove(o);
+    this.base?.dispose(); this.nview?.dispose(); this.allies?.dispose(); if (this.hud) this.hud.extPrompt = '';
     this.gfx.cam.remove(this.view.vm); this.fireLoop?.s.stop(); this.audio.stopBeds?.(); try { this.fwLoop?.s.stop(); } catch { }
   }
   tick(dt) {
@@ -56,7 +68,7 @@ class Game {
       const inp = this.forced ? { ...this.forced, yaw: this.input.yaw, pitch: this.input.pitch } : this.input.read(STEP);
       if (inp.jump && sim.mission?.cine) this.skipCine(); // gamepad A skips too
       for (const k of ['wslot', 'next', 'prev']) if (this.pend[k] != null) { inp[k] = this.pend[k]; delete this.pend[k]; }
-      sim.input(this.pid, inp);
+      sim.input(this.pid, inp); this.lastInp = inp;
     }
     for (const P of sim.players) P.body._pp = [...P.body.p];
     for (const e of sim.enemies) e._pp = [...e.body.p];
@@ -90,6 +102,8 @@ class Game {
     this.projectiles();
     this.fx.update(dt, this.gfx.cam);
     this.world.update(dt, this.t, this.gfx.cam); this.mview?.update(dt, this.t, this.gfx.cam); this.sview?.update(dt, this.t, this.gfx.cam);
+    this.base?.update(dt, this.hud, this.lastInp); this.nview?.update(dt, this.hud);
+    if (this.allies) this.allies.update(dt, this.sim.players.filter((q) => q.id !== this.pid && q.alive).map((q) => { const pp = q.body._pp || q.body.p; return { id: q.id, who: q.char?.id || 'salim', p: [pp[0] + (q.body.p[0] - pp[0]) * alpha, pp[1] + (q.body.p[1] - pp[1]) * alpha, pp[2] + (q.body.p[2] - pp[2]) * alpha], yaw: q.body.yaw, v: q.body.v, aim: q.down ? null : q.body.pitch || 0, pose: q.down ? 'down' : null, air: !q.body.onGround }; }));
     this.hud?.update(dt, this.gfx.cam);
     // under a roof: no rain drops, muffled rain
     if (this.world.rain && (this.roofT = (this.roofT || 0) - dt) <= 0) {
@@ -146,7 +160,8 @@ class Game {
   // sim events -> sound, effects, camera, HUD
   react(ev) {
     const A = this.audio, F = this.fx, me = ev.who === this.pid;
-    this.view.onEvent(ev); this.hud?.onEvent(ev); this.actors.onEvent(ev); this.world.onEvent(ev); this.mview?.onEvent(ev); this.sview?.onEvent(ev);
+    this.view.onEvent(ev); this.hud?.onEvent(ev); this.actors.onEvent(ev); this.nview?.onEvent(ev);
+    if (ev.t === 'nightend' && !this.o.bot && !this.o.attract) setTimeout(() => this.onNightDone?.({ ...ev, shards: this.sim.night.shards + (this.sim.player(this.pid)?.shards || 0), time: this.sim.time }), ev.won ? 2200 : 1600); this.world.onEvent(ev); this.mview?.onEvent(ev); this.sview?.onEvent(ev);
     const W = ev.w ? this.sim.W[ev.w] : null;
     const ST = this.stats ||= { kills: 0, deaths: 0, combos: 0 };
     if (ev.t === 'kill' && ev.by === this.pid) ST.kills++;
@@ -305,7 +320,7 @@ async function boot() {
   const gfx = G.gfx = await new Gfx().init(document.getElementById('c'), qs.get('q') || localStorage.getItem('q') || 'auto');
   progress(0.3);
   const data = G.data = await loadData(browserReader());
-  if (!qs.has('nomodels')) await loadActorModels();
+  if (!qs.has('nomodels')) await Promise.all([loadActorModels(), loadPeople()]);
   progress(0.5);
   const input = G.input = new Input(gfx.r.domElement, { sens: +(localStorage.getItem('sens') || 1) });
   const audio = G.audio = new Audio(data);
@@ -320,7 +335,8 @@ async function boot() {
   document.getElementById('boot').classList.add('gone');
   menu.onPlay = async (o) => {
     try { await audio.init(); audio.resume(); } catch (e) { console.warn('audio', e); }
-    start({ ...o }); menu.hideAll(); input.lock(); game.paused = false;
+    if (o.level === 'base' && !o.baseActions) o = { ...baseOpts(), ...o };
+    menu.inBase = false; start({ ...o }); menu.hideAll(); input.lock(); game.paused = false;
   };
   menu.onResume = () => { input.lock(); game.paused = false; menu.hideAll(); };
   menu.onQuit = () => { start({ attract: true, seed: 7 }); menu.title(); };
@@ -332,16 +348,42 @@ async function boot() {
       const sv = SAVE.finish(game.o.level, st), nx = SAVE.ORDER[SAVE.ORDER.indexOf(game.o.level) + 1];
       menu.refresh?.();
       const close = () => { game.hud.e.end.className = 'end'; };
-      game.hud?.endScreen(st, { again: () => { close(); menu.onPlay({ level: game.o.level }); }, menu: () => { close(); menu.onQuit(); }, next: nx && sv.open.includes(nx) ? () => { close(); menu.onPlay({ level: nx }); } : null });
+      SAVE.bankShards(game.sim.player(game.pid)?.shards || 0);
+      const night = SAVE.pendingNight();
+      game.hud?.endScreen(st, { again: () => { close(); menu.onPlay({ level: game.o.level }); }, menu: () => { close(); menu.onQuit(); },
+        base: game.o.level !== 'arena' ? () => { close(); G.toBase(); } : null, baseLabel: night ? `إلى المقر — الليلة ${night} تنتظر` : 'إلى المقر',
+        next: nx && sv.open.includes(nx) ? () => { close(); menu.onPlay({ level: nx }); } : null });
+    };
+    game.onNightDone = (r) => {
+      game.paused = true; game.ended = true; input.unlock?.(); document.exitPointerLock?.();
+      const n = game.o.night || 1; SAVE.finishNight(n, { won: r.won, door: r.door }); const bank = SAVE.bankShards(r.won ? r.shards : Math.round(r.shards / 2));
+      const close = () => { game.hud.e.end.className = 'end'; };
+      game.hud?.endScreen({ time: r.time, kills: game.stats?.kills || 0, deaths: game.stats?.deaths || 0, combos: game.stats?.combos || 0,
+        head: r.won ? `<small>الليلة ${n}: ${SAVE.NIGHTS[n].name}</small><b>صمدت السينما</b>` : `<small>الليلة ${n}: ${SAVE.NIGHTS[n].name}</small><b>سقط الباب</b>`,
+        nx: (r.won ? `الباب صمد بـ ${Math.round(r.door * 100)}% من قوّته. ` : 'النسخ دخلت الصالة. أعيدوا البناء وحاولوا مجددًا. ') + `في رصيدكم الآن <b>${bank.bank}</b> شظية لشجرة التطوير.` },
+        { base: () => { close(); G.toBase(); }, again: () => { close(); menu.onPlay({ level: 'night', night: n, stage: n }); }, againLabel: r.won ? 'العب الليلة مجددًا' : 'حاول مجددًا', menu: () => { close(); menu.onQuit(); } });
     };
   };
+  // the base: the screen picks a district, Nour's bench opens the tree, the door starts the night that waits
+  const tree = G.tree = new Tree(document.getElementById('ui'), data, () => audio.play('ui_click', null, { vol: 0.4 }));
+  const pauseFor = () => { game.paused = true; input.unlock?.(); document.exitPointerLock?.(); };
+  const resume = () => { menu.hideAll(); input.lock(); game.paused = false; };
+  tree.onClose = () => { if (game && !game.o.attract && !game.ended) resume(); else menu.title(); };
+  tree.onBuy = () => audio.play('reward', null, { vol: 0.5 });
+  const baseOpts = () => ({ level: 'base', char: SAVE.load().char || 'layla', baseActions: {
+    screen: () => { pauseFor(); menu.inBase = true; menu.refresh(); menu.title(); },
+    bench: () => { pauseFor(); tree.show(); },
+    door: () => { const n = SAVE.pendingNight(); if (n) menu.onPlay({ level: 'night', night: n, stage: n }); },
+  }, baseLabel: (m) => { if (m.id !== 'door') return m.label; const n = SAVE.pendingNight(); return n ? `الباب: الليلة ${n} — «${SAVE.NIGHTS[n].name}» تبدأ` : null; } });
+  G.toBase = () => menu.onPlay(baseOpts());
+  menu.onTree = () => { menu.hideAll(); tree.show(); };
   const start0 = start; start = (o) => { const g = start0(o); hookEnd(); return g; };
   addEventListener('keydown', (e) => { if (['Space', 'Enter', 'Escape'].includes(e.code)) game?.skipCine(); });
   input.onUnlock = () => { if (game && !game.o.attract && !game.o.bot && !game.ended) { game.paused = true; menu.pause(); } };
   input.onPause = input.onUnlock;
   if (qs.has('play') || qs.has('bot')) { // tools: start straight into the game (bot drives the player)
     if (!qs.has('nosound')) await audio.init().catch(() => { });
-    start({ bot: qs.has('bot'), seed: +(qs.get('seed') || 3), players: +(qs.get('players') || 1), level: qs.get('level') || 'arena' }); menu.hideAll();
+    start({ bot: qs.has('bot'), seed: +(qs.get('seed') || 3), players: +(qs.get('players') || 1), level: qs.get('level') || 'arena', night: +(qs.get('night') || 1), stage: qs.has('stage') ? +qs.get('stage') : undefined, char: qs.get('char') || undefined }); menu.hideAll();
   } else menu.title();
   G.ready = true;
   let last = performance.now();

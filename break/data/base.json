@@ -1,0 +1,29 @@
+{
+ "_doc": "المقر (سينما النصر). stage = عدد الأحياء المنتهية. folk: مين قاعد فين وبيعمل إيه في كل مرحلة (spot من علامات المقر في core/gen/base.js، pose: sit, talk, argue, work, cook, lean, stand). talks: خناقات وكلام بيشتغل لما اللاعب يقرب (r متر) مرة واحدة. الشخصية اللي اللاعب بيلعب بيها مبتظهرش، وسطورها بتتشال.",
+ "folk": {
+  "1": [ { "who": "salim", "spot": "bench2", "pose": "argue", "face": "bench" }, { "who": "nour", "spot": "bench", "pose": "work" }, { "who": "yassin", "spot": "camp2", "pose": "sit", "face": "camp" }, { "who": "layla", "spot": "camp", "pose": "sit", "face": "camp2" } ],
+  "2": [ { "who": "salim", "spot": "camp2", "pose": "talk", "face": "bench" }, { "who": "nour", "spot": "bench", "pose": "work" }, { "who": "yassin", "spot": "booth", "pose": "lean" }, { "who": "layla", "spot": "bench2", "pose": "argue", "face": "bench" } ],
+  "3": [ { "who": "abu", "spot": "kitchen", "pose": "cook" }, { "who": "yassin", "spot": "kitchen2", "pose": "lean", "face": "kitchen" }, { "who": "salim", "spot": "camp", "pose": "sit", "face": "kitchen" }, { "who": "nour", "spot": "bench", "pose": "work" }, { "who": "layla", "spot": "seats", "pose": "sit", "face": "screen" } ],
+  "4": [ { "who": "salim", "spot": "screen", "pose": "talk", "face": "screen2" }, { "who": "layla", "spot": "screen2", "pose": "stand", "face": "screen" }, { "who": "nour", "spot": "bench2", "pose": "talk", "face": "kitchen" }, { "who": "abu", "spot": "kitchen", "pose": "talk", "face": "bench2" }, { "who": "yassin", "spot": "booth", "pose": "sit" } ]
+ },
+ "talks": [
+  { "id": "turret", "stage": 1, "spot": "bench", "r": 6, "lines": [
+    ["salim", "من وضع هذا البرج هنا؟ تعثّرتُ به مرتين!"], ["nour", "وضعتُه حيث لا يتعثّر به أحدٌ له عينان."], ["salim", "لي عينان!"], ["yassin", "والبرج له عينٌ واحدة. ومع ذلك لم يتعثّر بك."], ["nour", "...لا تساعدني يا ياسين."] ] },
+  { "id": "voice", "stage": 1, "spot": "camp", "r": 5, "lines": [
+    ["layla", "سمعتُ صوته في السوق. كان آدم."], ["salim", "كان النظام يقلّده. لا تدعيه يدخل رأسك."], ["layla", "وإن لم يكن تقليدًا؟"], ["salim", "...إذن سنجده. لكن لا تركضي وحدكِ مرةً أخرى."] ] },
+  { "id": "diet", "stage": 1, "spot": "camp2", "r": 4, "after": "voice", "lines": [
+    ["yassin", "لم تأكلي شيئًا منذ أمس يا نور."], ["nour", "أنا في حِمية."], ["yassin", "منذ سنة؟"], ["nour", "حِميةٌ طويلة."] ] },
+  { "id": "scarf", "stage": 2, "spot": "bench", "r": 6, "lines": [
+    ["layla", "دعيني أرى رقبتكِ. الكوفية مبتلّة."], ["nour", "ليس جرحًا. اتركيه."], ["layla", "نور، رأيتُ رقمًا تحت القماش."], ["nour", "قلتُ: اتركيه."] ] },
+  { "id": "blender", "stage": 2, "spot": "camp2", "r": 5, "lines": [
+    ["salim", "نور... آسف على الخلّاط."], ["nour", "أيّ خلّاط؟"], ["salim", "الذي أصلحتِه أمس. حاولتُ أن أحلق به."], ["nour", "...خلّاطٌ بشَعر. رائع."] ] },
+  { "id": "tea", "stage": 3, "spot": "kitchen", "r": 6, "lines": [
+    ["abu", "الشاي جاهز يا عصفور."], ["yassin", "لا تنادِني هكذا أمامهم."], ["abu", "ناديتُك هكذا وأنت بطول هذه الطاولة."], ["salim", "يا عصفور، ناولني السكّر."], ["yassin", "...سأرميك من السطح."] ] },
+  { "id": "sugar", "stage": 3, "spot": "camp", "r": 4, "after": "tea", "lines": [
+    ["salim", "ثلاث ملاعق. أنا لا أخاف، أنا فقط أحتاج طاقة."], ["abu", "بهذا القدر من السكّر ستركض أسرع من خوفك."] ] },
+  { "id": "door", "stage": 4, "spot": "screen", "r": 6, "lines": [
+    ["salim", "ليلى... ليلة الهروب، أنا من أغلق الباب. آدم كان خلفه."], ["layla", "...أعرف."], ["salim", "ولم تقولي شيئًا؟"], ["layla", "لو كنتَ مكانه لصرختَ مثله: لا تقف. هذا ما أعرفه أيضًا."] ] },
+  { "id": "engine", "stage": 4, "spot": "kitchen", "r": 6, "lines": [
+    ["abu", "محرّك النظام يشبه ونش الميناء. له قلبٌ واحد."], ["nour", "إذن نكسر القلب."], ["abu", "أو نعلّمه أن يدور في الاتجاه الآخر."] ] }
+ ]
+}

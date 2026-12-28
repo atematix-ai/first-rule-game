@@ -67,6 +67,16 @@ export class Bot {
       else if (M.boss && M.boss.mode === 'climb' || fwClose || (!goal && route)) { goal = route; this.onRoute = true; }
       if (!goal && route) goal = route;
     }
+    // a night: build what the scrap allows (turrets first), then hold the square in front of the door
+    const N = S.night;
+    if (N && !down && !N.result) {
+      if (N.phase === 'build' || (!e && N.scrap >= 40)) {
+        const pri = { turret: 0, fire: 1, mirror: 2, float: 3, silence: 4, barrier: 5 };
+        const pd = N.pads.filter((q) => !q.built && N.B[q.kind].cost <= N.scrap).sort((a, c) => pri[a.kind] - pri[c.kind] || Math.hypot(a.p[0] - b.p[0], a.p[2] - b.p[2]) - Math.hypot(c.p[0] - b.p[0], c.p[2] - b.p[2]))[0];
+        if (pd) { goal = pd.p; if (Math.hypot(pd.p[0] - b.p[0], pd.p[2] - b.p[2]) < 1.4) inp.use = (this.t * 4 | 0) % 2 === 0; }
+        else if (N.phase === 'build') { goal = N.door.p; if (Math.hypot(N.door.p[0] - b.p[0], N.door.p[2] - b.p[2]) < 4) inp.use = (this.t * 4 | 0) % 2 === 0; }
+      } else if (!e) { if (!this.goal || Math.hypot(this.goal[0] - b.p[0], this.goal[2] - b.p[2]) < 2) this.goal = S.nav.randomNear([0, 0, 12], 9, S.rng) || [0, 0, 12]; goal = this.goal; }
+    }
     if (!goal) {
       // pickups first, then wander between marks
       const pk = S.pickups.find((k) => Math.hypot(k.p[0] - b.p[0], k.p[2] - b.p[2]) < 14);

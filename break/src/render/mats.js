@@ -49,6 +49,8 @@ function wetten(m, baseCol, baseRough, bumpH, bumpS) {
 }
 
 const BUILD = {
+  // a near facade with a room behind every window (interior mapping, see interiorWindows below)
+  facade() { const m = std({ roughness: 0.9, metalness: 0 }); const I = interiorWindows({ dayK: 0, glow: 2.4, cellW: 2.6, cellH: 3.3 }); m.colorNode = I.color; m.emissiveNode = I.emissive; m.roughnessNode = I.rough; m.metalnessNode = I.metal; return m; },
   asphalt() {
     const n = mx_fractal_noise_float(N3(0.6), 4, 2.0, 0.5).mul(0.5).add(0.5);
     const grit = mx_noise_float(N3(14)).mul(0.5).add(0.5);

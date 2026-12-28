@@ -89,13 +89,13 @@ export class Hud {
     const E = this.e.end; E.className = 'end on';
     const mm = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
     const D = DISTRICTS[st.level] || DISTRICTS.d1, EN = st.ending && ENDINGS[st.ending];
-    const head = EN ? `<small>النهاية</small><b>${EN.t}</b>` : `<small>انتهى ${D.n}: ${D.name}</small><b>القاعدة انكسرت</b>`;
-    const nx = EN ? `<div class="nx">${EN.d}</div>` : `<div class="nx">سرقت قاعدة <b>${D.rule}</b>. ${D.use}</div>`;
+    const head = st.head || (EN ? `<small>النهاية</small><b>${EN.t}</b>` : `<small>انتهى ${D.n}: ${D.name}</small><b>القاعدة انكسرت</b>`);
+    const nx = st.nx ? `<div class="nx">${st.nx}</div>` : EN ? `<div class="nx">${EN.d}</div>` : `<div class="nx">سرقت قاعدة <b>${D.rule}</b>. ${D.use}</div>`;
     E.innerHTML = `<div class="in">${head}
       <div class="st"><div><i>${mm(st.time)}</i>الوقت</div><div><i>${st.kills}</i>نسخة محطّمة</div><div><i>${st.deaths}</i>سقطة</div><div><i>${st.combos}</i>تركيبة</div></div>
       ${nx}
-      <div class="btns">${cb.next ? '<button class="main" id="e-next">الحيّ التالي</button>' : ''}<button ${cb.next ? '' : 'class="main"'} id="e-again">العب مجددًا</button><button id="e-menu">القائمة الرئيسية</button></div></div>`;
-    if (cb.next) E.querySelector('#e-next').onclick = cb.next;
+      <div class="btns">${cb.base ? `<button class="main" id="e-base">${cb.baseLabel || 'إلى المقر'}</button>` : ''}${cb.next ? `<button ${cb.base ? '' : 'class="main"'} id="e-next">${cb.nextLabel || 'الحيّ التالي'}</button>` : ''}<button ${cb.next || cb.base ? '' : 'class="main"'} id="e-again">${cb.againLabel || 'العب مجددًا'}</button><button id="e-menu">القائمة الرئيسية</button></div></div>`;
+    if (cb.next) E.querySelector('#e-next').onclick = cb.next; if (cb.base) E.querySelector('#e-base').onclick = cb.base;
     E.querySelector('#e-again').onclick = cb.again; E.querySelector('#e-menu').onclick = cb.menu;
   }
   feed(html, cls = '') { const d = el('div', 'f ' + cls, html); this.e.feed.prepend(d); setTimeout(() => d.classList.add('out'), 1800); setTimeout(() => d.remove(), 2400); while (this.e.feed.children.length > 4) this.e.feed.lastChild.remove(); }
@@ -148,9 +148,10 @@ export class Hud {
   }
 }
 Hud.prototype.updateMission = function (dt, P, cam) {
-  const M = this.sim.mission; if (!M) return;
+  const M = this.sim.mission;
   // subtitles fade out one by one
   let ch = false; for (const s of this.subs) s.t += dt; while (this.subs.length && this.subs[0].t > this.subs[0].dur) { this.subs.shift(); ch = true; } if (ch) this.drawSubs();
+  if (!M) { const pr = this.extPrompt || ''; if (pr !== this.lastPr) { this.e.prompt.textContent = pr; this.e.prompt.className = 'prompt' + (pr ? ' on' : ''); this.lastPr = pr; } return; }
   this.cardT -= dt; if (this.cardT <= 0 && this.e.card.classList.contains('on')) this.e.card.className = 'card';
   // cine title card
   if (this.cineC) { this.cineT += dt; const c = this.cineC.card, ct = this.e.cine.querySelector('.ct'); if (c) { ct.querySelector('b').textContent = c.title; ct.querySelector('small').textContent = c.sub || ''; ct.className = 'ct' + (c.pos === 'top' ? ' top' : '') + (this.cineT > c.at && this.cineT < c.at + c.dur ? ' on' : ''); } }
@@ -180,6 +181,7 @@ Hud.prototype.updateMission = function (dt, P, cam) {
   if (P.zip) pr = 'مسافة: اقفز عن الحبل';
   else if (M.zips?.some((m) => (m.p[0] - P.body.p[0]) ** 2 + (m.p[2] - P.body.p[2]) ** 2 < 9 && Math.abs(P.body.p[1] - m.p[1]) < 2.5)) pr = 'اقترب من الحبل لتنزلق';
   else if (M.elevs?.some((E) => !E.v && (E.m.p[0] - P.body.p[0]) ** 2 + (E.m.p[2] - P.body.p[2]) ** 2 < 4 && Math.abs(P.body.p[1] - E.y) < 1)) pr = 'المصعد يتحرك حين تقف عليه';
+  if (!pr && this.extPrompt) pr = this.extPrompt;
   if (pr !== this.lastPr) { this.e.prompt.textContent = pr; this.e.prompt.className = 'prompt' + (pr ? ' on' : ''); this.lastPr = pr; }
 };
 function iconFor(id) {

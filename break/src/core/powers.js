@@ -20,7 +20,8 @@ export function cast(sim, P, id) {
   if (!S || !S.owned) { sim.emit({ t: 'nopower', who: P.id, id }); return false; }
   if (S.cd > 0) { sim.emit({ t: 'cooldown', who: P.id, id }); return false; }
   const durMult = P.ups.has('longrule') ? 1.4 : 1;
-  S.cd = def.cooldown;
+  // two rules (upgrade): the first cast leaves a quick second one; the second pays the full wait
+  if (P.ups.has('double') && !S.dbl) { S.cd = 0.5; S.dbl = true; } else { S.cd = def.cooldown; S.dbl = false; }
   const b = P.body, eye = [b.p[0], b.p[1] + b.eye, b.p[2]], d = aimDir(b.yaw, b.pitch);
   let at = eye;
   if (def.range) {

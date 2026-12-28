@@ -6,15 +6,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, uniform, vec3, vec4, float, mix, smoothstep, color, mx_worley_noise_float, mx_noise_float, oneMinus, positionWorld, step, time, sin, max, hash, screenCoordinate, normalView, positionView } from 'three/tsl';
 
 // bone: [name, parent, offset from parent]
-const BONES = [
+export const BONES = [
   ['root', -1, [0, 0, 0]], ['hips', 0, [0, 0.95, 0]], ['spine', 1, [0, 0.14, 0]], ['chest', 2, [0, 0.24, 0]], ['neck', 3, [0, 0.21, 0]], ['head', 4, [0, 0.09, 0]],
   ['armR', 3, [0.2, 0.15, 0]], ['foreR', 6, [0, -0.29, 0]], ['handR', 7, [0, -0.26, 0]],
   ['armL', 3, [-0.2, 0.15, 0]], ['foreL', 9, [0, -0.29, 0]], ['handL', 10, [0, -0.26, 0]],
   ['thighR', 1, [0.1, -0.04, 0]], ['shinR', 12, [0, -0.44, 0]], ['footR', 13, [0, -0.43, 0]],
   ['thighL', 1, [-0.1, -0.04, 0]], ['shinL', 15, [0, -0.44, 0]], ['footL', 16, [0, -0.43, 0]],
 ];
-const BI = Object.fromEntries(BONES.map((b, i) => [b[0], i]));
-const bindPos = []; BONES.forEach(([, p, o], i) => { bindPos[i] = p < 0 ? o : [bindPos[p][0] + o[0], bindPos[p][1] + o[1], bindPos[p][2] + o[2]]; });
+export const BI = Object.fromEntries(BONES.map((b, i) => [b[0], i]));
+export const bindPos = []; BONES.forEach(([, p, o], i) => { bindPos[i] = p < 0 ? o : [bindPos[p][0] + o[0], bindPos[p][1] + o[1], bindPos[p][2] + o[2]]; });
 
 // The body modelled in Blender (tools/blender/clone.py -> assets/models/clone.glb): parts named "<bone>__<part>",
 // already in bind pose. Loaded once at boot; if it fails, the clones are built from primitives as before.

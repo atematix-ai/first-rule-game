@@ -18,6 +18,7 @@ export const ENDINGS = {
 export function load() {
   let s = null; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { }
   s ||= { open: ['d1'], done: {}, endings: [] };
+  s.bank ??= 0; s.ups ??= []; s.nights ??= {}; s.scrap ??= 0; s.heard ??= [];
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('unlock')) s.open = [...ORDER];
   return s;
 }
@@ -31,5 +32,24 @@ export function finish(level, st) {
   if (st.ending && !s.endings.includes(st.ending)) s.endings.push(st.ending);
   s.last = nx || level; save(s); return s;
 }
+// shards carried home from a district or a night (the upgrade currency) and scrap (for the night's defences)
+export function bankShards(n, scrap = 0) { const s = load(); s.bank += Math.max(0, Math.round(n)); s.scrap += Math.max(0, Math.round(scrap)); save(s); return s; }
+// buy an upgrade node: enough shards, and every node it needs already owned
+export function buy(node) {
+  const s = load(); if (s.ups.includes(node.id) || s.bank < node.cost || !(node.req || []).every((r) => s.ups.includes(r))) return false;
+  s.bank -= node.cost; s.ups.push(node.id); save(s); return true;
+}
+// nights: night n opens once district n is done (n = 1..4); done[n] = best result
+export const NIGHTS = {
+  1: { name: 'الشارع النائم', d: 'ضباب كثيف. نسخ سريعة، وثقيلة واحدة.' },
+  2: { name: 'ليلة الجرس', d: 'كل برج يطلق النار يستدعي موجة زائدة. ألغام الصمت تُسكته.' },
+  3: { name: 'ليلة الطفو', d: 'الجاذبية تنقطع، والنسخ تهبط من السماء، والحواجز تطير.' },
+  4: { name: 'ليلة المرايا', d: 'النسخ تردّ ضربات الأبراج، وأشباح أصدقائك تقاتلك.' },
+};
+export function nightOpen(n, s = load()) { return !!s.done['d' + n]; }
+export function pendingNight(s = load()) { for (let n = 1; n <= 4; n++) if (nightOpen(n, s) && !s.nights[n]?.won) return n; return 0; }
+export function finishNight(n, st) { const s = load(); const won = !!st.won; if (won || !s.nights[n]) s.nights[n] = { won, door: st.door, at: Date.now() }; save(s); return s; }
 // the district the "continue" button opens
+export function heard(id) { const s = load(); if (!s.heard.includes(id)) { s.heard.push(id); save(s); } }
+export function stage(s = load()) { return ORDER.filter((d) => s.done[d]).length; }
 export function next(s = load()) { if (!Object.keys(s.done).length) return 'd1'; return s.last && s.open.includes(s.last) ? s.last : s.open[s.open.length - 1] || 'd1'; }

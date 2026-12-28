@@ -1,0 +1,229 @@
+{
+ "id": "night",
+ "name": "الليلة",
+ "_doc": "الدفاع الليلي في الساحة قدّام السينما. build = تكلفة كل برج أو فخ بالخردة وأرقامه. nights = الأربع ليالي: الحدث، والشكل، والخردة في الأول، والموجات. الأماكن ثابتة في core/gen/base.js (b_plaza).",
+ "look": {
+  "sky": "night_rain",
+  "backdrop": "ring",
+  "wet": 1
+ },
+ "buildTime": 40,
+ "door": {
+  "hp": 1500
+ },
+ "build": {
+  "turret": {
+   "cost": 40,
+   "hp": 260,
+   "range": 19,
+   "rate": 0.3,
+   "dmg": 5,
+   "name": "برج"
+  },
+  "fire": {
+   "cost": 25,
+   "r": 2.6,
+   "burn": 3,
+   "cd": 6,
+   "name": "فخ نار"
+  },
+  "silence": {
+   "cost": 25,
+   "r": 6,
+   "dur": 7,
+   "cd": 14,
+   "name": "لغم صمت"
+  },
+  "float": {
+   "cost": 30,
+   "r": 3.4,
+   "cd": 8,
+   "dur": 3.5,
+   "name": "فخ طفو"
+  },
+  "mirror": {
+   "cost": 35,
+   "hp": 420,
+   "name": "جدار مرآة"
+  },
+  "barrier": {
+   "cost": 15,
+   "hp": 340,
+   "name": "حاجز"
+  }
+ },
+ "nights": {
+  "1": {
+   "event": "fog",
+   "name": "الشارع النائم",
+   "scrap": 95,
+   "look": {
+    "fogDensity": 0.03,
+    "rain": true
+   },
+   "waves": [
+    {
+     "runner": 14
+    },
+    {
+     "runner": 18,
+     "crawler": 4,
+     "brute": 1
+    },
+    {
+     "runner": 20,
+     "crawler": 4,
+     "brute": 2
+    },
+    {
+     "runner": 24,
+     "crawler": 6,
+     "brute": 3
+    }
+   ]
+  },
+  "2": {
+   "event": "bell",
+   "name": "ليلة الجرس",
+   "scrap": 150,
+   "look": {
+    "sky": "opera_night",
+    "rain": false,
+    "wet": 0
+   },
+   "waves": [
+    {
+     "runner": 12,
+     "gunner": 4
+    },
+    {
+     "runner": 16,
+     "gunner": 5,
+     "caller": 1
+    },
+    {
+     "runner": 18,
+     "gunner": 6,
+     "brute": 1
+    },
+    {
+     "runner": 20,
+     "gunner": 6,
+     "caller": 2,
+     "brute": 1
+    },
+    {
+     "runner": 24,
+     "gunner": 7,
+     "caller": 2,
+     "brute": 2
+    }
+   ]
+  },
+  "3": {
+   "event": "float",
+   "name": "ليلة الطفو",
+   "scrap": 140,
+   "rule": {
+    "id": "lowgrav",
+    "grav": 0.5
+   },
+   "look": {
+    "sky": "night_rain",
+    "rain": false,
+    "wet": 0
+   },
+   "waves": [
+    {
+     "runner": 12,
+     "wasp": 4,
+     "crawler": 3
+    },
+    {
+     "runner": 16,
+     "wasp": 5,
+     "gunner": 4,
+     "brute": 1
+    },
+    {
+     "runner": 18,
+     "wasp": 6,
+     "gunner": 5,
+     "brute": 2,
+     "crawler": 4
+    },
+    {
+     "runner": 20,
+     "wasp": 6,
+     "gunner": 5,
+     "brute": 3
+    },
+    {
+     "runner": 24,
+     "wasp": 8,
+     "gunner": 6,
+     "brute": 3,
+     "crawler": 5
+    }
+   ]
+  },
+  "4": {
+   "event": "mirror",
+   "name": "ليلة المرايا",
+   "scrap": 260,
+   "look": {
+    "sky": "core",
+    "rain": false,
+    "wet": 0
+   },
+   "waves": [
+    {
+     "runner": 14,
+     "gunner": 4,
+     "shield": 2
+    },
+    {
+     "runner": 16,
+     "gunner": 5,
+     "phantom": 2
+    },
+    {
+     "runner": 18,
+     "gunner": 5,
+     "twin": 1,
+     "brute": 1
+    },
+    {
+     "runner": 20,
+     "gunner": 6,
+     "twin": 2,
+     "brute": 1,
+     "shield": 2
+    },
+    {
+     "runner": 22,
+     "gunner": 6,
+     "twin": 2,
+     "brute": 2,
+     "phantom": 2
+    }
+   ]
+  }
+ },
+ "spaces": [
+  {
+   "id": "plaza",
+   "gen": "b_plaza",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "size": {
+    "w": 34,
+    "d": 40
+   },
+   "defend": true
+  }
+ ]
+}

@@ -156,3 +156,30 @@ kbd{display:inline-block;min-width:24px;padding:2px 6px;margin:0 2px;border:1px 
 .rb.on{opacity:1}.rb .rbm{height:4px;background:rgba(255,255,255,.15);margin-top:6px;border-radius:2px;overflow:hidden}.rb .rbm i{display:block;height:100%;width:0;background:currentColor}
 .rb.r_still{border-color:#ff5a1f;color:#ffd2b8}.rb.r_sound{border-color:#d9b25a;color:#f4dfa8}.rb.r_lowgrav{border-color:#7fd8ff;color:#cdefff}.rb.r_reflect{border-color:#9fd6ea;color:#e6f6ff}
 .rb.flash{animation:rbf .6s 3}@keyframes rbf{50%{background:rgba(255,255,255,.35)}}
+/* upgrade tree */
+.tree { width: min(920px, 94vw); }
+.tree .bank { margin: 6px 0 12px; opacity: .85 }
+.tree .bank b { color: #ffd27a; font-size: 1.3em }
+.tree .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px }
+.tree .col { display: flex; flex-direction: column; gap: 8px }
+.tree .bh { font-weight: 700; color: #ffb35c; border-bottom: 1px solid #ffffff22; padding-bottom: 4px; margin-bottom: 2px }
+.tree .node { display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 8px; border: 1px solid #ffffff22; background: #ffffff0d; color: #ddd; cursor: pointer; font: inherit; text-align: right }
+.tree .node .ct { opacity: .8; font-variant-numeric: tabular-nums }
+.tree .node.own { background: #2e6b3b55; border-color: #6fd08a; color: #e9ffe9 }
+.tree .node.can { border-color: #ffd27a; box-shadow: 0 0 12px #ffb35c44; color: #fff }
+.tree .node.poor { opacity: .7 }
+.tree .node.lock { opacity: .35; cursor: default }
+.tree .tip { min-height: 2.6em; margin-top: 12px; padding: 8px 10px; background: #00000055; border-radius: 6px; line-height: 1.5 }
+/* the night panel */
+.nightp { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); min-width: 340px; text-align: center; color: #f4ead8; font-family: inherit; pointer-events: none; text-shadow: 0 1px 4px #000; }
+.nightp .nt small { display: block; font-size: 12px; letter-spacing: .1em; color: #c8b48a; }
+.nightp .nt b { font-size: 22px; }
+.nightp .ph { font-size: 14px; margin: 4px 0 6px; color: #e8dcc0; }
+.nightp .door, .nightp .noise { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 12px; margin: 3px 0; }
+.nightp .door i, .nightp .noise i { display: block; width: 240px; height: 8px; background: #0008; border: 1px solid #fff3; border-radius: 4px; overflow: hidden; }
+.nightp .door u { display: block; height: 100%; background: linear-gradient(90deg, #c84a2a, #f0b060); transition: width .15s; }
+.nightp .door.hit i { border-color: #ff6a3a; box-shadow: 0 0 10px #ff4a1a; }
+.nightp .noise u { display: block; height: 100%; background: linear-gradient(90deg, #5ab0ff, #ff5a8a); }
+.nightp .sc { font-size: 15px; color: #ffd890; margin-top: 4px; }
+.nightp .sc.no { color: #ff5a4a; }
+.nightp .ev { font-size: 12px; color: #b8a888; margin-top: 4px; max-width: 420px; margin-inline: auto; }

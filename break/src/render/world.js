@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { color, vec3, vec2, float, mix, smoothstep, normalWorld, positionWorld, floor, fract, mx_noise_float, mx_fractal_noise_float, step, uniform, time, sin, uv, abs, max, oneMinus, positionLocal, vertexColor, texture, hash, instanceIndex, normalize, length, atan, clamp } from 'three/tsl';
+import { cameraPosition, color, vec3, vec2, float, mix, smoothstep, normalWorld, positionWorld, floor, fract, mx_noise_float, mx_fractal_noise_float, step, uniform, time, sin, uv, abs, max, oneMinus, positionLocal, vertexColor, texture, hash, instanceIndex, normalize, length, atan, clamp } from 'three/tsl';
 import { mat, glowMat, glowVC, ENV, interiorWindows } from './mats.js';
 import { DECO, Kit, NeonAtlas, signDeco } from './decos.js';
 import { SKIES, buildSkyPreset } from './skies.js';
@@ -12,7 +12,8 @@ import { DECO2 } from './decos2.js';
 import { DECO3 } from './decos3.js';
 import { DECO4 } from './decos4.js';
 import { DECO5 } from './decos5.js';
-Object.assign(DECO, DECO2, DECO3, DECO4, DECO5);
+import { DECO6 } from './decos6.js';
+Object.assign(DECO, DECO2, DECO3, DECO4, DECO5, DECO6);
 
 function wedge(w, h, d) {
   // triangular prism: bottom at -h/2, rising along +z
@@ -120,6 +121,13 @@ export class WorldView {
     else if (k === 'neon') { m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); m.colorNode = vertexColor().xyz.mul(texture(this.atlas.tex).a.mul(5)).mul(brokenFlicker()); }
     else if (k === 'neonsoft') { m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }); m.colorNode = vertexColor().xyz.mul(1.6); m.opacityNode = texture(this.atlas.tex).a; }
     else if (k === 'fire') m = fireMat();
+    else if (k === 'shaft') { // a light shaft: additive, bright where you look across it, faint edge-on, dust drifting through
+      m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+      const v = positionWorld.sub(cameraPosition).normalize(), across = normalWorld.dot(v).abs();
+      const dust = mx_fractal_noise_float(positionWorld.mul(0.9).add(vec3(time.mul(0.05), time.mul(0.12), 0)), 3, 2, 0.5).mul(0.5).add(0.55);
+      const along = smoothstep(0.0, 0.25, uv().y).mul(smoothstep(1.0, 0.8, uv().y)); // fades at the lamp (no bar of light at the apex) and at the far end
+      m.colorNode = vertexColor().xyz.mul(across.pow(2.2)).mul(dust).mul(along).mul(0.16);
+    }
     else m = mat(k);
     return (this.mcache[k] = m);
   }
@@ -149,7 +157,7 @@ export class WorldView {
       (gparts[name] ||= []).push({ g: geo, m: b.mat, off: b.off });
     }
     for (const [k, list] of Object.entries(buckets)) {
-      const mesh = new THREE.Mesh(mergeGeometries(list), this.dmat(k)); mesh.castShadow = !['glow', 'neon', 'neonsoft', 'fire', 'face', 'fabric'].includes(k); mesh.receiveShadow = true; this.root.add(mesh);
+      const mesh = new THREE.Mesh(mergeGeometries(list), this.dmat(k)); mesh.castShadow = !['glow', 'neon', 'neonsoft', 'fire', 'face', 'fabric', 'shaft'].includes(k); mesh.receiveShadow = true; this.root.add(mesh);
     }
     for (const [name, parts] of Object.entries(gparts)) {
       const box = new THREE.Box3(); for (const p of parts) { p.g.computeBoundingBox(); box.union(p.g.boundingBox); }

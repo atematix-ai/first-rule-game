@@ -140,7 +140,7 @@ function think(sim, e, dt) {
     return;
   }
   if (e.alertT < 0) { e.want = [0, 0]; return; } // reaction delay
-  let T = sim.player(e.target);
+  let T = e.tgtS && sim.night ? sim.night.structTarget(e) : sim.player(e.target);
   if (!T || !T.alive || T.down) {
     T = nearestPlayer(sim, e.body.p); e.target = T?.id;
     if (!T) { // nobody to hunt (all players dead/respawning): keep pacing, never stand still

@@ -152,6 +152,7 @@ export function nearestPlayer(sim, p, needLos = false) {
 
 // Damage to a player. from: world position of the source (for direction indicator)
 export function damagePlayer(sim, P, dmg, from, info = {}) {
+  if (P.isStruct) return sim.night?.hitStruct(P.s, dmg, from);
   if (!P.alive || P.down || P.invuln > 0 || sim.opts.god) return;
   dmg *= sim.mods.enemyDmg * ((P.mercyT || 0) > 0 ? 0.5 : 1) * ((P.guardT || 0) > sim.time ? 0.4 : 1);
   P.hp -= dmg; P.regenT = 0; P.hurtT = 0;

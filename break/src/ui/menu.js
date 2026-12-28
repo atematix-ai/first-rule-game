@@ -8,7 +8,7 @@ export class Menu {
       <div class="menu" id="m-title">
         <div class="logo"><div class="t">القاعدة الأولى</div><div class="s">اكسرها</div></div>
         <div class="tag">النظام وضع قاعدة لكل حيّ. اقتل صاحبها، واسرقها، واستعملها سلاحًا.</div>
-        <div class="btns"><button id="b-d1" class="main">ابدأ — الحيّ الأول: السوق</button><div class="dist" id="b-dist"></div><button id="b-play">ساحة التدريب</button><button id="b-set">الإعدادات</button><button id="b-keys">التحكم</button></div>
+        <div class="btns"><button id="b-d1" class="main">ابدأ — الحيّ الأول: السوق</button><button id="b-tree" class="hidden">شجرة التطوير</button><div class="dist" id="b-dist"></div><button id="b-play">ساحة التدريب</button><button id="b-set">الإعدادات</button><button id="b-keys">التحكم</button></div>
         <div class="foot">نسخة المرحلة 5: الأحياء الخمسة، والزعماء الخمسة، وثلاث نهايات. التقدّم يُحفظ في هذا المتصفح.</div>
       </div>
       <div class="menu hidden" id="m-pause"><div class="h">متوقف</div><div class="btns"><button id="b-resume" class="main">تابع</button><button id="b-set2">الإعدادات</button><button id="b-keys2">التحكم</button><button id="b-quit">القائمة</button></div></div>
@@ -39,6 +39,7 @@ export class Menu {
     const click = () => ctx.audio.play?.('ui_click', null, { vol: 0.4 });
     $('b-play').onclick = () => { click(); this.onPlay?.({ level: 'arena' }); };
     $('b-d1').onclick = () => { click(); this.onPlay?.({ level: this.cont || 'd1' }); };
+    $('b-tree').onclick = () => { click(); this.onTree?.(); };
     this.click = click; this.refresh();
     $('b-resume').onclick = () => { click(); this.onResume?.(); };
     $('b-quit').onclick = () => { click(); this.onQuit?.(); };
@@ -58,6 +59,8 @@ export class Menu {
   refresh() {
     const s = SAVE.load(), nx = SAVE.next(s), D = SAVE.DISTRICTS[nx], started = Object.keys(s.done).length > 0;
     this.cont = nx; const b = document.getElementById('b-d1'); b.textContent = `${started ? 'تابع' : 'ابدأ'} — ${D.n}: ${D.name}`;
+    if (SAVE.stage(s) >= 1 && !this.inBase) { this.cont = 'base'; const n = SAVE.pendingNight(s); b.textContent = `تابع — المقر: سينما النصر${n ? ' · الليلة ' + n + ' تنتظر' : ''}`; }
+    document.getElementById('b-tree').classList.toggle('hidden', SAVE.stage(s) < 1 && !s.bank);
     const row = document.getElementById('b-dist'); row.innerHTML = '';
     for (const id of SAVE.ORDER) {
       const d = SAVE.DISTRICTS[id], open = s.open.includes(id), k = document.createElement('button');

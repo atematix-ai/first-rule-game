@@ -10,6 +10,8 @@ import { stepEnemies, squadDirector, spawnEnemy } from './enemies.js';
 import { makePowers, stepPowers, stepZones, stepDistrictRule, explode, checkCombos } from './powers.js';
 import { ArenaDirector } from './director.js';
 import { Mission } from './mission.js';
+import { stepUps } from './upgrades.js';
+import { NightDirector } from './night.js';
 import * as C from './combat.js';
 
 export class Sim {
@@ -23,7 +25,12 @@ export class Sim {
     this.W = Object.fromEntries(data.weapons.list.map((w) => [w.id, w]));
     this.P_burn = data.powers.list.find((p) => p.id === 'burn');
     this.P_float = data.powers.list.find((p) => p.id === 'float');
-    const L = data.levels[opts.level || 'arena'];
+    let L = data.levels[opts.level || 'arena'];
+    // the base grows with progress (stage = districts done); a night picks its event and look
+    if (L.base || L.nights) {
+      const nt = L.nights?.[opts.night || 1];
+      L = { ...L, ...(nt ? { look: { ...L.look, ...nt.look }, rule: nt.rule || L.rule } : {}), spaces: L.spaces.map((s) => ({ ...s, stage: opts.stage ?? 4, night: opts.night || 1 })) };
+    }
     this.level = buildLevel(this.world, L, String(opts.seed || 1));
     let bmin = [1e9, 1e9, 1e9], bmax = [-1e9, -1e9, -1e9];
     for (const s of this.level.spaces) for (let i = 0; i < 3; i++) { bmin[i] = Math.min(bmin[i], s.bounds.min[i]); bmax[i] = Math.max(bmax[i], s.bounds.max[i]); }
@@ -37,6 +44,7 @@ export class Sim {
     this.setMods();
     this.director = L.arena ? new ArenaDirector(this, L.arena) : null;
     this.mission = L.spaces.some((s) => s.beats) ? new Mission(this, this.level) : null;
+    this.night = L.nights ? new NightDirector(this, L, opts.night || 1) : null;
   }
   setMods() {
     const B = this.D.balance, d = B.difficulty[this.opts.difficulty || 'normal'], n = Math.max(1, Math.min(4, this.players.length));
@@ -92,6 +100,7 @@ export class Sim {
     this.stepPickups(dt);
     this.director?.step(dt);
     this.mission?.step(dt);
+    this.night?.step(dt);
     for (const P of this.players) saveHeld(P.body, P.inp || {});
   }
   stepPlayer(P, dt) {
@@ -111,6 +120,7 @@ export class Sim {
     }
     if (!P.zip) stepMover(P.body, inp, this.M, this.world, dt, this.ev, P.id);
     if (P.body.fellOut) { P.body.fellOut = false; C.damagePlayer(this, P, 25, P.body.p); this.placeAt(P, this.checkpoint); }
+    stepUps(this, P, inp, dt);
     stepWeapons(this, P, inp, dt);
     stepPowers(this, P, inp, dt);
     // regen
