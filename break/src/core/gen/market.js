@@ -34,13 +34,13 @@ function streetWalls(A, rng, pts, half, o = {}) {
         const off = half + depth / 2 + rec;
         const cx = ax + ux * mid + nx * off, cz = az + uz * mid + nz * off;
         const h = rng.range(hMin, hMax);
-        A.box(cx, h / 2, cz, depth, h, len + 0.02, mat, { yaw, shade: rng.next() });
+        A.box(cx, h / 2, cz, depth, h, len + 0.02, mat === 'plaster' && h >= 7 ? 'plasterwin' : mat, { yaw, shade: rng.next() });
         const fx = ax + ux * mid + nx * (half + rec), fz = az + uz * mid + nz * (half + rec); // facade centre on the street
         const fyaw = Math.atan2(-nx, -nz); // facing the street
         if (rng.chance(0.55)) A.deco('shutter', fx, 0, fz, { yaw: fyaw, w: Math.min(3.2, len - 0.8), h: 2.6, col: rng.int(0, 4) });
         if (rng.chance(0.5)) A.deco('balcony', fx, rng.pick([3.6, 4.2]), fz, { yaw: fyaw, w: Math.min(2.8, len - 1) });
         if (rng.chance(0.45)) A.deco('ac', fx + ux * rng.range(-1, 1), rng.range(2.6, 7), fz, { yaw: fyaw });
-        if (rng.chance(0.4)) A.deco('window', fx, rng.range(5.5, 8), fz, { yaw: fyaw, lit: rng.chance(0.4) });
+        if (mat !== 'plaster' && rng.chance(0.4)) A.deco('window', fx, rng.range(5.5, 8), fz, { yaw: fyaw, lit: rng.chance(0.4) });
         if (o.neon && rng.chance(0.35)) A.deco('neon', fx + nx * -0.05, rng.range(3.2, 5.5), fz + nz * -0.05, { yaw: fyaw, text: rng.pick(o.neon), col: rng.pick(['#3ef2ff', '#ff3ea5', '#ffe14a', '#7dff6a']) });
         t += len;
       }

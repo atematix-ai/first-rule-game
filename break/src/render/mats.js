@@ -4,12 +4,24 @@
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, positionWorld, normalWorld, positionView, normalView, faceDirection, mx_noise_float,
   mx_fractal_noise_float, mx_worley_noise_float, floor, fract, abs, mix, smoothstep, step, max, min, select, sin, uniform,
-  color, time, length, clamp, pow, dot, cameraPosition, positionLocal, normalLocal, uv, oneMinus, vertexColor, hash, exp } from 'three/tsl';
+  color, time, length, clamp, pow, dot, cameraPosition, positionLocal, normalLocal, uv, oneMinus, vertexColor, hash, exp, fwidth } from 'three/tsl';
 
 // Screen-derivative bump from any procedural height value (view-space normal out)
 export const procBump = Fn(([h, s]) => {
   const dHdxy = vec2(h.dFdx(), h.dFdy()).mul(s);
   const vSigmaX = positionView.dFdx().normalize(), vSigmaY = positionView.dFdy().normalize(), vN = normalView;
+  const R1 = vSigmaY.cross(vN), R2 = vN.cross(vSigmaX);
+  const fDet = vSigmaX.dot(R1).mul(faceDirection);
+  const vGrad = fDet.sign().mul(dHdxy.x.mul(R1).add(dHdxy.y.mul(R2)));
+  return fDet.abs().mul(vN).sub(vGrad).normalize();
+});
+
+// Bump in real units on top of a given (already perturbed) view normal: h is a height in metres (times s),
+// and the screen derivatives are not normalised, so a 2 mm pore tilts the normal like a 2 mm pore would
+// whatever the distance (Mikkelsen's surface-gradient bump). Used by the fine detail of upgrade 2.
+export const procBumpOn = Fn(([h, s, vN]) => {
+  const dHdxy = vec2(h.dFdx(), h.dFdy()).mul(s);
+  const vSigmaX = positionView.dFdx(), vSigmaY = positionView.dFdy();
   const R1 = vSigmaY.cross(vN), R2 = vN.cross(vSigmaX);
   const fDet = vSigmaX.dot(R1).mul(faceDirection);
   const vGrad = fDet.sign().mul(dHdxy.x.mul(R1).add(dHdxy.y.mul(R2)));
@@ -24,6 +36,132 @@ export const wuv = Fn(() => {
 });
 
 const N3 = (s) => positionWorld.mul(s);
+import { defineUp } from './upgrades.js';
+
+// ---- Upgrade 1: procedural noise at three sizes (switch 'noise') -----------------------------------------
+// Broad patches (~7 m), medium variation (~1 m) and fine grain (~4 cm), all in world metres so every surface
+// gets the same real-world scale. Each family of materials uses it its own way (floors scuff, walls get grime
+// blotches, paint fades, metal oxidises, fabric fades), and the fine grain fades out with distance so it never
+// shimmers. Mixed in by a 0/1 uniform: off = the material exactly as before.
+const U_NOISE = defineUp('noise', '1 · Procedural noise', { desc: 'Three-size colour and wear variation on large surfaces' });
+const NOISE_OF = { asphalt: 'floor', tile: 'floor', deck: 'floor', stone: 'floor', roofslab: 'floor', rubble: 'floor', carpet: 'soft',
+  concrete: 'wall', brick: 'wall', plaster: 'wall', plasterwin: 'wall', steel: 'metal', metal: 'metal', ribbed: 'metal',
+  container: 'paint', paint: 'paint', paintd: 'paint', paintm: 'paint', wood: 'wood', crate: 'wood', roofwood: 'wood',
+  velvet: 'soft', fabric: 'soft', awning: 'soft', marble: 'polish', sterile: 'polish', panel: 'polish', subway: 'polish', gold: 'polish', dialface: 'polish' };
+const NOISE_P = { // brightness swing of each size (broad, medium, fine), warm/cool drift of the broad patches, kind of wear
+  floor: [0.26, 0.13, 0.1, 0.05, 'scuff'], wall: [0.24, 0.12, 0.08, 0.06, 'grime'], paint: [0.2, 0.09, 0.06, 0.04, 'fade'],
+  metal: [0.2, 0.1, 0.07, 0.05, 'oxide'], wood: [0.22, 0.11, 0.07, 0.05, 'fade'], soft: [0.2, 0.09, 0.09, 0.03, 'fade'], polish: [0.08, 0.04, 0.02, 0.02, ''],
+};
+const lum3 = (c) => vec3(dot(c, vec3(0.2126, 0.7152, 0.0722)));
+function surfaceNoise(col, [b, md, f, hue, wear]) {
+  const p = positionWorld;
+  const B = mx_noise_float(p.mul(0.14)).mul(0.5).add(0.5);                // broad patches
+  const M = mx_noise_float(p.mul(1.1).add(17.3)).mul(0.5).add(0.5);       // medium variation
+  const fk = oneMinus(smoothstep(6, 22, length(p.sub(cameraPosition))));  // fine grain only up close
+  const F = mx_noise_float(p.mul(26).add(41.7)).mul(fk);                  // fine grain (-1..1)
+  const k = float(1).add(B.sub(0.5).mul(b * 2)).add(M.sub(0.5).mul(md * 2)).add(F.mul(f));
+  let c = col.mul(k).mul(mix(vec3(1 + hue, 1, 1 - hue), vec3(1 - hue, 1, 1 + hue), B));
+  const W = B.mul(0.55).add(M.mul(0.45));
+  if (wear === 'scuff') c = mix(c, lum3(c).mul(1.18), smoothstep(0.55, 0.85, W).mul(0.45));          // pale scuffed paths
+  if (wear === 'grime') c = c.mul(oneMinus(smoothstep(0.56, 0.88, W).mul(0.3)));                    // dark grime blotches
+  if (wear === 'fade') c = mix(c, mix(lum3(c), c, 0.6).mul(1.12), smoothstep(0.55, 0.9, B).mul(0.4)); // sun-faded areas
+  if (wear === 'oxide') c = mix(c, c.mul(vec3(1.05, 0.84, 0.68)), smoothstep(0.6, 0.9, W).mul(0.5));  // warm oxidised patches
+  return c;
+}
+
+// ---- Upgrade 2: normal detail (switch 'normals') ----------------------------------------------------------
+// Small relief that catches the light, per material family, sized in real metres (depths about 4-5x real, as
+// game normal maps are, or soft light would show nothing): pores and hairline cracks
+// in stone and concrete, trowel bumps and sand in render, orange peel and scratches on paint and metal, grain
+// in wood, weave in cloth. Every layer fades by its own size against the pixel's footprint (fwidth), so a
+// detail smaller than a pixel is gone before it can shimmer; glossy wet patches lose it too (water fills it).
+export const U_NORMALS = defineUp('normals', '2 · Normal detail', { desc: 'Pores, cracks, grain, weave and scratches that catch the light' });
+const PX = () => length(fwidth(positionWorld));                                    // metres per pixel here
+export const lod = (freq) => oneMinus(smoothstep(0.18, 0.5, PX().mul(freq)));      // 1 while the feature is several pixels wide
+const nz = (p) => mx_noise_float(p).mul(0.5).add(0.5);
+const BUMP_OF = { asphalt: 'stone', tile: 'tile', stone: 'stone', roofslab: 'stone', rubble: 'stone', concrete: 'stone', deck: 'metal',
+  brick: 'render', plaster: 'render', plasterwin: 'render', steel: 'metal', metal: 'metal', ribbed: 'metal', rail: 'metal',
+  container: 'paint', paint: 'paint', paintd: 'paint', paintm: 'paint', wood: 'wood', crate: 'wood', roofwood: 'wood',
+  carpet: 'pile', velvet: 'pile', fabric: 'weave', awning: 'weave', marble: 'polish', sterile: 'polish', panel: 'polish', subway: 'polish', gold: 'metal', dialface: 'polish' };
+function detailHeight(kind) {
+  const p = positionWorld, u = wuv();
+  if (kind === 'stone' || kind === 'tile') { // aggregate (~8 cm), pores (~1.5 cm), hairline cracks (cells ~1.5 m)
+    const agg = nz(p.mul(12)).mul(lod(12));
+    const pores = smoothstep(0.6, 0.72, nz(p.mul(65).add(3.1))).mul(lod(65));
+    const crack = oneMinus(smoothstep(0.0, 0.012, mx_worley_noise_float(p.mul(0.7)).sub(0.06).abs())).mul(lod(40)).mul(kind === 'tile' ? 0.4 : 1);
+    return [agg.mul(0.006).sub(pores.mul(0.008)).sub(crack.mul(0.01)), 1];
+  }
+  if (kind === 'render') { // trowel undulation (~40 cm), sand (~1 cm)
+    const trowel = mx_fractal_noise_float(p.mul(2.4), 2, 2, 0.5).mul(lod(5));
+    const sand = nz(p.mul(95)).mul(lod(95));
+    return [trowel.mul(0.02).add(sand.mul(0.003)), 1];
+  }
+  if (kind === 'metal' || kind === 'paint') { // orange peel (~2 cm) and fine scratches in scattered patches
+    const peel = nz(p.mul(55)).mul(lod(55));
+    const line = oneMinus(smoothstep(0.0, 0.05, mx_noise_float(vec3(u.x.mul(1.6), u.y.mul(70), 0.3)).abs()));
+    const scr = line.mul(smoothstep(0.55, 0.75, nz(p.mul(1.3)))).mul(lod(70));
+    return [peel.mul(kind === 'paint' ? 0.0012 : 0.0008).sub(scr.mul(0.002)), 1];
+  }
+  if (kind === 'wood') { // grain along the board and open pores
+    const grain = nz(vec3(u.x.mul(90), u.y.mul(2.5), 0.7)).mul(lod(90));
+    const pores = smoothstep(0.65, 0.8, nz(vec3(u.x.mul(140), u.y.mul(12), 0.2))).mul(lod(140));
+    return [grain.mul(0.003).sub(pores.mul(0.002)), 1];
+  }
+  if (kind === 'weave') { // canvas threads (~3 mm)
+    const w = sin(u.x.mul(2100)).mul(sin(u.y.mul(2100))).mul(0.5).add(0.5).mul(lod(330));
+    const slub = nz(vec3(u.x.mul(30), u.y.mul(300), 0.1)).mul(lod(300));
+    return [w.mul(0.0015).add(slub.mul(0.0008)), 1];
+  }
+  if (kind === 'pile') { // carpet / velvet pile
+    const pile = nz(p.mul(160)).mul(lod(160)), tuft = nz(p.mul(28)).mul(lod(28));
+    return [pile.mul(0.003).add(tuft.mul(0.004)), 1];
+  }
+  // polish: a faint orange peel and the odd fine scratch
+  const peel = nz(p.mul(45)).mul(lod(45));
+  const scr = oneMinus(smoothstep(0.0, 0.04, mx_noise_float(vec3(u.x.mul(2), u.y.mul(90), 1.7)).abs())).mul(smoothstep(0.65, 0.8, nz(p.mul(0.9)))).mul(lod(90));
+  return [peel.mul(0.0004).sub(scr.mul(0.001)), 1];
+}
+// ---- Upgrade 3: roughness that behaves like the real thing (switch 'rough') --------------------------------
+// Each family keeps its own real-world level (the material's roughness, wet puddles included) and gets variation
+// across the surface so reflections are never perfectly even: floors have damp patches and paths polished by feet,
+// walls damp patches, paint and metal greasy hand smudges, polished stone and tiles dull smears, wood oiled and
+// dry boards, cloth stays matte with a slight nap.
+export const U_ROUGH = defineUp('rough', '3 · Roughness', { desc: 'Real roughness per material, with smudges, wear and damp patches' });
+const ROUGH_OF = { asphalt: 'floor', tile: 'floor', stone: 'floor', roofslab: 'floor', rubble: 'floor', deck: 'floor', concrete: 'wall', brick: 'wall', plaster: 'wall', plasterwin: 'wall',
+  steel: 'metal', metal: 'metal', ribbed: 'metal', rail: 'metal', container: 'metal', paint: 'metal', paintd: 'metal', paintm: 'metal', gold: 'metal',
+  wood: 'wood', crate: 'wood', roofwood: 'wood', carpet: 'soft', velvet: 'soft', fabric: 'soft', awning: 'soft', spice: 'soft',
+  marble: 'polish', sterile: 'polish', panel: 'polish', subway: 'polish', dialface: 'polish', glass: 'polish' };
+export function roughVar(r, fam, p = positionWorld) {
+  const S = nz(p.mul(2.3).add(5.1)), D = nz(p.mul(0.35).add(9.7)), V = nz(p.mul(6).add(2.2));
+  const smudge = smoothstep(0.6, 0.76, S), damp = smoothstep(0.62, 0.8, D);
+  let o;
+  if (fam === 'floor') { const path = smoothstep(0.55, 0.85, nz(p.mul(0.14)).mul(0.55).add(nz(p.mul(1.1).add(17.3)).mul(0.45))); o = r.mul(V.mul(0.3).add(0.85)).mul(oneMinus(damp.mul(0.4))).mul(oneMinus(path.mul(0.22))); }
+  else if (fam === 'wall') o = r.mul(V.mul(0.2).add(0.9)).mul(oneMinus(damp.mul(0.3)));
+  else if (fam === 'metal') o = r.mul(V.mul(0.3).add(0.85)).mul(oneMinus(smudge.mul(0.35)));
+  else if (fam === 'wood') o = r.mul(V.mul(0.4).add(0.8));
+  else if (fam === 'soft') o = r.mul(V.mul(0.16).add(0.92));
+  else { // polish: dull smears and a hazy lane where feet pass, the rest stays mirror-like
+    const lane = smoothstep(0.5, 0.75, nz(p.mul(0.3).add(3.3)));
+    o = r.add(smudge.mul(0.16)).add(lane.mul(0.12)).add(V.mul(0.04));
+  }
+  return clamp(o, 0.03, 1);
+}
+// Dry base levels brought to real values where the first pass was off: glazed tile and polished stone are
+// glossier, enamel paint is satin, anti-slip deck is rougher (ratios keep each material's own wet/rust maps)
+const REAL = { tile: 0.55, marble: 0.6, sterile: 0.7, paint: 0.75, paintd: 0.75, deck: 1.3, crate: 1.1 };
+function addRough(m, name, fam) {
+  const r0 = m.roughnessNode || float(m.roughness ?? 1);
+  const r = REAL[name] ? clamp(r0.mul(REAL[name]), 0.03, 1) : r0;
+  m.roughnessNode = mix(r0, roughVar(r, fam), U_ROUGH);
+}
+function addDetail(m, kind) {
+  const base = m.normalNode || normalView;
+  const [h, s] = detailHeight(kind);
+  const rough = m.roughnessNode || float(m.roughness ?? 1);
+  const k = kind === 'polish' ? float(1) : smoothstep(0.1, 0.35, rough); // wet / polished patches are filled smooth
+  const far = oneMinus(smoothstep(12, 35, length(positionWorld.sub(cameraPosition))));
+  m.normalNode = mix(base, procBumpOn(h.mul(k).mul(far), float(s), base), U_NORMALS);
+}
 // Global wetness / grime controls (the night/rain later drives these)
 export const ENV = { wet: uniform(0.0), dirt: uniform(1.0) };
 
@@ -130,10 +268,12 @@ const BUILD = {
   },
   plaster() {
     const n = mx_fractal_noise_float(N3(0.9), 4, 2, 0.5).mul(0.5).add(0.5);
-    const peel = smoothstep(0.62, 0.66, mx_fractal_noise_float(N3(0.35), 4, 2, 0.5).mul(0.5).add(0.5));
-    const streak = smoothstep(0.4, 1.0, mx_noise_float(vec3(positionWorld.x.mul(2.5), positionWorld.y.mul(0.12), positionWorld.z.mul(2.5))).mul(.5).add(.5)).mul(0.45);
-    const base = VC().mul(n.mul(0.25).add(0.8)).mul(oneMinus(streak));
-    const brickUnder = vec3(0.36, 0.17, 0.11).mul(n.mul(0.4).add(0.7));
+    const pn = mx_fractal_noise_float(N3(0.75), 4, 2, 0.5).mul(0.5).add(0.5);
+    const peel = smoothstep(0.725, 0.735, pn), peelRim = smoothstep(0.7, 0.725, pn).mul(oneMinus(peel));
+    const streak = smoothstep(0.45, 1.0, mx_noise_float(vec3(positionWorld.x.mul(2.5), positionWorld.y.mul(0.12), positionWorld.z.mul(2.5))).mul(.5).add(.5)).mul(0.3);
+    const splash = oneMinus(smoothstep(0.0, 1.4, positionWorld.y)).mul(n.mul(0.4).add(0.6)).mul(0.35); // grime where the rain splashes up
+    const base = VC().mul(n.mul(0.25).add(0.8)).mul(oneMinus(streak)).mul(oneMinus(peelRim.mul(0.35))).mul(oneMinus(splash));
+    const brickUnder = mix(vec3(0.42, 0.4, 0.37), vec3(0.4, 0.22, 0.15), step(0.5, mx_noise_float(N3(2.0)).mul(.5).add(.5))).mul(n.mul(0.4).add(0.7)); // grey render, brick in places
     const m = std({ roughness: 0.92 });
     // tops of buildings are roofs: dark bitumen with patched seams, wet like the street
     const top = smoothstep(0.75, 0.95, normalWorld.y);
@@ -143,6 +283,30 @@ const BUILD = {
     const wm = wetten(m, mix(wall, roof, top), mix(float(0.92), float(0.7), top), n.mul(0.4).add(peel.mul(0.8)).mul(oneMinus(top)).add(n.mul(top).mul(0.3)), float(0.02));
     wm.colorNode = mix(wall, roof.mul(mix(float(1), float(0.5), ENV.wet.mul(0.7))), top);
     return wm;
+  },
+  // plaster facades with rooms behind the upper-floor windows (the ground floor keeps its shutters)
+  plasterwin() {
+    const m = BUILD.plaster(), I = interiorWindows({ dayK: 0, glow: 1.35, cellW: 2.6, cellH: 3.2 });
+    const up = smoothstep(3.3, 3.5, positionWorld.y).mul(oneMinus(smoothstep(0.4, 0.6, normalWorld.y.abs())));
+    const { fu, fy, r2, r3 } = I;
+    const box = (a, b, c, d) => step(a, fu).mul(step(fu, b)).mul(step(c, fy)).mul(step(fy, d));
+    // plaster trim round the opening, a sill under it, a dark reveal inside the frame (fake depth: deeper on top and left)
+    const trim = box(0.11, 0.89, 0.15, 0.88).mul(up), sill = box(0.09, 0.91, 0.13, 0.2).mul(up);
+    const reveal = box(0.16, 0.84, 0.22, 0.82).mul(oneMinus(box(0.19, 0.84, 0.22, 0.78))).mul(up);
+    // closed wooden shutters on some windows (slats), the rest show their room
+    const shut = step(0.72, r3.mul(0.6).add(r2.mul(0.4))).mul(up);
+    const slat = fract(fy.mul(22)).sub(0.5).abs().mul(2), split = step(fu.sub(0.5).abs(), 0.012);
+    const shutC = mix(mix(vec3(0.16, 0.3, 0.24), vec3(0.32, 0.2, 0.12), step(0.5, r2)), vec3(0.18, 0.26, 0.36), step(0.8, r3)).mul(slat.mul(0.35).add(0.65)).mul(oneMinus(split.mul(0.6)));
+    // rust-brown drips running down from each sill
+    const drip = box(0.12, 0.88, 0.0, 0.14).mul(up).mul(smoothstep(0.35, 0.9, mx_noise_float(vec3(fu.mul(14).add(I.cu.mul(3.1)), fy.mul(0.6), 0.5)).mul(.5).add(.5))).mul(fy.div(0.14).mul(0.6).add(0.4));
+    const w = I.win.mul(up), glass = w.mul(oneMinus(shut));
+    let col = mix(m.colorNode, m.colorNode.mul(1.18).add(0.03), trim.max(sill));
+    col = col.mul(oneMinus(drip.mul(0.45))).mul(oneMinus(reveal.mul(0.55)));
+    col = mix(col, vec3(0.03, 0.035, 0.04), glass);
+    m.colorNode = mix(col, shutC, w.mul(shut));
+    m.emissiveNode = I.emissive.mul(up).mul(oneMinus(shut)).add(shutC.mul(w).mul(shut).mul(step(0.45, r2)).mul(0.08));
+    m.roughnessNode = mix(m.roughnessNode, float(0.08), glass); m.metalnessNode = I.metal.mul(glass);
+    return m;
   },
   wood() {
     const u = wuv(), pl = fract(u.x.mul(3.3)), gap = oneMinus(smoothstep(0.0, 0.05, min(pl, oneMinus(pl))));
@@ -305,8 +469,17 @@ const BUILD = {
 };
 
 const cache = {};
+// upgrade 7: the floor-type surfaces that can be flat and shiny (water reflects a little less straight on)
+const PLANAR_F0 = { asphalt: 0.04, tile: 0.04, stone: 0.04, roofslab: 0.04, rubble: 0.04, deck: 0.04, marble: 0.04, sterile: 0.04, panel: 0.04, subway: 0.04, glass: 0.04, water: 0.02 };
 export function mat(name) {
-  if (!cache[name]) cache[name] = (BUILD[name] || BUILD.concrete)();
+  if (!cache[name]) {
+    const m = cache[name] = (BUILD[name] || BUILD.concrete)(), P = NOISE_P[NOISE_OF[name]];
+    if (P && m.colorNode) m.colorNode = mix(m.colorNode, surfaceNoise(m.colorNode, P), U_NOISE);
+    if (BUMP_OF[name]) addDetail(m, BUMP_OF[name]);
+    if (ROUGH_OF[name]) addRough(m, name, ROUGH_OF[name]);
+    if (PLANAR_F0[name] != null) addPlanar(m, PLANAR_F0[name]);
+    if (SSS_OF[name]) addSSS(m, SSS_OF[name]); // upgrade 9: soft surfaces let light in
+  }
   return cache[name];
 }
 
@@ -333,6 +506,8 @@ export function glowMat(c, k = 4) { const m = new THREE.MeshBasicNodeMaterial({ 
 // and is intersected with the planes of an imaginary room behind it (cellW x cellH x depth).
 // Facades must be axis-aligned (world x or z). dayK: 0 night (rooms lit warm, some dark), 1 day (rooms dim, glass reflects).
 import { cameraPosition as _camP, hash as _hash, sign as _sign, min as _min, abs as _abs, step as _step, floor as _floor, fract as _fract, mix as _mix, smoothstep as _ss, oneMinus as _om, max as _max } from 'three/tsl';
+import { addPlanar } from './planar.js';
+import { addSSS, SSS_OF } from './sss.js';
 export function interiorWindows(o = {}) {
   const W = o.cellW || 2.2, H = o.cellH || 3.1, D = o.depth || 3.2, dayK = o.dayK ?? 0;
   const p = positionWorld, nA = normalWorld.abs();
@@ -357,15 +532,18 @@ export function interiorWindows(o = {}) {
   let alb = wallC.mul(back.mul(1).add(side.mul(0.75))).add(floorC.mul(floorK)).add(ceilC.mul(ceilK));
   // a strip of furniture along the back wall, and a door on some side walls
   alb = alb.mul(_om(back.mul(_step(hy, 0.9)).mul(_step(0.4, r2)).mul(0.5)));
-  const lit = _step(_mix(float(0.45), float(0.85), dayK), r2);
+  const lit = _step(_mix(float(0.5), float(0.85), dayK), r2);
   const lightC = _mix(vec3(1.0, 0.72, 0.42), vec3(0.75, 0.85, 1.0), _step(0.75, r3));
   // light falls off with depth and is strongest at the ceiling lamp
   const lamp = _ss(1.2, 0, hu.sub(W / 2).abs().add(hz.sub(D * 0.55).abs().mul(0.6))).mul(ceilK).mul(3);
   const shade = _om(hz.div(D).mul(0.55)).mul(_ss(-0.2, H, hy).mul(0.4).add(0.6));
-  const inside = alb.mul(shade).mul(lightC).mul(lit.mul(1.4).add(0.04)).add(lightC.mul(lamp).mul(lit));
+  const corner = _ss(0.0, 0.6, _min(hu, float(W).sub(hu))).mul(_ss(0.0, 0.5, _min(hy, float(H).sub(hy)))).mul(0.6).add(0.4); // darker corners
+  const inside = alb.mul(shade).mul(corner).mul(lightC).mul(lit.mul(0.85).add(0.03)).add(lightC.mul(lamp).mul(lit).mul(0.8));
   // curtain: a cloth over part of the window, lit from behind
-  const cur = _step(0.6, r3).mul(_step(fu, _mix(float(0.35), float(0.6), r1)));
-  const room = _mix(inside, lightC.mul(_mix(float(0.05), float(0.9), lit)).mul(vec3(1, 0.85, 0.7)), cur);
+  const cur = _step(0.68, r3).mul(_step(fu, _mix(float(0.3), float(0.45), r1)));
+  const fold = fu.mul(70).sin().mul(0.25).add(0.75);
+  const curC = _mix(vec3(0.9, 0.6, 0.45), vec3(0.6, 0.75, 0.9), _step(0.5, r1)).mul(fold);
+  const room = _mix(inside, lightC.mul(curC).mul(_mix(float(0.04), float(0.55), lit)), cur);
   // the window frame and the wall
   const win = _step(0.16, fu).mul(_step(fu, 0.84)).mul(_step(0.22, fy)).mul(_step(fy, 0.82)).mul(_step(nA.y, 0.5));
   const ledge = _step(fy, 0.06).add(_step(0.97, fy)).min(1);
@@ -376,5 +554,5 @@ export function interiorWindows(o = {}) {
   const color = _mix(wall.mul(o.wallK ?? 1), vec3(0.04, 0.05, 0.06), win);
   const emissive = room.mul(win).mul(_om(fres.mul(0.7))).mul(o.glow ?? 2.2);
   const rough = _mix(float(0.9), float(0.08), win), metal = _mix(float(0), float(0.6), win.mul(fres));
-  return { color, emissive, rough, metal, win };
+  return { color, emissive, rough, metal, win, fu, fy, cu, cy, r1, r2, r3 };
 }

@@ -27,3 +27,12 @@
 ## المرحلة 6
 - assets/models/human.glb — الأشخاص الخمسة (ليلى، سليم، نور، ياسين، أبو ياسين): متعملين بسكربت tools/blender/human.py في Blender 4.0 (مجاني، GPL؛ الناتج ملكنا). مفيش موديلات جاهزة.
 - المقر (سينما النصر) والساحة، والأبراج والفخاخ، وكل الديكور الجديد — مرسوم بالكود في src/core/gen/base.js و src/render/decos6.js و src/render/nightview.js.
+
+## ترقيات الرسم
+- lib/addons/loaders/HDRLoader.js — من three.js r188، رخصة MIT (نفس رخصة المحرك).
+- صور السما الحقيقية (HDRI) في assets/hdri/ — كلها من Poly Haven (polyhaven.com)، رخصة CC0 (ملكية عامة، من غير شروط). اتنزلت من نسخها اللي في مستودع three.js (examples/textures/equirectangular) ومستودع pmndrs/drei-assets (اللي بيقول إنها من HDRI Haven، الاسم القديم لـ Poly Haven). الملفات مش متعدلة؛ قص أقوى بقعة (الشمس) بيحصل وقت التشغيل.
+  - moonless_golf_1k.hdr — الحي 1 (ليل ومطر)
+  - st_fagans_interior_1k.hdr — الحي 2 (الأوبرا والمترو) والمقر
+  - quarry_01_1k.hdr — الحي 3 (الميناء، نهار)
+  - venice_sunset_1k.hdr — الحي 4 (البرج، الغروب)
+  - empty_warehouse_01_1k.hdr — الحي 5 (القلب)

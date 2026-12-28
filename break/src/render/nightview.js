@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { color, uv, length, oneMinus, smoothstep, abs, sin, time, atan, vec3, float } from 'three/tsl';
 
-const COL = { turret: 0xffc060, fire: 0xff5a1f, silence: 0x5ab0ff, float: 0xb07aff, mirror: 0xd8f0ff, barrier: 0x8aa0b8 };
+const COL = { turret: 0xffc060, fire: 0xff5a1f, silence: 0x5ab0ff, float: 0xb07aff, mirror: 0x8fb8d8, barrier: 0x8aa0b8 };
 const NAME = { turret: 'برج', fire: 'فخ نار', silence: 'لغم صمت', float: 'فخ طفو', mirror: 'جدار مرآة', barrier: 'حاجز' };
 const EVENT = { fog: 'ضباب كثيف، ونسخ سريعة', bell: 'كل طلقة برج تُحدث ضجيجًا، والضجيج يستدعي المزيد. ألغام الصمت تُسكته', float: 'الجاذبية ضعيفة، ونسخ تسقط من السماء، ونبضة ترفع كل شيء', mirror: 'نسخ بقشرة تردّ طلقات الأبراج، ونسخ رمادية من رفاقك' };
 const M = (c, o = {}) => new THREE.MeshStandardNodeMaterial({ color: c, roughness: o.r ?? 0.5, metalness: o.m ?? 0, emissive: o.e ?? 0x000000, emissiveIntensity: o.ei ?? 0 });

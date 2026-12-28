@@ -3,6 +3,7 @@
 // Everything is instanced: a handful of draw calls no matter how much is on screen.
 import * as THREE from 'three/webgpu';
 import { attribute, uv, vec2, vec3, vec4, float, length, smoothstep, mix, mx_noise_float, oneMinus, color, uniform, time, sin, atan, positionLocal, abs, fract, step, max, clamp, instanceIndex } from 'three/tsl';
+import { softFade, U_PART, mrtNoop } from './airfx.js';
 
 const XAX = new THREE.Vector3(1, 0, 0);
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -22,7 +23,8 @@ class Pool {
     else if (shape === 'fire') { const nz = mx_noise_float(vec3(p.x.mul(4), p.y.mul(3).sub(time.mul(5)), fract(c.x.mul(7.7)).mul(9))).mul(0.5).add(0.5); a = oneMinus(smoothstep(0.1, 1, r.add(p.y.mul(0.6)))).mul(nz).mul(c.w).mul(1.6); }
     else if (shape === 'ring') a = oneMinus(smoothstep(0, 0.1, abs(r.sub(0.85)))).mul(c.w);
     else a = oneMinus(smoothstep(0, 1, r)).pow(1.6).mul(c.w);
-    m.colorNode = c.xyz; m.opacityNode = a;
+    m.mrtNode = mrtNoop(); // upgrade 8 on: no square stamps in the AO / SSR / TAA buffers (off: exactly as before)
+    m.colorNode = c.xyz; m.opacityNode = shape === 'smoke' || shape === 'fire' ? a.mul(mix(float(1), softFade(0.5), U_PART)) : a; // upgrade 8: soft where it meets a surface
     if (shape === 'fire') m.colorNode = mix(vec3(1, 0.25, 0.04), vec3(1, 0.85, 0.5), a.mul(0.8)).mul(3);
     this.mesh = new THREE.InstancedMesh(geo, m, n); this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.renderOrder = shape === 'smoke' ? 2 : 3;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(this.mesh);

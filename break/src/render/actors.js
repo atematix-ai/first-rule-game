@@ -3,6 +3,9 @@
 // wind-up, strike, aim, stagger, tumble, float, burning, spawn-in). Model slot: enemy_<type>.
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { U_NORMALS, procBumpOn, lod } from './mats.js';
+import { shadowRecv } from './shadows.js';
+import { addSSS } from './sss.js';
 import { attribute, uniform, vec3, vec4, float, mix, smoothstep, color, mx_worley_noise_float, mx_noise_float, oneMinus, positionWorld, step, time, sin, max, hash, screenCoordinate, normalView, positionView } from 'three/tsl';
 
 // bone: [name, parent, offset from parent]
@@ -246,6 +249,9 @@ function material(def) {
   const has = step(0.5, pnt), weave = n.mul(0.35).add(0.82);
   m.colorNode = mix(m.colorNode, pc.mul(mix(weave, float(1), pm)).mul(oneMinus(crack.mul(dmg).mul(0.5))), has);
   m.clearcoatNode = mix(float(1), pcc, has);
+  // upgrade 9: the costumes' velvet, cloth and wool take light in a little (the porcelain shells stay hard)
+  const softK = [5, 6, 7].reduce((t, i) => t.add(step(pnt.sub(i).abs(), 0.5)), float(0)).mul(has);
+  addSSS(m, { w: softK, wrap: 0.4, thin: 0.08 });
   const pulse = sin(time.mul(6)).mul(0.25).add(1);
   const burnC = vec3(1.0, 0.35, 0.05);
   m.emissiveNode = color(glowC).mul(glow.mul(6).mul(pulse))
@@ -264,6 +270,10 @@ function material(def) {
   const rim = oneMinus(normalView.dot(positionView.normalize().negate()).abs()).pow(3);
   m.opacityNode = m.opacityNode.mul(step(hash(screenCoordinate.xy), oneMinus(U2.y.mul(0.93))));
   m.emissiveNode = m.emissiveNode.add(vec3(0.6, 0.85, 1).mul(rim.mul(U2.y).mul(2.5))).add(vec3(0.7, 0.85, 1).mul(rim.mul(U2.x).mul(1.2)));
+  // upgrade 2 (normal detail): the hairline cracks are grooves, the glaze has a faint orange peel, the graphite a fine grain
+  const groove = oneMinus(smoothstep(0.0, 0.035, cr.sub(0.08).abs())).mul(lod(60));
+  const peel = mx_noise_float(rest.mul(90)).mul(0.5).add(0.5).mul(lod(90));
+  m.normalNode = mix(normalView, procBumpOn(peel.mul(mix(float(0.0004), float(0.001), tone)).sub(groove.mul(oneMinus(tone)).mul(0.005)), float(1), normalView), U_NORMALS);
   m.alphaTest = 0.5;
   return m;
 }
@@ -279,7 +289,7 @@ export class Actors {
     BONES.forEach(([, p], i) => { if (p >= 0) bones[p].add(bones[i]); });
     const mesh = new THREE.SkinnedMesh(GEO[t], MAT[t]);
     mesh.add(bones[0]); mesh.bind(new THREE.Skeleton(bones));
-    mesh.castShadow = true; mesh.frustumCulled = false;
+    mesh.castShadow = true; mesh.frustumCulled = false; shadowRecv(mesh);
     mesh.userData.u = new THREE.Vector4(0, 0, -100, 0); mesh.userData.u2 = new THREE.Vector4(0, 0, 0, 0);
     const holder = new THREE.Group(); holder.add(mesh); holder.scale.setScalar(e.scale);
     this.root.add(holder);

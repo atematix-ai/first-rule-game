@@ -66,7 +66,8 @@ body.inmenu #hudroot{display:none}
 .pw.locked{opacity:.25}.pw.ready{border-color:#fffb;box-shadow:0 0 12px #fff3}
 .shards{position:absolute;top:18px;left:24px;font:20px/1 "Rakkas",serif;color:var(--cold);text-shadow:0 2px 6px #000}.shards i{font-style:normal}
 .down{position:absolute;top:66%;left:0;right:0;text-align:center;font-size:20px;color:var(--gold);text-shadow:0 2px 6px #000}
-.fade{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .6s}.fade.on{opacity:.55}
+.fade{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .6s}.fade.on{opacity:.55}.fade.black{opacity:1;transition:opacity .9s}
+.cine .ct.hook b{font-size:96px;color:#ff4a3a;letter-spacing:2px}.cine .ct.cap b{font-size:30px;color:#fff;opacity:.85}.cine .ct.cap small{font-size:15px;color:#fff9}
 /* ---------- menus ---------- */
 .menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;pointer-events:auto;background:radial-gradient(ellipse at center,#0000 0%,#0006 60%,#000c 100%);text-align:center}
 .menu.hidden{display:none}

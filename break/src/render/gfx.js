@@ -1,8 +1,14 @@
 // Renderer: WebGPU with automatic WebGL2 fallback, three quality tiers, post-processing chain.
 import * as THREE from 'three/webgpu';
 import { pass, mrt, output, normalView, metalness, roughness, velocity, vec2, vec3, vec4, float, uniform, mix,
-  packNormalToRGB, unpackRGBToNormal, sample, smoothstep, uv, length, clamp, dot, time, rand, fract, screenUV, oneMinus } from 'three/tsl';
+  packNormalToRGB, unpackRGBToNormal, sample, smoothstep, uv, length, clamp, dot, time, rand, fract, screenUV, oneMinus, getNormalFromDepth } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { ssao } from 'three/addons/tsl/display/SSAONode.js';
+import { defineUp, upOn } from './upgrades.js';
+import { planarRender } from './planar.js';
+import { volumetric, volumeFrame } from './volume.js';
+import { motionBlur, motionFrame } from './motion.js';
+import { filmGrade } from './grade.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
@@ -20,6 +26,19 @@ export const FX = {
 export function setGrade(g = {}) {
   FX.contrast.value = g.contrast ?? 1; FX.gradeSat.value = g.sat ?? 1; FX.exposure.value = g.exposure ?? 1;
   FX.shadowTint.value.setRGB(...(g.shadow || [1, 1, 1])); FX.highTint.value.setRGB(...(g.high || [1, 1, 1]));
+}
+
+// Upgrade 4: ambient occlusion (switch 'ao', rebuilds the post chain). Soft contact shade where things meet,
+// with a radius in metres fitted to this scene (a 1.8 m player, crates of 0.6-1.2 m, 3-4 m rooms): 0.8 m reaches
+// under a crate, into a wall-floor corner and round a doorway without darkening whole rooms. Half resolution,
+// a rotated Vogel disk, then a separable depth-aware blur, so no noise shows and edges do not bleed. It mostly
+// shades indirect light: where a pixel is brightly lit (sun, a lamp) it is pulled back, as AO would not darken
+// direct light. High: normals from the G-buffer; medium: normals rebuilt from depth; low: off (no post at all).
+let GFXI = null;
+defineUp('ao', '4 · Ambient occlusion', { desc: 'Soft contact shade in corners, gaps and under things (high and medium quality)', onChange: () => GFXI?.buildPost() });
+function aoApply(c, A) {
+  const lum = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+  return mix(float(1), A, float(0.8).mul(oneMinus(smoothstep(0.35, 1.6, lum).mul(0.65))));
 }
 
 export const QUALITY = {
@@ -47,6 +66,7 @@ export class Gfx {
     this.cam = new THREE.PerspectiveCamera(78, 1, 0.05, 400);
     this.scene.add(this.cam);
     this.fovBase = 78; this.fovKick = 0;
+    GFXI = this;
     this.buildPost();
     this.resize(); addEventListener('resize', () => this.resize());
     return this;
@@ -84,28 +104,56 @@ export class Gfx {
     const p = pass(this.scene, this.cam);
     let col;
     if (P === 'high') {
-      p.setMRT(mrt({ output, normal: packNormalToRGB(normalView), mr: vec2(metalness, roughness), velocity }));
+      const M = mrt({ output, normal: packNormalToRGB(normalView), mr: vec2(metalness, roughness), velocity });
+      // upgrade 8: see-through particles must not stamp their quads into the AO / SSR / TAA buffers. With it on, those
+      // buffers blend per material and the particles write them with zero alpha (opaque surfaces still overwrite).
+      if (upOn('particles')) for (const k of ['normal', 'mr', 'velocity']) M.setBlendMode(k, new THREE.BlendMode(THREE.MaterialBlending));
+      p.setMRT(M);
       const c = p.getTextureNode('output'), d = p.getTextureNode('depth'), n = p.getTextureNode('normal'), m = p.getTextureNode('mr'), v = p.getTextureNode('velocity');
       p.getTexture('normal').type = THREE.UnsignedByteType; p.getTexture('mr').type = THREE.UnsignedByteType;
       const N = sample((u) => unpackRGBToNormal(n.sample(u)));
-      const a = ao(d, N, this.cam); a.resolutionScale = 0.5; a.radius.value = 0.6;
-      const A = a.getTextureNode().r;
+      let aoK;
+      if (upOn('ao')) {
+        const a = ssao(d, N, this.cam); a.resolutionScale = 0.5; a.radius.value = 0.9; a.intensity.value = 5; a.bias.value = 0.03; a.samples.value = 14; a.blurSharpness.value = 3;
+        aoK = aoApply(c, a.getTextureNode().r); this.aoView = a.getTextureNode().r;
+      } else { // before upgrade 4: unblurred GTAO, a fixed 90 % mix
+        const a = ao(d, N, this.cam); a.resolutionScale = 0.5; a.radius.value = 0.6;
+        aoK = mix(float(1), a.getTextureNode().r, 0.9);
+      }
       const s = ssr(c, d, N, { metalnessNode: m.r, roughnessNode: m.g, reflectNonMetals: true, camera: this.cam });
       s.resolutionScale = 0.5; s.maxDistance.value = 24; s.thickness.value = 0.15; if (s.quality) s.quality.value = 0.5;
       const wet = oneMinus(smoothstep(0.08, 0.55, m.g)).mul(0.8);
-      const lit = vec4(c.rgb.mul(mix(float(1), A, 0.9)).add(s.rgb.mul(wet)), 1);
+      const V = upOn('volume') ? volumetric(this, d, 24) : null; // upgrade 10: light in the air, before the temporal AA smooths its dither
+      const lit = vec4(c.rgb.mul(aoK).add(s.rgb.mul(wet)).add(V ? V.rgb : vec3(0)), 1);
       const t = traa(lit, d, v, this.cam);
-      col = t.add(bloom(t, 0.35, 0.5, 0.85));
+      const mb = upOn('motion') ? motionBlur(this, t.getTextureNode(), d, v, 10) : null; // upgrade 11: after the AA, before the glow
+      col = (mb || t).add(bloom(t, 0.35, 0.5, 0.85));
     } else if (P === 'mid') {
-      const c = p.getTextureNode('output');
+      let c = p.getTextureNode('output');
+      if (upOn('motion')) c = motionBlur(this, c, p.getTextureNode('depth'), null, 8); // upgrade 11: camera motion only (no velocity buffer here)
+      if (upOn('ao')) { // no G-buffer here: the AO rebuilds normals from depth (5 depth taps at half resolution)
+        const d = p.getTextureNode('depth'), pInv = uniform(this.cam.projectionMatrixInverse);
+        const N = sample((u) => vec4(getNormalFromDepth(u, d.value, pInv), 1));
+        const a = ssao(d, N, this.cam); a.resolutionScale = 0.5; a.radius.value = 0.9; a.intensity.value = 5; a.bias.value = 0.03; a.samples.value = 8; a.blurSharpness.value = 3;
+        c = vec4(c.rgb.mul(aoApply(c, a.getTextureNode().r)), 1); this.aoView = a.getTextureNode().r;
+      }
+      const V = upOn('volume') ? volumetric(this, p.getTextureNode('depth'), 14) : null; // upgrade 10
+      if (V) c = vec4(c.rgb.add(V.rgb), 1);
       col = fxaa(c.add(bloom(c, 0.3, 0.5, 0.85)));
     } else {
       col = p.getTextureNode('output');
     }
-    this.pipe.outputNode = this.grade(col);
+    // upgrade 12: the film finish does its own tone mapping, so the renderer's is turned off while it is on
+    r.toneMapping = upOn('grade') ? THREE.NoToneMapping : THREE.AgXToneMapping;
+    this.pipe.outputNode = upOn('grade') ? filmGrade(this, FX, col) : this.grade(col);
+    if (this._mbView && upOn('motion') && new URLSearchParams(location.search).has('mbview')) this.pipe.outputNode = this._mbView; // debug: the blur length alone (white = 48 px)
+    this._mbView = null;
+    if (this._volR && upOn('volume') && new URLSearchParams(location.search).has('volview')) this.pipe.outputNode = vec4(this._volR.rgb.mul(float(new URLSearchParams(location.search).get('volview') || 20)), 1); // debug: the air alone
+    if (this.aoView && new URLSearchParams(location.search).has('aoview')) this.pipe.outputNode = vec4(vec3(this.aoView), 1); // debug: the AO alone
+    this.aoView = null;
     this.pipe.needsUpdate = true;
   }
-  render() { this.pipe.render(); }
+  render() { planarRender(this, this.sun); volumeFrame(this); motionFrame(this); this.pipe.render(); }
   stats() { const i = this.r.info; return { calls: i.render.drawCalls, tris: i.render.triangles, gpu: this.gpu, q: this.qName }; }
   async capture(type = 'image/jpeg', qual = 0.9) {
     // WebGPU canvases read back the last *presented* frame: render, let it present, then read.

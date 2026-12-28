@@ -81,7 +81,9 @@ export class Hud {
   }
   bossPhase(n) { this.e.boss.querySelector('.bp').innerHTML = [1, 2, 3].map((i) => `<i class="${i < n ? 'done' : i === n ? 'cur' : ''}"></i>`).join(''); }
   drawSubs() { this.e.sub.innerHTML = this.subs.map((s) => `<div><b>${s.who || ''}</b> ${s.text}</div>`).join(''); }
+  black(on) { this.e.fade.className = 'fade' + (on ? ' black' : ''); }
   cineOn(on, C) {
+    if (!on && this.e.fade.classList.contains('black')) this.black(false);
     this.e.cine.className = 'cine' + (on ? ' on' : ''); document.getElementById('hud').classList.toggle('incine', on);
     this.cineC = on ? C : null; this.cineT = 0; this.e.cine.querySelector('.ct').className = 'ct';
   }
@@ -154,7 +156,7 @@ Hud.prototype.updateMission = function (dt, P, cam) {
   if (!M) { const pr = this.extPrompt || ''; if (pr !== this.lastPr) { this.e.prompt.textContent = pr; this.e.prompt.className = 'prompt' + (pr ? ' on' : ''); this.lastPr = pr; } return; }
   this.cardT -= dt; if (this.cardT <= 0 && this.e.card.classList.contains('on')) this.e.card.className = 'card';
   // cine title card
-  if (this.cineC) { this.cineT += dt; const c = this.cineC.card, ct = this.e.cine.querySelector('.ct'); if (c) { ct.querySelector('b').textContent = c.title; ct.querySelector('small').textContent = c.sub || ''; ct.className = 'ct' + (c.pos === 'top' ? ' top' : '') + (this.cineT > c.at && this.cineT < c.at + c.dur ? ' on' : ''); } }
+  if (this.cineC) { this.cineT += dt; const c = (this.cineC.cards || []).find((q) => this.cineT > q.at && this.cineT < q.at + q.dur) || this.cineC.card, ct = this.e.cine.querySelector('.ct'); if (c) { ct.querySelector('b').textContent = c.title; ct.querySelector('small').textContent = c.sub || ''; ct.className = 'ct' + (c.pos === 'top' ? ' top' : '') + (c.cls ? ' ' + c.cls : '') + (this.cineT > c.at && this.cineT < c.at + c.dur ? ' on' : ''); } }
   // objective: text + distance + an on-screen marker that sticks to the edges
   const G = M.goal, gp = G?.p || (M.boss && !M.boss.dead && M.boss.mode !== 'climb' ? M.boss.e.body.p : null);
   const gEl = this.e.goal; gEl.style.display = G && !this.cineC ? '' : 'none';

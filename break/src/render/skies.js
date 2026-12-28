@@ -4,6 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { vec3, mix, smoothstep, positionWorld, positionView, cameraPosition, mx_fractal_noise_float, uniform, time, oneMinus, max, fog, reference, exp } from 'three/tsl';
 import { setGrade } from './gfx.js';
+import { hdriSky } from './hdri.js';
 
 export const SKIES = {
   // D1 — night rain over the market: low clouds lit orange by the city, a cold moon, lightning
@@ -63,8 +64,10 @@ export function buildSkyPreset(W, id) {
   // clouds: day skies lift them to white, night skies darken toward the base
   const cm = smoothstep(0.45, 0.85, cloud).mul(K.clouds).mul(smoothstep(-0.1, 0.25, y));
   col = mix(col, v3(K.cloudCol).add(K.cloudLift), cm.mul(K.cloudLift > 0 ? 0.85 : 0.5));
-  const sd = max(d.dot(v3(K.sun).normalize()), 0);
-  col = col.add(v3(K.sunCol).mul(sd.pow(K.sunPow).mul(K.sunGain).add(sd.pow(10).mul(K.halo))).mul(oneMinus(cm.mul(0.6))));
+  // the drawn sun / moon: uniforms, so upgrade 5 can line it up with its HDRI's brightest spot
+  const sunU = uniform(new THREE.Vector3(...K.sun).normalize()), sunColU = uniform(new THREE.Color(...K.sunCol));
+  const sd = max(d.dot(sunU), 0);
+  col = col.add(vec3(sunColU).mul(sd.pow(K.sunPow).mul(K.sunGain).add(sd.pow(10).mul(K.halo))).mul(oneMinus(cm.mul(0.6))));
   if (K.lightning) col = col.add(vec3(0.5, 0.6, 1).mul(lightning).mul(cloud.mul(1.4)));
   if (K.tinted) col = col.add(tint.mul(glowH.mul(0.9).add(cloud.mul(0.25))));
   skyMat.colorNode = col;
@@ -93,5 +96,7 @@ export function buildSkyPreset(W, id) {
     const c = sun.shadow.camera; c.left = -30; c.right = 30; c.top = 30; c.bottom = -30; c.near = 1; c.far = 110;
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
   }
-  return { sky, lightning: K.lightning ? lightning : null, tint, hemi, sun, sunOff: K.lightOff, hemiBase: K.hemi[2] };
+  const R = { sky, lightning: K.lightning ? lightning : null, tint, hemi, sun, sunOff: K.lightOff, hemiBase: K.hemi[2] };
+  queueMicrotask(() => hdriSky({ W, id, S, K, sun, hemi, sunU, sunColU, dome: sky })); // after the world has taken R
+  return R;
 }

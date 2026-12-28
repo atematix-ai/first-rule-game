@@ -6,11 +6,11 @@ import { Sim } from './core/sim.js';
 import { Bot } from './core/bot.js';
 import { WorldView } from './render/world.js';
 import { MissionView } from './render/missionview.js';
-import { SystemView } from './render/systemview.js';
+import { SystemView, loadSystemModel } from './render/systemview.js';
 import * as SAVE from './ui/save.js';
 import { Actors, loadActorModels } from './render/actors.js';
 import { FX } from './render/fx.js';
-import { View } from './render/view.js';
+import { View, loadHands } from './render/view.js';
 import { Hud } from './ui/hud.js';
 import { Input } from './input/input.js';
 import { Audio } from './audio/audio.js';
@@ -19,6 +19,10 @@ import { Tree } from './ui/tree.js';
 import { People, loadPeople } from './render/people.js';
 import { BaseLife } from './render/baselife.js';
 import { NightView } from './render/nightview.js';
+import { upPanel, setUp, upList, UP } from './render/upgrades.js';
+import { hdriInfo } from './render/hdri.js';
+import { planarTrack } from './render/planar.js';
+import { AirFX } from './render/airfx.js';
 
 const qs = new URLSearchParams(location.search);
 const G = window.G = { ready: false, qs };
@@ -29,6 +33,7 @@ const progress = (k) => { if (bootBar) bootBar.style.width = (k * 100).toFixed(0
 class Game {
   constructor(gfx, data, audio, input, o) {
     this.gfx = gfx; this.D = data; this.audio = audio; this.input = input; this.o = o;
+    audio.setStyle?.(o.attract ? 'd1' : o.level);
     const sv = SAVE.load();
     this.sim = new Sim(data, { seed: o.seed ?? (Math.random() * 1e6 | 0), difficulty: o.diff || 'normal', level: o.level || 'arena', god: qs.has('god'), unlockAll: qs.has('all'), space: o.space || qs.get('space') || undefined,
       ups: o.attract || o.bot ? (o.ups || []) : sv.ups, night: o.night, stage: o.stage ?? Math.max(1, SAVE.stage(sv)) });
@@ -39,7 +44,7 @@ class Game {
     for (let i = 1; i < (o.players || 1); i++) { const id = this.sim.addPlayer('bot' + i, others[(i - 1) % 3]); this.bots.push(new Bot(this.sim, id, { skill: 0.7 })); }
     this.world = new WorldView(gfx, this.sim);
     this.actors = new Actors(gfx, this.sim);
-    this.fx = new FX(gfx, this.sim, this.actors);
+    this.fx = new FX(gfx, this.sim, this.actors); this.air = new AirFX(gfx, this.sim, this.world);
     this.mview = this.sim.mission ? new MissionView(gfx, this.sim, this.world, this.fx) : null;
     this.sview = this.o.level === 'd5' ? new SystemView(gfx, this.sim, this.fx) : null;
     if (!o.attract) { audio.rain(!!this.world.look.rain); this.world.onFlash = () => setTimeout(() => audio.play('thunder', null, { vol: 0.7 + Math.random() * 0.3, rate: 0.85 + Math.random() * 0.3, rev: 0.3 }), 300 + Math.random() * 1500); }
@@ -95,13 +100,13 @@ class Game {
       if (this.o.bot) look = { yaw: P.body.yaw, pitch: P.body.pitch };
       this.view.update(dt, alpha, look);
       const C = this.sim.mission?.cine;
-      this.view.vm.visible = !C && !this.sil;
+      this.view.vm.visible = !C && !this.sil && !this.noGun;
       if (C) this.cineCam(C);
     }
     this.actors.update(dt, alpha, this.gfx.cam.position);
     this.projectiles();
-    this.fx.update(dt, this.gfx.cam);
-    this.world.update(dt, this.t, this.gfx.cam); this.mview?.update(dt, this.t, this.gfx.cam); this.sview?.update(dt, this.t, this.gfx.cam);
+    this.fx.update(dt, this.gfx.cam); this.air.update(dt, this.gfx.cam, this.mview?.water);
+    this.world.update(dt, this.t, this.gfx.cam); planarTrack(this.sim.player(this.pid)?.body, this.mview?.water, dt); this.mview?.update(dt, this.t, this.gfx.cam); this.sview?.update(dt, this.t, this.gfx.cam);
     this.base?.update(dt, this.hud, this.lastInp); this.nview?.update(dt, this.hud);
     if (this.allies) this.allies.update(dt, this.sim.players.filter((q) => q.id !== this.pid && q.alive).map((q) => { const pp = q.body._pp || q.body.p; return { id: q.id, who: q.char?.id || 'salim', p: [pp[0] + (q.body.p[0] - pp[0]) * alpha, pp[1] + (q.body.p[1] - pp[1]) * alpha, pp[2] + (q.body.p[2] - pp[2]) * alpha], yaw: q.body.yaw, v: q.body.v, aim: q.down ? null : q.body.pitch || 0, pose: q.down ? 'down' : null, air: !q.body.onGround }; }));
     this.hud?.update(dt, this.gfx.cam);
@@ -154,13 +159,26 @@ class Game {
     if (sh.orbit) { const O = sh.orbit, a = O.a0 + (O.a1 - O.a0) * e; cam.position.set(O.c[0] + Math.cos(a) * O.r, O.y0 + (O.y1 - O.y0) * e, O.c[2] + Math.sin(a) * O.r); }
     else cam.position.set(...L(sh.from, sh.to));
     const lk = L(sh.look, sh.lookTo); cam.lookAt(lk[0], lk[1], lk[2]);
+    // timed effects (the hook): black, hush, sounds, shake, shots and ricochets, light flashes
+    C.done ||= {};
+    (def.fx || []).forEach(([at, kind, a, b], i) => {
+      if (C.t < at || C.done[i]) return; C.done[i] = 1; const A = this.audio, F = this.fx, H = this.hud;
+      if (kind === 'black') H?.black?.(a);
+      else if (kind === 'hush') A.hush?.(!!a);
+      else if (kind === 'sound') A.play(a, b || null, { vol: 1 });
+      else if (kind === 'shake') C.shake = a;
+      else if (kind === 'shot') { F.tracer(a, b, [1, 0.35, 0.25], 0.05, 0.25); A.play('enemy_shot', a, { vol: 1 }); }
+      else if (kind === 'ricochet') { F.tracer(a, b, [1, 0.9, 0.5], 0.06, 0.35); F.sparks(a, 40, null, [1, 0.8, 0.4], 10); F.flashLight(a, 0xffe0a0, 10, 8, 0.12); A.play('ricochet', a, { vol: 1 }); C.shake = 0.35; }
+      else if (kind === 'burst') { F.sparks(a, 70, null, [1, 0.6, 0.25], 14); F.flashLight(a, 0xff7a30, 16, 14, 0.25); A.play('impact_metal', a, { vol: 1 }); A.play('shatter', a, { vol: 0.8 }); C.shake = 0.6; }
+    });
+    if (C.shake > 0.001) { const k = C.shake; cam.position.x += (Math.random() - 0.5) * 0.12 * k; cam.position.y += (Math.random() - 0.5) * 0.12 * k; cam.rotation.z += (Math.random() - 0.5) * 0.05 * k; C.shake *= 0.9; }
     for (const [at, key] of def.lines || []) if (C.t >= at && !(C.said ||= {})[key]) { C.said[key] = 1; const l = this.D.story?.lines?.[key]; this.hud?.onEvent({ t: 'say', who: l?.who, text: l?.ar }); }
   }
   skipCine() { const C = this.sim.mission?.cine; if (C && C.t > 0.6) C.skip = true; }
   // sim events -> sound, effects, camera, HUD
   react(ev) {
     const A = this.audio, F = this.fx, me = ev.who === this.pid;
-    this.view.onEvent(ev); this.hud?.onEvent(ev); this.actors.onEvent(ev); this.nview?.onEvent(ev);
+    this.view.onEvent(ev); this.hud?.onEvent(ev); this.actors.onEvent(ev); this.nview?.onEvent(ev); this.air?.onEvent(ev);
     if (ev.t === 'nightend' && !this.o.bot && !this.o.attract) setTimeout(() => this.onNightDone?.({ ...ev, shards: this.sim.night.shards + (this.sim.player(this.pid)?.shards || 0), time: this.sim.time }), ev.won ? 2200 : 1600); this.world.onEvent(ev); this.mview?.onEvent(ev); this.sview?.onEvent(ev);
     const W = ev.w ? this.sim.W[ev.w] : null;
     const ST = this.stats ||= { kills: 0, deaths: 0, combos: 0 };
@@ -320,7 +338,7 @@ async function boot() {
   const gfx = G.gfx = await new Gfx().init(document.getElementById('c'), qs.get('q') || localStorage.getItem('q') || 'auto');
   progress(0.3);
   const data = G.data = await loadData(browserReader());
-  if (!qs.has('nomodels')) await Promise.all([loadActorModels(), loadPeople()]);
+  if (!qs.has('nomodels')) await Promise.all([loadActorModels(), loadPeople(), loadHands(), (qs.get('level') === 'd5' || qs.get('level') === 'menu' || !qs.get('level')) ? loadSystemModel() : null]);
   progress(0.5);
   const input = G.input = new Input(gfx.r.domElement, { sens: +(localStorage.getItem('sens') || 1) });
   const audio = G.audio = new Audio(data);
@@ -379,7 +397,11 @@ async function boot() {
   menu.onTree = () => { menu.hideAll(); tree.show(); };
   const start0 = start; start = (o) => { const g = start0(o); hookEnd(); return g; };
   addEventListener('keydown', (e) => { if (['Space', 'Enter', 'Escape'].includes(e.code)) game?.skipCine(); });
-  input.onUnlock = () => { if (game && !game.o.attract && !game.o.bot && !game.ended) { game.paused = true; menu.pause(); } };
+  // F2: the visual-upgrades panel (each upgrade on/off to compare); the game holds still while it is open
+  upPanel(() => { G.upOpen = true; if (game && !game.o.attract) game.paused = true; input.unlock?.(); document.exitPointerLock?.(); },
+    () => { G.upOpen = false; if (game && !game.o.attract && !game.ended) { menu.hideAll(); input.lock(); game.paused = false; } });
+  G.up = { set: setUp, list: upList, u: UP, hdri: hdriInfo };
+  input.onUnlock = () => { if (G.upOpen) return; if (game && !game.o.attract && !game.o.bot && !game.ended) { game.paused = true; menu.pause(); } };
   input.onPause = input.onUnlock;
   if (qs.has('play') || qs.has('bot')) { // tools: start straight into the game (bot drives the player)
     if (!qs.has('nosound')) await audio.init().catch(() => { });
@@ -389,12 +411,12 @@ async function boot() {
   let last = performance.now();
   const loop = () => {
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
-    game.frame(dt); gfx.render();
+    game.frame(dt); gfx.frameDt = dt; gfx.render();
     if (G.statsCb) G.statsCb(gfx.stats());
   };
   if (!qs.has('still')) gfx.r.setAnimationLoop(loop);
   // tools: advance the game by n seconds of sim time and render one frame (deterministic captures)
-  G.advance = async (sec, fdt = 1 / 30) => { for (let t = 0; t < sec; t += fdt) game.frame(fdt); gfx.render(); return gfx.stats(); };
+  G.advance = async (sec, fdt = 1 / 30) => { for (let t = 0; t < sec; t += fdt) game.frame(fdt); gfx.frameDt = sec; gfx.render(); return gfx.stats(); };
   G.shot = async () => G.gfx.capture();
   // tools: stage scenes for screenshots / tests
   G.dbg = {
@@ -405,6 +427,19 @@ async function boot() {
     place: (x, y, z, yaw = 0, pitch = 0) => { const P = game.sim.player(game.pid); P.body.p = [x, y, z]; P.body.yaw = yaw; P.body.pitch = pitch; G.input.yaw = yaw; G.input.pitch = pitch; },
     input: (inp) => { game.forced = inp; },
     freeze: (on = true) => { for (const e of game.sim.enemies) e.frozen = on; },
+    // character test: the five people in a row in front of the camera (pose, walk speed, facing), for close-up shots
+    lineup: async (o = {}) => {
+      const { People } = await import('./render/people.js'); const L = new People(gfx), who = o.who || ['layla', 'salim', 'nour', 'yassin', 'abu'];
+      const P = game.sim.player(game.pid).body.p, yaw = game.sim.player(game.pid).body.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      let t = 0; const f0 = game.frame.bind(game);
+      game.frame = (dt) => { f0(dt); t += dt; L.update(dt, who.map((w, i) => { const off = (i - (who.length - 1) / 2) * (o.gap ?? 0.9), d = o.dist ?? 2.6, sp = o.speed || 0, walkD = (o.walkAlong ? sp * t : 0);
+        return { id: 'lu' + i, who: w, p: [P[0] + fx * d + rx * (off + walkD), o.y ?? 0, P[2] + fz * d + rz * (off + walkD)], yaw: yaw + Math.PI + (o.turn || 0), v: o.walkAlong ? [rx * sp, 0, rz * sp] : [Math.sin(yaw) * sp, 0, Math.cos(yaw) * sp], pose: o.pose, talk: o.talk || 0, at: o.look ? [P[0], 1.6, P[2]] : null };
+      })); };
+      if (o.nogun) game.noGun = true;
+      if (o.light) { const THREE = await import('three/webgpu'); const k = new THREE.PointLight(0xfff0e0, o.light, 12, 1.6), f = new THREE.PointLight(0xa0c0ff, o.light * 0.35, 12, 1.6);
+        k.position.set(P[0] + fx * 0.3 + rx * 1.2, 2.3, P[2] + fz * 0.3 + rz * 1.2); f.position.set(P[0] + fx * (o.dist ?? 2.6) * 1.6 - rx * 1.5, 2.0, P[2] + fz * (o.dist ?? 2.6) * 1.6 - rz * 1.5); gfx.scene.add(k, f); }
+      game.lineup = L; return true;
+    },
     // silhouette test: every surface black, sky white, no fog, rain or weapon
     // silhouette test: black shapes on white. depth=true (interiors, no sky): grey by distance, near dark -> far light
     sil: async (depth) => {

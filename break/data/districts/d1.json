@@ -43,6 +43,11 @@
    "beats": [
     {
      "do": "cine",
+     "id": "d1_hook",
+     "dur": 10.2
+    },
+    {
+     "do": "cine",
      "id": "d1_arrive",
      "dur": 7
     },

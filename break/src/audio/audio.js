@@ -110,6 +110,10 @@ const R = {
   // music hits
   m_doum: () => norm(mixIn(sweep(0.5, 150, 70, 0.18), lp(noise(0.05, 0.01), 500), 0.3), 0.9),
   m_tek: () => norm(mixIn(bp(noise(0.08, 0.02), 3500, 1.5), bells(0.08, [1900, 2700], 0.02), 0.6), 0.6),
+  heart: () => { const x = buf(0.9); mixIn(x, sweep(0.18, 70, 38, 0.07), 1); mixIn(x, sweep(0.16, 64, 36, 0.06), 0.7, Math.floor(0.26 * SR)); return norm(lp(x, 300), 0.9); },
+  drip: () => { const x = buf(0.6); mixIn(x, sweep(0.12, 900, 2400, 0.04), 0.8); mixIn(x, bells(0.5, [[1320, 0.3, 0.2]]), 1, Math.floor(0.05 * SR)); return norm(x, 0.45); },
+  whoosh: () => { const x = noise(1.6, 0.6, 0.9); bp(x, 700, 0.5); return norm(x, 0.7); },
+  ricochet: () => { const x = sweep(0.5, 5200, 1400, 0.18, 'sine'); mixIn(x, hp(noise(0.02, 0.006), 3000), 0.8); mixIn(x, bells(0.4, [2900, 4100], 0.1), 0.4); return norm(x, 0.7); },
   m_ka: () => norm(bp(noise(0.06, 0.012), 2500, 2), 0.4),
   m_kick: () => norm(sat(mixIn(sweep(0.4, 140, 42, 0.12), hp(noise(0.01, 0.002), 2000), 0.3), 2), 0.9),
   m_snare: () => norm(mixIn(bp(noise(0.25, 0.08), 1800, 0.6), sweep(0.1, 250, 180, 0.04), 0.5), 0.7),
@@ -117,9 +121,22 @@ const R = {
 
 const HIJAZ = [0, 1, 4, 5, 7, 8, 10]; // D Eb F# G A Bb C
 const note = (deg, oct = 0) => 146.83 * 2 ** ((HIJAZ[((deg % 7) + 7) % 7] + 12 * (oct + Math.floor(deg / 7))) / 12);
+// maqamat (semitones; Bayati has its quarter tone) and one musical identity per place: tempo, mode, metre,
+// percussion pattern, timbres. Same three layers everywhere (calm / tense / fight) so the mix logic is shared.
+const MODES = { hijaz: HIJAZ, nahawand: [0, 2, 3, 5, 7, 8, 11], rast: [0, 2, 3.5, 5, 7, 9, 10.5], kurd: [0, 1, 3, 5, 7, 8, 10], bayati: [0, 1.5, 3, 5, 7, 8, 10], saba: [0, 1.5, 3, 4, 7, 8, 10], whole: [0, 2, 4, 6, 8, 10, 11] };
+export const STYLES = {
+  d1: { name: 'السوق: مقسوم، حجاز', bpm: 104, mode: 'hijaz', root: 146.83, n: 16, perc: { 0: 'm_doum', 3: 'm_tek', 6: 'm_tek', 8: 'm_doum', 10: 'm_tek', 14: 'm_tek' }, ka: 1, pluck: 'triangle', kicks: [0, 4, 8, 12], snares: [4, 12], chords: [[0, 4], [3, 7], [-1, 4], [0, 4]], pad: 0.06 },
+  d2: { name: 'الأوبرا: فالس، نهاوند', bpm: 88, mode: 'nahawand', root: 130.81, n: 12, perc: { 0: 'm_doum', 4: 'm_tek', 8: 'm_tek' }, pluck: 'sine', bell: 1, kicks: [0], snares: [4, 8], chords: [[0, 4], [5, 2], [3, 0], [4, 1]], pad: 0.08, padType: 'triangle' },
+  d3: { name: 'الميناء: صعيدي، راست', bpm: 116, mode: 'rast', root: 164.81, n: 16, perc: { 0: 'm_doum', 2: 'm_doum', 6: 'm_tek', 8: 'm_doum', 12: 'm_tek', 14: 'm_tek' }, pluck: 'square', kicks: [0, 6, 8], snares: [4, 12], chords: [[0, 4], [3, 5], [4, 1], [0, 4]], pad: 0.05 },
+  d4: { name: 'البرج: إلكتروني، كرد', bpm: 122, mode: 'kurd', root: 138.59, n: 16, perc: { 0: 'm_ka', 4: 'm_ka', 8: 'm_ka', 12: 'm_ka', 14: 'm_tek' }, arp: 1, pluck: 'sine', kicks: [0, 4, 8, 12], snares: [4, 12], chords: [[0, 2], [5, 0], [3, 5], [4, 6]], pad: 0.05 },
+  d5: { name: 'النظام: سباعي، صبا', bpm: 98, mode: 'saba', root: 123.47, n: 14, perc: { 0: 'm_doum', 4: 'm_tek', 7: 'm_doum', 10: 'm_tek', 12: 'm_tek' }, glitch: 1, arp: 1, pluck: 'sawtooth', kicks: [0, 7], snares: [4, 10], chords: [[0, 3], [1, 4], [2, 5], [0, 3]], pad: 0.08 },
+  base: { name: 'المقر: هادئ، بياتي', bpm: 90, mode: 'bayati', root: 146.83, n: 16, perc: { 0: 'm_doum', 6: 'm_tek', 8: 'm_tek', 12: 'm_doum' }, pluck: 'triangle', kicks: [0, 8], snares: [4, 12], chords: [[0, 4], [3, 6], [2, 4], [0, 4]], pad: 0.07 },
+  night: { name: 'الليل: حجاز سريع', bpm: 112, mode: 'hijaz', root: 138.59, n: 16, perc: { 0: 'm_doum', 3: 'm_tek', 6: 'm_doum', 8: 'm_doum', 11: 'm_tek', 14: 'm_tek' }, ka: 1, pluck: 'square', kicks: [0, 4, 8, 12], snares: [4, 12], chords: [[0, 4], [1, 5], [-1, 4], [0, 4]], pad: 0.06 },
+};
+const styleFor = (lv) => (STYLES[lv] ? lv : lv === 'arena' || lv === 'menu' || !lv ? 'd1' : 'd1');
 
 export class Audio {
-  constructor(data) { this.D = data; this.buffers = {}; this.voices = {}; this.ready = false; this.intensity = 0; this.int = [0, 0, 0]; this.muted = false; this.vol = { master: 0.8, sfx: 1, music: 0.55 }; }
+  constructor(data) { this.D = data; this.buffers = {}; this.voices = {}; this.ready = false; this.intensity = 0; this.int = [0, 0, 0]; this.muted = false; this.vol = { master: 0.8, sfx: 1, music: 0.55 }; this.styleId = 'd1'; this.S = STYLES.d1; this.fileL = [null, null, null]; }
   async init() {
     if (this.ctx) return;
     const C = this.ctx = new AudioContext({ latencyHint: 'interactive' });
@@ -178,38 +195,67 @@ export class Audio {
   stopBeds() { for (const L of [this.ambCur, this.rainL]) { try { L?.s.stop(); } catch { } } this.ambCur = null; this.rainL = null; }
   // ---------------- adaptive music (maqsum: DOUM tek - tek DOUM - tek -)
   startMusic() {
-    const C = this.ctx; this.bpm = 104; this.step = 0; this.next = C.currentTime + 0.1; this.bar = 0;
+    const C = this.ctx; this.step = 0; this.next = C.currentTime + 0.1; this.bar = 0;
     this.layer = [C.createGain(), C.createGain(), C.createGain()]; this.layer.forEach((g, i) => { g.gain.value = i === 0 ? 1 : 0; g.connect(this.mus); });
-    this.padOsc();
+    this.padOsc(); this.setStyle(this.styleId, true);
     this.timer = setInterval(() => this.schedule(), 25);
   }
   padOsc() {
     const C = this.ctx; const f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; f.Q.value = 0.7; const g = C.createGain(); g.gain.value = 0.06; f.connect(g).connect(this.layer[0]);
     this.pad = [0, 4, 7].map((deg, i) => { const o = C.createOscillator(); o.type = 'sawtooth'; o.frequency.value = note(deg, -1); o.detune.value = (i - 1) * 7; o.connect(f); o.start(); return o; });
-    this.padF = f;
+    this.padF = f; this.padG = g;
+  }
+  note(deg, oct = 0) { const M = MODES[this.S.mode] || HIJAZ; return this.S.root * 2 ** ((M[((deg % 7) + 7) % 7] + 12 * (oct + Math.floor(deg / 7))) / 12); }
+  // the music of a place (d1..d5, base, night). A music slot with "use": true replaces that layer's synth with its file.
+  setStyle(lv, force = false) {
+    const id = styleFor(lv); if (id === this.styleId && !force) return; this.styleId = id; this.S = STYLES[id];
+    if (!this.ctx || !this.layer) return;
+    const t = this.ctx.currentTime; this.step = 0; this.next = Math.max(this.next, t + 0.05);
+    this.pad.forEach((o) => { o.type = this.S.padType || 'sawtooth'; }); this.padG.gain.setTargetAtTime(this.S.pad, t, 0.5);
+    for (const L of this.fileL) { try { L?.s.stop(); } catch { } } this.fileL = [null, null, null];
+    const M = this.D.slots?.music || {};
+    ['calm', 'tense', 'fight'].forEach(async (layer, i) => {
+      const sl = M[`${id}_${layer}`]; if (!sl?.use || !sl.file) return;
+      try {
+        const r = await fetch(sl.file), b = await this.ctx.decodeAudioData(await r.arrayBuffer()); if (this.styleId !== id) return;
+        const src = this.ctx.createBufferSource(); src.buffer = b; src.loop = true; src.connect(this.layer[i]); src.start(); this.fileL[i] = { s: src };
+      } catch (e) { console.warn('music slot', id, layer, e); }
+    });
+  }
+  // the hook's silence: music, rain and the place's bed drop out; one-off sounds still play
+  hush(on) {
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    this.mus.gain.setTargetAtTime(on ? 0 : this.vol.music, t, on ? 0.05 : 0.6);
+    if (this.rainL) this.rainL.g.gain.setTargetAtTime(on ? 0 : 0.32, t, on ? 0.05 : 0.8);
+    if (this.ambCur) this.ambCur.g.gain.setTargetAtTime(on ? 0 : 0.5, t, on ? 0.05 : 0.8);
   }
   hit(id, t, g, layer, rate = 1) { const s = this.ctx.createBufferSource(); s.buffer = this.buffers[id]; s.playbackRate.value = rate; const gn = this.ctx.createGain(); gn.gain.value = g; s.connect(gn).connect(this.layer[layer]); s.start(t); }
   tone(f, t, d, g, layer, type = 'sawtooth', cut = 1200) { const C = this.ctx, o = C.createOscillator(), gn = C.createGain(), fl = C.createBiquadFilter(); o.type = type; o.frequency.value = f; fl.type = 'lowpass'; fl.frequency.value = cut; gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(g, t + 0.01); gn.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(fl).connect(gn).connect(this.layer[layer]); o.start(t); o.stop(t + d + 0.05); }
   schedule() {
     const C = this.ctx; if (!C || C.state !== 'running') return;
-    const spb = 60 / this.bpm / 4; // 16th
+    const S = this.S, spb = 60 / S.bpm / 4; // 16th
     // crossfade layers toward intensity
     for (let i = 0; i < 3; i++) { const want = i <= this.intensity ? 1 : 0; this.layer[i].gain.setTargetAtTime(want * (i === 2 ? 0.9 : 1), C.currentTime, 1.2); }
+    const F = this.fileL;
     while (this.next < C.currentTime + 0.12) {
-      const s = this.step % 16, t = this.next, bar = Math.floor(this.step / 16);
-      const chord = [[0, 4], [3, 7], [-1, 4], [0, 4]][bar % 4];
-      if (s === 0) { this.pad.forEach((o, i) => o.frequency.setTargetAtTime(note(chord[0] + i * 2, -1), t, 0.3)); }
-      // calm layer: sparse oud-like plucks + ka
-      if ((s === 0 || s === 10) && Math.random() < 0.7) this.tone(note(chord[0] + [0, 2, 4, 1][Math.floor(Math.random() * 4)], 1), t, 0.6, 0.05, 0, 'triangle', 2500);
-      // tense layer: maqsum on darbuka (doum . tek . . tek doum . tek . . . tek . . .)
-      const pat = { 0: 'm_doum', 3: 'm_tek', 6: 'm_tek', 8: 'm_doum', 10: 'm_tek', 14: 'm_tek' };
-      if (pat[s]) this.hit(pat[s], t, pat[s] === 'm_doum' ? 0.7 : 0.4, 1, 1 + rnd(0.02));
-      if (s % 2 === 1 && Math.random() < 0.4) this.hit('m_ka', t, 0.25, 1);
-      // fight layer: kick + snare + bass ostinato + hijaz stabs
-      if (s % 4 === 0) this.hit('m_kick', t, 0.8, 2);
-      if (s === 4 || s === 12) this.hit('m_snare', t, 0.5, 2);
-      if (s % 2 === 0) this.tone(note(chord[0] + (s % 8 === 6 ? 1 : 0), -2), t, spb * 1.8, 0.11, 2, 'sawtooth', 500);
-      if ((s === 2 || s === 7 || s === 11) && bar % 2 === 1) this.tone(note(chord[1] + [0, 1, 2, -1][s % 4], 1), t, 0.25, 0.06, 2, 'square', 1800);
+      const n = S.n, s = this.step % n, t = this.next, bar = Math.floor(this.step / n);
+      const chord = S.chords[bar % S.chords.length];
+      if (s === 0) this.pad.forEach((o, i) => o.frequency.setTargetAtTime(this.note(chord[0] + i * 2, -1), t, 0.3));
+      if (!F[0]) { // calm: sparse plucks (oud, or bells at the opera)
+        if ((s === 0 || s === Math.round(n * 0.625)) && Math.random() < 0.7) this.tone(this.note(chord[0] + [0, 2, 4, 1][Math.floor(Math.random() * 4)], 1), t, S.bell ? 1.6 : 0.6, S.bell ? 0.045 : 0.05, 0, S.pluck, S.bell ? 4500 : 2500);
+      }
+      if (!F[1]) { // tense: the place's rhythm, an arpeggio in the glass and the core, glitches in the core
+        const p = S.perc[s]; if (p) this.hit(p, t, p === 'm_doum' ? 0.7 : 0.4, 1, 1 + rnd(0.02));
+        if (S.ka && s % 2 === 1 && Math.random() < 0.4) this.hit('m_ka', t, 0.25, 1);
+        if (S.arp && s % 2 === 0) this.tone(this.note(chord[(s / 2) % 2] + [0, 2, 4, 7][(s / 2) % 4], 1), t, spb * 1.6, 0.03, 1, 'sine', 3200);
+        if (S.glitch && Math.random() < 0.1) this.hit('m_ka', t, 0.3, 1, 2 + Math.random() * 2);
+      }
+      if (!F[2]) { // fight: kick + snare + bass ostinato + stabs
+        if (S.kicks.includes(s)) this.hit('m_kick', t, 0.8, 2);
+        if (S.snares.includes(s)) this.hit('m_snare', t, 0.5, 2);
+        if (s % 2 === 0) this.tone(this.note(chord[0] + (s % 8 === 6 ? 1 : 0), -2), t, spb * 1.8, 0.11, 2, 'sawtooth', 500);
+        if ((s === 2 || s === 7 || s === 11) && bar % 2 === 1) this.tone(this.note(chord[1] + [0, 1, 2, -1][s % 4], 1), t, 0.25, 0.06, 2, S.bell ? 'triangle' : 'square', 1800);
+      }
       this.next += spb; this.step++;
     }
   }

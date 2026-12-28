@@ -3,6 +3,23 @@
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { glowMat } from './mats.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// the armoured cage modelled in Blender (tools/blender/system.py -> assets/models/system.glb): parts named
+// "<top|bot>__<slot>__<i>", merged here into one mesh per half and slot (armor, trim, cable, glow).
+let SYS = null, SYS_P = null;
+export function loadSystemModel(url = 'assets/models/system.glb') {
+  return SYS_P ||= (async () => {
+    try {
+      const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+      const G = await new GLTFLoader().loadAsync(url); G.scene.updateMatrixWorld(true); const H = { top: {}, bot: {} };
+      G.scene.traverse((o) => { if (!o.isMesh) return; const [grp, slot] = o.name.split('__'); if (!H[grp]) return; const g = o.geometry.clone().applyMatrix4(o.matrixWorld); for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a); (H[grp][slot] ||= []).push(g.index ? g.toNonIndexed() : g); });
+      for (const grp of Object.values(H)) for (const k of Object.keys(grp)) grp[k] = mergeGeometries(grp[k]);
+      SYS = H;
+    } catch (e) { console.warn('system model', e); }
+    return !!SYS;
+  })();
+}
 // a glowing material whose colour can change every frame
 function dynGlow(c, k) { const u = uniform(new THREE.Color(c)); const m = new THREE.MeshBasicNodeMaterial(); m.colorNode = u.mul(k); m.fog = false; m.u = u; return m; }
 
@@ -13,13 +30,18 @@ export class SystemView {
   constructor(gfx, sim, fx) {
     this.g = gfx; this.sim = sim; this.fx = fx; this.root = new THREE.Group(); gfx.scene.add(this.root);
     this.col = new THREE.Color(RC.still); this.want = new THREE.Color(RC.still); this.flashT = 0;
+    loadSystemModel();
   }
   buildOrb() {
     const o = this.orb = new THREE.Group();
     this.coreM = dynGlow(0xffffff, 3); const core = new THREE.Mesh(new THREE.SphereGeometry(1.3, 32, 16), this.coreM); o.add(core); this.core = core;
-    const shellM = new THREE.MeshStandardNodeMaterial({ color: 0x1c1626, roughness: 0.35, metalness: 0.8 });
-    this.halves = [0, 1].map((k) => { const g = new THREE.SphereGeometry(2.1, 32, 12, 0, Math.PI * 2, k ? Math.PI / 2 + 0.12 : 0, Math.PI / 2 - 0.12); const m = new THREE.Mesh(g, shellM); m.castShadow = true; o.add(m); return m; });
-    this.seamM = dynGlow(0xffffff, 2.5); const seam = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.08, 6, 64), this.seamM); seam.rotation.x = Math.PI / 2; o.add(seam); this.seam = seam;
+    const shellM = new THREE.MeshPhysicalNodeMaterial({ color: 0x1a1522, roughness: 0.3, metalness: 0.75, clearcoat: 0.6, clearcoatRoughness: 0.2 });
+    this.seamM = dynGlow(0xffffff, 2.5);
+    if (SYS) {
+      // armour plates (lacquer), gunmetal ribs and bolts, rubber cables, lit fins: one mesh per slot per half
+      const M = { armor: shellM, trim: new THREE.MeshStandardNodeMaterial({ color: 0x3b3742, roughness: 0.42, metalness: 0.9 }), cable: new THREE.MeshStandardNodeMaterial({ color: 0x101012, roughness: 0.55 }), glow: this.seamM };
+      this.halves = ['top', 'bot'].map((grp) => { const h = new THREE.Group(); for (const [slot, geo] of Object.entries(SYS[grp])) { const m = new THREE.Mesh(geo, M[slot] || shellM); m.castShadow = slot !== 'glow'; h.add(m); } o.add(h); return h; });
+    } else this.halves = [0, 1].map((k) => { const g = new THREE.SphereGeometry(2.1, 32, 12, 0, Math.PI * 2, k ? Math.PI / 2 + 0.12 : 0, Math.PI / 2 - 0.12); const m = new THREE.Mesh(g, shellM); m.castShadow = true; o.add(m); return m; }); const seam = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.08, 6, 64), this.seamM); seam.rotation.x = Math.PI / 2; o.add(seam); this.seam = seam;
     // the eye: a slit of light on the shell facing you
     const eye = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.16, 0.1), this.seamM); eye.position.set(0, 0.25, 2.08); o.add(eye); this.eye = eye;
     this.rings = [2.9, 3.5, 4.1].map((r, i) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, 0.07 + i * 0.02, 6, 96), this.seamM); o.add(m); return m; });

@@ -7,12 +7,15 @@ import { cameraPosition, color, vec3, vec2, float, mix, smoothstep, normalWorld,
 import { mat, glowMat, glowVC, ENV, interiorWindows } from './mats.js';
 import { DECO, Kit, NeonAtlas, signDeco } from './decos.js';
 import { SKIES, buildSkyPreset } from './skies.js';
+import { shadowSetup, shadowFollow, recvScan } from './shadows.js';
+import { upOn } from './upgrades.js';
 import { setGrade } from './gfx.js';
 import { DECO2 } from './decos2.js';
 import { DECO3 } from './decos3.js';
 import { DECO4 } from './decos4.js';
 import { DECO5 } from './decos5.js';
 import { DECO6 } from './decos6.js';
+import { volumeLook, volumeTick } from './volume.js';
 Object.assign(DECO, DECO2, DECO3, DECO4, DECO5, DECO6);
 
 function wedge(w, h, d) {
@@ -30,11 +33,14 @@ export class WorldView {
   constructor(gfx, sim) {
     this.g = gfx; this.sim = sim; this.root = new THREE.Group(); gfx.scene.add(this.root);
     this.look = sim.level.data.look || {}; this.night = !!SKIES[this.look.sky]; this.skyId = this.look.sky;
+    volumeLook(this.skyId); // upgrade 10: how much air this place has
     ENV.wet.value = this.look.wet ? 1 : 0;
     this.atlas = new NeonAtlas(); this.mcache = {}; this.groups = {}; this.anims = []; this.emitters = [];
     this.buildSky(); this.buildStatic(); this.buildDecos(); this.buildCity(); this.buildProps();
     if (this.look.rain) this.buildRain();
     this.atlas.draw();
+    shadowSetup(this); // upgrade 6, once everything that casts exists
+    gfx.sun = this.sun; // upgrade 7 keeps its shadow map still while it draws the mirror view
   }
   buildSky() {
     if (this.night) return this.buildNight();
@@ -144,6 +150,8 @@ export class WorldView {
       const K = new Kit(); try { DECO[d.kind](K, d, A); } catch (e) { console.warn('deco', d.kind, e); continue; }
       push(d, K);
       if (d.kind === 'stallburn') this.emitters.push({ p: [d.x, d.y + 0.5, d.z], kind: 'fire', r: 1.2 });
+      // street lamps throw a cone of light into the rain/fog at night (not by day)
+      if (d.kind === 'pole' && !['port_day'].includes(this.look?.sky)) { const S = new Kit(); DECO.lampshaft(S, { h: 6.0, r: 2.3, col: '#ffcf90' }); for (const p of S.parts) p.g.translate(1.3, 6.1, 0); push(d, S); }
       if (d.kind === 'clockface') this.clockFace = d;
       if (d.far) this.farDeco = d;
     }
@@ -345,13 +353,19 @@ export class WorldView {
     this.cityMesh.position.set(-c[0], -c[1], -c[2]); piv.add(this.cityMesh); this.flipT = 0;
   }
   update(dt, t, cam) {
+    volumeTick(this.sim, cam, dt); // upgrade 10: thicker dust under a roof
     this.stepAnims(dt);
     if (this.flipPiv && this.flipT < 1) { this.flipT = Math.min(1, this.flipT + dt / 2.6); const k = this.flipT * this.flipT * (3 - 2 * this.flipT); this.flipPiv.rotation.z = k * Math.PI; }
     if (this.skyTint && this.tintTo) { const c = this.skyTint.value, k = Math.min(1, dt * 1.5); c.r += (this.tintTo[0] - c.r) * k; c.g += (this.tintTo[1] - c.g) * k; c.b += (this.tintTo[2] - c.b) * k; }
     if (cam) {
       if (this.rain) this.rain.position.set(cam.position.x, cam.position.y, cam.position.z);
       if (this.sky) this.sky.position.copy(cam.position);
-      if (this.night && this.sun) { const o = this.sunOff; const c = cam.position; this.sun.target.position.set(Math.round(c.x), 0, Math.round(c.z)); this.sun.position.set(Math.round(c.x) + o[0], o[1] + Math.max(0, c.y), Math.round(c.z) + o[2]); }
+      if (this.sun?.castShadow && !this.shadowHome && this.g.r.shadowMap.enabled) shadowSetup(this); // quality raised from low in-game
+      if (this.sun?.castShadow && this.shadowHome && upOn('shadows')) {
+        shadowFollow(this, cam, this.sunOff || this.shadowHome.pos.clone().sub(this.shadowHome.tgt).toArray(), dt);
+        if ((this.recvT = (this.recvT || 0) - dt) <= 0) { this.recvT = 2; recvScan(this); }
+      }
+      else if (this.night && this.sun) { const o = this.sunOff; const c = cam.position; this.sun.target.position.set(Math.round(c.x), 0, Math.round(c.z)); this.sun.position.set(Math.round(c.x) + o[0], o[1] + Math.max(0, c.y), Math.round(c.z) + o[2]); }
       if (this.pool && (this.poolT -= dt) <= 0) {
         this.poolT = 0.25; const c = cam.position;
         const near = this.levelLights.map((l) => [l, (l.p[0] - c.x) ** 2 + (l.p[1] - c.y) ** 2 + (l.p[2] - c.z) ** 2]).filter((x) => x[1] < 60 * 60).sort((a, b) => a[1] - b[1]);

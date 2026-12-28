@@ -4,7 +4,8 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { color, mx_noise_float, positionLocal, vec3, mix, smoothstep, uniform, time, sin, uv, oneMinus } from 'three/tsl';
+import { addSSS, SKIN, edgeThin } from './sss.js';
+import { color, mx_noise_float, positionLocal, normalLocal, vec3, float, max, abs, mix, smoothstep, uniform, time, sin, uv, oneMinus } from 'three/tsl';
 
 const DEG = Math.PI / 180;
 class Spring { constructor(k = 120, c = 14) { this.k = k; this.c = c; this.x = 0; this.v = 0; this.t = 0; } step(dt) { const a = -this.k * (this.x - this.t) - this.c * this.v; this.v += a * dt; this.x += this.v * dt; return this.x; } kick(v) { this.v += v; } }
@@ -13,17 +14,33 @@ class Spring { constructor(k = 120, c = 14) { this.k = k; this.c = c; this.x = 0
 function gunMats() {
   const metal = new THREE.MeshPhysicalNodeMaterial({ color: 0x2a2c30, metalness: 0.85, roughness: 0.32, clearcoat: 0.3 });
   const n = mx_noise_float(positionLocal.mul(90)).mul(0.5).add(0.5);
-  metal.roughnessNode = n.mul(0.15).add(0.25);
+  // layered finish: dark coating, bare steel where edges rub (the rounded edges: the normal leaves the axes),
+  // fine scratches along the barrel, fingerprints of oil (glossier patches)
+  const edge = smoothstep(0.07, 0.22, oneMinus(max(max(abs(normalLocal.x), abs(normalLocal.y)), abs(normalLocal.z))));
+  const scr = smoothstep(0.62, 0.7, mx_noise_float(positionLocal.mul(vec3(900, 900, 25))).mul(0.5).add(0.5));
+  const wearM = edge.mul(mx_noise_float(positionLocal.mul(140)).mul(0.4).add(0.8)).add(scr.mul(0.35)).clamp(0, 1);
+  metal.colorNode = mix(color(0x23252a), color(0x9aa0a8), wearM);
+  metal.roughnessNode = mix(n.mul(0.15).add(0.3), float(0.16), wearM).sub(smoothstep(0.6, 0.75, mx_noise_float(positionLocal.mul(30)).mul(0.5).add(0.5)).mul(0.12));
   const poly = new THREE.MeshStandardNodeMaterial({ color: 0x1a1b1d, roughness: 0.7 });
+  poly.colorNode = mix(color(0x191a1c), color(0x4a4c50), edge.mul(0.7)).mul(mx_noise_float(positionLocal.mul(500)).mul(0.06).add(0.97));
+  poly.roughnessNode = mix(float(0.75), float(0.5), edge);
   const worn = new THREE.MeshPhysicalNodeMaterial({ color: 0x8a6a48, metalness: 0.9, roughness: 0.28 });
   const accent = new THREE.MeshBasicNodeMaterial({}); accent.colorNode = color(0xff6a1a).mul(sin(time.mul(3)).mul(0.3).add(2.2));
   const glove = new THREE.MeshStandardNodeMaterial({ color: 0x222120, roughness: 0.85 });
   const sleeve = new THREE.MeshStandardNodeMaterial({ color: 0x3a3f45, roughness: 0.95 });
-  sleeve.colorNode = color(0x3a3f45).mul(mx_noise_float(positionLocal.mul(220)).mul(0.08).add(0.95));
-  const skin = new THREE.MeshStandardNodeMaterial({ color: 0x9a6a4c, roughness: 0.6 });
+  sleeve.colorNode = color(0x3a3f45).mul(mx_noise_float(positionLocal.mul(220)).mul(0.08).add(0.95)).mul(sin(positionLocal.y.mul(90).add(mx_noise_float(positionLocal.mul(12)).mul(4))).mul(0.06).add(0.95));
+  const skin = new THREE.MeshPhysicalNodeMaterial({ color: 0xb88262, roughness: 0.5, sheen: 0.4, sheenRoughness: 0.5 });
+  skin.sheenColor = new THREE.Color(0xff9a7a);
+  skin.colorNode = color(0xb88262).mul(mx_noise_float(positionLocal.mul(700)).mul(0.05).add(0.97));
+  addSSS(skin, { ...SKIN, thin: edgeThin(0.8, 0.2) }); addSSS(sleeve, { w: 0.5, wrap: 0.25, thin: 0.1 }); // upgrade 9
+  // leather: a fine grain, shinier where it is worn (pseudo-random patches), a seam-like darker mottling
+  const leather = new THREE.MeshPhysicalNodeMaterial({ color: 0x2a211b, roughness: 0.6, clearcoat: 0.25, clearcoatRoughness: 0.4 });
+  const grain = mx_noise_float(positionLocal.mul(900)).mul(0.5).add(0.5), wear = smoothstep(0.55, 0.8, mx_noise_float(positionLocal.mul(60)).mul(0.5).add(0.5));
+  leather.colorNode = mix(color(0x241c17), color(0x4a3a2e), wear.mul(0.6)).mul(grain.mul(0.15).add(0.92));
+  leather.roughnessNode = mix(grain.mul(0.15).add(0.62), grain.mul(0.1).add(0.32), wear);
   const shell = new THREE.MeshStandardNodeMaterial({ color: 0xb3261e, roughness: 0.5 });
   const brass = new THREE.MeshPhysicalNodeMaterial({ color: 0xc8a050, metalness: 1, roughness: 0.25 });
-  return { metal, poly, worn, accent, glove, sleeve, skin, shell, brass };
+  return { metal, poly, worn, accent, glove, sleeve, skin, shell, brass, leather };
 }
 const RB = (w, h, d, r = 0.008) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.2, h / 2.2, d / 2.2));
 const CY = (r1, r2, h, s = 16) => new THREE.CylinderGeometry(r1, r2, h, s);
@@ -70,10 +87,28 @@ function buildRoar(M) {
   return { root: g, gun, pump, muzzle: new THREE.Vector3(0, 0.02, -0.54), grip: new THREE.Vector3(0, -0.07, 0.07), fore: new THREE.Vector3(0, -0.03, -0.25), kind: 'long' };
 }
 
-// gloved hand + sleeve (simple, readable shapes)
+// the hands modelled in Blender (tools/blender/hands.py): fingerless leather gloves, bare fingertips,
+// rubber knuckle pads, a wrist strap. Right hand closed on the grip, left hand under the forend.
+let HANDS = null;
+export async function loadHands(url = 'assets/models/hands.glb') {
+  try {
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const G = await new GLTFLoader().loadAsync(url); G.scene.updateMatrixWorld(true); const H = { R: {}, L: {} };
+    G.scene.traverse((o) => { if (!o.isMesh) return; const [side, , slot] = o.name.split('__'); if (!H[side]) return; const g = o.geometry.clone().applyMatrix4(o.matrixWorld); for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a); (H[side][slot] ||= []).push(g.index ? g.toNonIndexed() : g); });
+    HANDS = H;
+  } catch (e) { console.warn('hands model', e); }
+  return !!HANDS;
+}
 function buildArm(M, side) {
   const g = new THREE.Group();
   const hand = new THREE.Group(); g.add(hand);
+  if (HANDS) {
+    const H = HANDS[side > 0 ? 'R' : 'L'], mat = { glove: M.leather, skin: M.skin, pad: M.poly, strap: M.sleeve };
+    for (const [slot, list] of Object.entries(H)) { const m = new THREE.Mesh(mergeGeometries(list), mat[slot] || M.glove); m.castShadow = false; hand.add(m); }
+    const fore = part(new THREE.CapsuleGeometry(0.04, 0.32, 6, 14), M.sleeve, 0, 0.2, 0.01); fore.userData.keep = true; g.add(fore);
+    const cuff = part(new THREE.CylinderGeometry(0.044, 0.044, 0.035, 16, 1, true), M.sleeve, 0, -0.16, 0); fore.add(cuff);
+    return { root: g, hand, fore, model: true };
+  }
   hand.add(part(RB(0.065, 0.085, 0.03, 0.012), M.glove, 0, 0, 0));             // palm
   for (let i = 0; i < 4; i++) hand.add(part(new THREE.CapsuleGeometry(0.0085, 0.035, 2, 6), M.glove, -0.024 + i * 0.016, -0.055, -0.014, 0.9, 0, 0));
   hand.add(part(new THREE.CapsuleGeometry(0.01, 0.03, 2, 6), M.glove, 0.036 * side, -0.01, -0.02, 0.4, 0, -0.9 * side));
@@ -229,6 +264,7 @@ export class View {
       this.palm.visible = true; this.palm.position.copy(foreW).add(new THREE.Vector3(0, 0.02, -0.04)); this.palm.scale.setScalar(0.08 + s * 0.12); this.palm.material.color.copy(this.castCol).multiplyScalar(4);
     }
     this.placeArm(this.armL, foreW, this.castT > 0 ? new THREE.Quaternion() : R.quaternion, -1);
+    if (this.armL.model && G.kind === 'pistol' && !(this.castT > 0)) { this.armL.hand.position.set(-0.03, 0.005, 0.0); this.armL.hand.rotation.set(0.2, -0.2, 1.25); } else if (this.armL.model) this.armL.hand.position.set(0, 0, 0);
     this.armL.root.visible = true; if (!(this.castT > 0)) this.palm.visible = false;
     // kick boot
     if (this.kickT > 0) {
@@ -240,9 +276,9 @@ export class View {
     // hand sits on the grip point with the gun's orientation; the sleeve runs back-down-out of frame
     arm.root.position.copy(at); arm.root.quaternion.copy(q);
     const dir = side > 0 ? new THREE.Vector3(0.28, -0.5, 0.82).normalize() : new THREE.Vector3(-0.45, -0.55, 0.7).normalize();
-    arm.fore.position.copy(dir).multiplyScalar(0.19);
+    arm.fore.position.copy(dir).multiplyScalar(arm.model ? (side > 0 ? 0.33 : 0.35) : 0.19);
     arm.fore.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-    arm.hand.rotation.set(side > 0 ? -0.2 : 0.3, 0, side > 0 ? 0.1 : -0.5);
+    if (arm.model) arm.hand.rotation.set(0, 0, 0); else arm.hand.rotation.set(side > 0 ? -0.2 : 0.3, 0, side > 0 ? 0.1 : -0.5);
   }
 }
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
