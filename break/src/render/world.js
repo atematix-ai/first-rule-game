@@ -93,7 +93,9 @@ export class WorldView {
       if (b.sign) { (this.groupBoxes[b.grp] ||= []).push(b); continue; }
       if (b.mat === 'inv') continue;
       if (b.grp) { (this.groupBoxes[b.grp] ||= []).push(b); continue; }
-      const k = b.mat || 'concrete';
+      let k = b.mat || 'concrete';
+      // upgrade 15: tall outdoor brick walls in the five districts take the windowed brick (live switch inside it)
+      if (k === 'brick' && b.hy * 2 >= 7 && /^d[1-5]$/.test(this.sim.level.data.id || '')) k = 'brickwin';
       let geo;
       if (b.ramp) geo = wedge(b.hx * 2, b.hy * 2, b.hz * 2);
       else if (b.mat === 'rail') { this.addRail(b); continue; }

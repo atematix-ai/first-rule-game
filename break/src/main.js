@@ -415,6 +415,7 @@ async function boot() {
     if (G.statsCb) G.statsCb(gfx.stats());
   };
   if (!qs.has('still')) gfx.r.setAnimationLoop(loop);
+  else gfx.still = true;
   // tools: advance the game by n seconds of sim time and render one frame (deterministic captures)
   G.advance = async (sec, fdt = 1 / 30) => { for (let t = 0; t < sec; t += fdt) game.frame(fdt); gfx.frameDt = sec; gfx.render(); return gfx.stats(); };
   G.shot = async () => G.gfx.capture();

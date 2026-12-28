@@ -153,7 +153,12 @@ export class Gfx {
     this.aoView = null;
     this.pipe.needsUpdate = true;
   }
-  render() { planarRender(this, this.sun); volumeFrame(this); motionFrame(this); this.pipe.render(); }
+  render() {
+    // without the animation loop (the screenshot tool's ?still) three never starts a new frame, so per-frame data
+    // such as the velocity buffer's previous camera would stay stuck at the first frame: start one here instead
+    if (this.still) this.r._nodes?.nodeFrame?.update?.();
+    planarRender(this, this.sun); volumeFrame(this); motionFrame(this); this.pipe.render();
+  }
   stats() { const i = this.r.info; return { calls: i.render.drawCalls, tris: i.render.triangles, gpu: this.gpu, q: this.qName }; }
   async capture(type = 'image/jpeg', qual = 0.9) {
     // WebGPU canvases read back the last *presented* frame: render, let it present, then read.

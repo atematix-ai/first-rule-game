@@ -19,7 +19,7 @@ export const U_VOL = defineUp('volume', '10 · Volumetric light', { desc: 'Beams
 const LOOK = {
   night_rain: { d: 0.07, H: 10, g: 0.5, tint: [0.85, 0.9, 1.0], lamps: 3.5 },   // rain and low fog under a moon: thick, cool
   opera_night: { d: 0.035, H: 30, g: 0.6, tint: [1.0, 0.92, 0.8], lamps: 3.0 },  // dust in the halls
-  port_day: { d: 0.02, H: 25, g: 0.7, tint: [1, 1, 1], lamps: 1.0 },           // clear day over the water: a light haze
+  port_day: { d: 0.006, H: 25, g: 0.62, tint: [0.92, 0.96, 1.0], lamps: 1.0 },  // clear day over the water: a light haze (more washed the sky and the cranes out)
   tower_dusk: { d: 0.026, H: 40, g: 0.72, tint: [1.0, 0.9, 0.82], lamps: 1.8 }, // sunset haze
   core: { d: 0.035, H: 40, g: 0.6, tint: [0.95, 0.9, 1.0], lamps: 3.0 },         // dust in the machine
 };

@@ -45,7 +45,7 @@ import { defineUp } from './upgrades.js';
 // shimmers. Mixed in by a 0/1 uniform: off = the material exactly as before.
 const U_NOISE = defineUp('noise', '1 · Procedural noise', { desc: 'Three-size colour and wear variation on large surfaces' });
 const NOISE_OF = { asphalt: 'floor', tile: 'floor', deck: 'floor', stone: 'floor', roofslab: 'floor', rubble: 'floor', carpet: 'soft',
-  concrete: 'wall', brick: 'wall', plaster: 'wall', plasterwin: 'wall', steel: 'metal', metal: 'metal', ribbed: 'metal',
+  concrete: 'wall', brick: 'wall', brickwin: 'wall', plaster: 'wall', plasterwin: 'wall', steel: 'metal', metal: 'metal', ribbed: 'metal',
   container: 'paint', paint: 'paint', paintd: 'paint', paintm: 'paint', wood: 'wood', crate: 'wood', roofwood: 'wood',
   velvet: 'soft', fabric: 'soft', awning: 'soft', marble: 'polish', sterile: 'polish', panel: 'polish', subway: 'polish', gold: 'polish', dialface: 'polish' };
 const NOISE_P = { // brightness swing of each size (broad, medium, fine), warm/cool drift of the broad patches, kind of wear
@@ -80,7 +80,7 @@ const PX = () => length(fwidth(positionWorld));                                 
 export const lod = (freq) => oneMinus(smoothstep(0.18, 0.5, PX().mul(freq)));      // 1 while the feature is several pixels wide
 const nz = (p) => mx_noise_float(p).mul(0.5).add(0.5);
 const BUMP_OF = { asphalt: 'stone', tile: 'tile', stone: 'stone', roofslab: 'stone', rubble: 'stone', concrete: 'stone', deck: 'metal',
-  brick: 'render', plaster: 'render', plasterwin: 'render', steel: 'metal', metal: 'metal', ribbed: 'metal', rail: 'metal',
+  brick: 'render', brickwin: 'render', plaster: 'render', plasterwin: 'render', steel: 'metal', metal: 'metal', ribbed: 'metal', rail: 'metal',
   container: 'paint', paint: 'paint', paintd: 'paint', paintm: 'paint', wood: 'wood', crate: 'wood', roofwood: 'wood',
   carpet: 'pile', velvet: 'pile', fabric: 'weave', awning: 'weave', marble: 'polish', sterile: 'polish', panel: 'polish', subway: 'polish', gold: 'metal', dialface: 'polish' };
 function detailHeight(kind) {
@@ -126,8 +126,10 @@ function detailHeight(kind) {
 // across the surface so reflections are never perfectly even: floors have damp patches and paths polished by feet,
 // walls damp patches, paint and metal greasy hand smudges, polished stone and tiles dull smears, wood oiled and
 // dry boards, cloth stays matte with a slight nap.
+export const U_BRICKWIN = defineUp('brickwin', '15 · Brick facades', { desc: 'Tall brick walls in the districts get windows with rooms, sills, lintels, shutters and soot' });
+export const BRICK_FLOOR = uniform(0); // ground height of the level the windows count floors from
 export const U_ROUGH = defineUp('rough', '3 · Roughness', { desc: 'Real roughness per material, with smudges, wear and damp patches' });
-const ROUGH_OF = { asphalt: 'floor', tile: 'floor', stone: 'floor', roofslab: 'floor', rubble: 'floor', deck: 'floor', concrete: 'wall', brick: 'wall', plaster: 'wall', plasterwin: 'wall',
+const ROUGH_OF = { asphalt: 'floor', tile: 'floor', stone: 'floor', roofslab: 'floor', rubble: 'floor', deck: 'floor', concrete: 'wall', brick: 'wall', brickwin: 'wall', plaster: 'wall', plasterwin: 'wall',
   steel: 'metal', metal: 'metal', ribbed: 'metal', rail: 'metal', container: 'metal', paint: 'metal', paintd: 'metal', paintm: 'metal', gold: 'metal',
   wood: 'wood', crate: 'wood', roofwood: 'wood', carpet: 'soft', velvet: 'soft', fabric: 'soft', awning: 'soft', spice: 'soft',
   marble: 'polish', sterile: 'polish', panel: 'polish', subway: 'polish', dialface: 'polish', glass: 'polish' };
@@ -283,6 +285,31 @@ const BUILD = {
     const wm = wetten(m, mix(wall, roof, top), mix(float(0.92), float(0.7), top), n.mul(0.4).add(peel.mul(0.8)).mul(oneMinus(top)).add(n.mul(top).mul(0.3)), float(0.02));
     wm.colorNode = mix(wall, roof.mul(mix(float(1), float(0.5), ENV.wet.mul(0.7))), top);
     return wm;
+  },
+  // upgrade 15 (switch 'brickwin'): tall brick walls in the districts get windows with a room behind each, a stone
+  // sill and lintel, closed shutters on some, soot streaks above the lit ones; the ground floor stays bare brick.
+  // Off: the plain brick it replaces (the same material, so the switch is live).
+  brickwin() {
+    const m = BUILD.brick(), base = m.colorNode, bn = m.normalNode, I = interiorWindows({ dayK: 0, glow: 1.5, cellW: 2.8, cellH: 3.3 });
+    const up = smoothstep(3.3, 3.5, positionWorld.y.sub(BRICK_FLOOR)).mul(oneMinus(smoothstep(0.4, 0.6, normalWorld.y.abs()))).mul(U_BRICKWIN);
+    const { fu, fy, r2, r3 } = I;
+    const box = (a, b, c, d) => step(a, fu).mul(step(fu, b)).mul(step(c, fy)).mul(step(fy, d));
+    const sill = box(0.1, 0.9, 0.13, 0.21).mul(up), lintel = box(0.12, 0.88, 0.82, 0.9).mul(up);
+    const reveal = box(0.16, 0.84, 0.21, 0.82).mul(oneMinus(box(0.2, 0.84, 0.21, 0.78))).mul(up);
+    const shut = step(0.74, r3.mul(0.6).add(r2.mul(0.4))).mul(up);
+    const slat = fract(fy.mul(22)).sub(0.5).abs().mul(2), split = step(fu.sub(0.5).abs(), 0.012);
+    const shutC = mix(vec3(0.2, 0.26, 0.22), vec3(0.34, 0.22, 0.14), step(0.5, r2)).mul(slat.mul(0.35).add(0.65)).mul(oneMinus(split.mul(0.6)));
+    const soot = box(0.14, 0.86, 0.9, 1.0).mul(up).mul(fy.sub(0.9).div(0.1).oneMinus()).mul(step(0.4, r2));
+    const drip = box(0.12, 0.88, 0.0, 0.13).mul(up).mul(smoothstep(0.35, 0.9, mx_noise_float(vec3(fu.mul(14).add(I.cu.mul(3.1)), fy.mul(0.6), 0.5)).mul(.5).add(.5)));
+    const w = I.win.mul(up), glass = w.mul(oneMinus(shut));
+    let col = mix(base, vec3(0.55, 0.52, 0.46), sill.max(lintel));
+    col = col.mul(oneMinus(drip.mul(0.4))).mul(oneMinus(reveal.mul(0.6))).mul(oneMinus(soot.mul(0.5)));
+    col = mix(col, vec3(0.03, 0.035, 0.04), glass);
+    m.colorNode = mix(col, shutC, w.mul(shut));
+    m.emissiveNode = I.emissive.mul(up).mul(oneMinus(shut));
+    m.roughnessNode = mix(float(0.9), float(0.08), glass); m.metalnessNode = I.metal.mul(glass);
+    m.normalNode = bn; // the window parts are flat; the brick keeps its mortar bump
+    return m;
   },
   // plaster facades with rooms behind the upper-floor windows (the ground floor keeps its shutters)
   plasterwin() {

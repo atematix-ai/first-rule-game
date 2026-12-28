@@ -20,7 +20,7 @@ let GFX = null;
 export const U_MOTION = defineUp('motion', '11 · Motion blur', { desc: 'Film-camera blur from camera and object motion; gun and aim point stay sharp; still frames untouched', onChange: () => GFX?.buildPost() });
 
 const EXPOSURE = 1 / 48;          // 180° shutter at 24 fps
-const MB = { k: uniform(0), prevVP: uniform(new THREE.Matrix4()), curVP: uniform(new THREE.Matrix4()), size: uniform(new THREE.Vector2(1, 1)), aspect: uniform(1) };
+export const MB = { k: uniform(0), prevVP: uniform(new THREE.Matrix4()), curVP: uniform(new THREE.Matrix4()), size: uniform(new THREE.Vector2(1, 1)), aspect: uniform(1) };
 const NEAR = 0.6;                 // metres: closer than this is the viewmodel (it's drawn scaled toward the eye)
 
 // colNode: what to blur (sampled at offsets); depthNode: scene depth; velNode: the velocity buffer, or null
@@ -69,16 +69,21 @@ export function motionBlur(gfx, colNode, depthNode, velNode, n) {
 }
 
 // before each frame: the camera now and a frame ago, and the exposure for this frame's time step
-const _vp = new THREE.Matrix4(), _last = new THREE.Matrix4(), _lp = new THREE.Vector3(), _lq = new THREE.Quaternion();
-let have = false;
+const _vp = new THREE.Matrix4(), _last = new THREE.Matrix4(), _lp = new THREE.Vector3(), _lq = new THREE.Quaternion(), _wp = new THREE.Vector3(), _wq = new THREE.Quaternion();
+let have = false, hold = 0;
 export function motionFrame(gfx) {
   const cam = gfx.cam; cam.updateMatrixWorld();
   _vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
   const dt = Math.max(1 / 240, gfx.frameDt || 1 / 60);
   // a cut: moved more than 4 m, or turned more than 40°, since the last frame
-  const cut = !have || cam.position.distanceTo(_lp) > 4 || cam.quaternion.angleTo(_lq) > 0.7;
+  // (in world space: the camera hangs on the player's head, so its local position hardly ever changes)
+  cam.getWorldPosition(_wp); cam.getWorldQuaternion(_wq);
+  const cut = !have || _wp.distanceTo(_lp) > 4 || _wq.angleTo(_lq) > 0.7;
   MB.prevVP.value.copy(have ? _last : _vp); MB.curVP.value.copy(_vp);
-  MB.k.value = cut ? 0 : Math.min(2, EXPOSURE / dt);
+  // the velocity buffer can lag a render behind a cut, so the next two renders after one stay sharp as well
+  if (cut) hold = 3;
+  MB.k.value = hold > 0 ? 0 : Math.min(2, EXPOSURE / dt); if (hold > 0) hold--;
   gfx.r.getDrawingBufferSize(MB.size.value); MB.aspect.value = MB.size.value.x / Math.max(1, MB.size.value.y);
-  _last.copy(_vp); _lp.copy(cam.position); _lq.copy(cam.quaternion); have = true;
+  _last.copy(_vp); _lp.copy(_wp); _lq.copy(_wq); have = true;
 }
+export const MB_DEBUG = () => ({ k: MB.k.value, hold, have });
