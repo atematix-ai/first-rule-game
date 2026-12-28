@@ -4,9 +4,10 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { color, vec3, vec2, float, mix, smoothstep, normalWorld, positionWorld, floor, fract, mx_noise_float, mx_fractal_noise_float, step, uniform, time, sin, uv, abs, max, oneMinus, positionLocal, vertexColor, texture, hash, instanceIndex, normalize, length, atan, clamp } from 'three/tsl';
-import { mat, glowMat, glowVC, ENV } from './mats.js';
+import { mat, glowMat, glowVC, ENV, interiorWindows } from './mats.js';
 import { DECO, Kit, NeonAtlas, signDeco } from './decos.js';
 import { SKIES, buildSkyPreset } from './skies.js';
+import { setGrade } from './gfx.js';
 import { DECO2 } from './decos2.js';
 import { DECO3 } from './decos3.js';
 import { DECO4 } from './decos4.js';
@@ -46,7 +47,7 @@ export class WorldView {
     skyMat.colorNode = base.add(vec3(1.0, 0.55, 0.25).mul(sd.pow(40).mul(6))).add(vec3(1, 0.6, 0.3).mul(sd.pow(4).mul(0.35))).mul(0.9);
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(350, 32, 16), skyMat); S.add(this.sky);
     S.background = null;
-    S.fog = new THREE.FogExp2(0x3a2a30, 0.009);
+    S.fog = new THREE.FogExp2(0x3a2a30, 0.009); S.fogNode = null; setGrade();
     // environment for PBR reflections
     try {
       const envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), skyMat));
@@ -275,6 +276,12 @@ export class WorldView {
       list.push(geo);
     }
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 });
+    if (bd !== 'folded' && this.g.q.detail > 0) {
+      // rooms behind every window (interior mapping): see mats.js interiorWindows
+      const DK = { night_rain: 0, opera_night: 0, port_day: 1, tower_dusk: 0.35, core: 0.2 };
+      const I = interiorWindows({ dayK: DK[this.skyId] ?? 0.3, glow: this.night ? 2.4 : 1.6 });
+      m.colorNode = I.color; m.emissiveNode = I.emissive; m.roughnessNode = I.rough; m.metalnessNode = I.metal;
+    } else {
     const p = positionWorld, n = normalWorld.abs();
     const u = mix(p.x, p.z, step(n.z, n.x)); // horizontal coord along the facade
     const cell = vec2(floor(u.div(2.2)), floor(p.y.div(3.1)));
@@ -283,6 +290,7 @@ export class WorldView {
     const win = step(0.2, fu).mul(step(fu, 0.8)).mul(step(0.25, fy)).mul(step(fy, 0.8)).mul(step(n.y, 0.5));
     m.colorNode = mix(vec3(0.05, 0.05, 0.06), vec3(0.09, 0.1, 0.12), win);
     m.emissiveNode = vec3(1.0, 0.72, 0.4).mul(win.mul(lit).mul(2.2));
+    }
     const mesh = new THREE.Mesh(mergeGeometries(list), m); this.root.add(mesh); this.cityMesh = mesh;
     if (this.night) {
       // the far goal: the lit clock face. Beyond the camera's far plane a proxy disc stands in for it

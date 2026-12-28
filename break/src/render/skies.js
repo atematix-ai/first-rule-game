@@ -2,7 +2,8 @@
 // fog, ambient, the main directional light and the reflection environment comes from here, so a
 // district is restyled by data, never by code. Colours are linear RGB.
 import * as THREE from 'three/webgpu';
-import { vec3, mix, smoothstep, positionWorld, mx_fractal_noise_float, uniform, time, oneMinus, max } from 'three/tsl';
+import { vec3, mix, smoothstep, positionWorld, positionView, cameraPosition, mx_fractal_noise_float, uniform, time, oneMinus, max, fog, reference, exp } from 'three/tsl';
+import { setGrade } from './gfx.js';
 
 export const SKIES = {
   // D1 — night rain over the market: low clouds lit orange by the city, a cold moon, lightning
@@ -11,6 +12,7 @@ export const SKIES = {
     sun: [-0.35, 0.45, -0.82], sunCol: [0.6, 0.7, 0.9], sunPow: 200, sunGain: 4, halo: 0.25,
     fog: [0.05, 0.045, 0.08], fogDensity: 0.016, hemi: [0x5a6a90, 0x2a1a12, 0.9], light: [0x9ab0dd, 0.9], lightOff: [-14, 30, -30],
     env: [[0.08, 0.06, 0.08], [0.03, 0.04, 0.07], [0.25, 0.12, 0.08]], envI: 0.5, lightning: true,
+    grade: { contrast: 1.12, sat: 1.05, shadow: [0.9, 0.97, 1.12], high: [1.08, 1.0, 0.9] },
   },
   // D2 — the opera at night: clear deep-blue sky with a big moon through the high windows, warm gold inside
   opera_night: {
@@ -18,27 +20,31 @@ export const SKIES = {
     sun: [0.3, 0.55, -0.78], sunCol: [0.75, 0.8, 0.95], sunPow: 400, sunGain: 6, halo: 0.35,
     fog: [0.04, 0.032, 0.022], fogDensity: 0.018, hemi: [0x7a6a50, 0x140e08, 0.6], light: [0xb8c8f0, 1.1], lightOff: [12, 34, -26],
     env: [[0.12, 0.09, 0.05], [0.02, 0.02, 0.04], [0.3, 0.2, 0.08]], envI: 0.45,
+    grade: { contrast: 1.15, sat: 1.08, shadow: [0.92, 0.95, 1.1], high: [1.1, 1.02, 0.86] },
   },
   // D3 — grey day over the floating port: bright overcast, sea haze, a pale sun behind clouds
   port_day: {
-    lo: [0.6, 0.64, 0.68], hi: [0.36, 0.43, 0.52], glow: [0.2, 0.2, 0.18], glowH: 0.2, clouds: 0.9, cloudCol: [0.85, 0.86, 0.88], cloudLift: 0.35,
-    sun: [0.4, 0.62, -0.68], sunCol: [1.0, 0.95, 0.85], sunPow: 60, sunGain: 1.4, halo: 0.4,
-    fog: [0.62, 0.66, 0.7], fogDensity: 0.0105, hemi: [0xc8d4e4, 0x5a5650, 1.7], light: [0xfff0dc, 2.6], lightOff: [24, 40, -30],
-    env: [[0.7, 0.72, 0.75], [0.45, 0.5, 0.58], [0.2, 0.2, 0.2]], envI: 0.7,
+    lo: [0.5, 0.66, 0.86], hi: [0.1, 0.26, 0.6], glow: [0.25, 0.22, 0.16], glowH: 0.12, clouds: 0.75, cloudCol: [0.95, 0.95, 0.97], cloudLift: 0.3,
+    sun: [0.5, 0.42, -0.75], sunCol: [1.0, 0.92, 0.78], sunPow: 500, sunGain: 14, halo: 0.45,
+    fog: [0.48, 0.6, 0.76], fogDensity: 0.0062, hemi: [0xbcc8da, 0x4a4034, 0.9], light: [0xffe2b8, 3.8], lightOff: [30, 24, -26],
+    env: [[0.6, 0.66, 0.74], [0.3, 0.4, 0.6], [0.25, 0.22, 0.18]], envI: 0.5, abyss: 0.5,
+    grade: { contrast: 1.18, sat: 1.12, shadow: [0.86, 0.95, 1.12], high: [1.06, 1.0, 0.92] },
   },
   // D4 — the glass tower at sunset: cold white-blue above, a low orange sun on the horizon
   tower_dusk: {
-    lo: [0.95, 0.58, 0.36], hi: [0.28, 0.42, 0.7], glow: [0.6, 0.3, 0.15], glowH: 0.18, clouds: 0.35, cloudCol: [1.0, 0.75, 0.6], cloudLift: 0.2,
-    sun: [0.55, 0.1, -0.83], sunCol: [1.0, 0.65, 0.35], sunPow: 300, sunGain: 10, halo: 0.6,
-    fog: [0.62, 0.6, 0.68], fogDensity: 0.006, hemi: [0xdce8ff, 0x7a5a48, 0.9], light: [0xffc890, 2.4], lightOff: [30, 12, -40],
-    env: [[0.9, 0.92, 1.0], [0.4, 0.55, 0.8], [0.6, 0.35, 0.2]], envI: 0.9,
+    lo: [1.0, 0.46, 0.22], hi: [0.07, 0.12, 0.32], glow: [0.75, 0.3, 0.12], glowH: 0.22, clouds: 0.4, cloudCol: [0.95, 0.55, 0.4], cloudLift: 0.12,
+    sun: [0.55, 0.08, -0.83], sunCol: [1.0, 0.6, 0.3], sunPow: 300, sunGain: 12, halo: 0.7,
+    fog: [0.36, 0.3, 0.38], fogDensity: 0.0048, hemi: [0x9ab0e0, 0x5a3a2a, 0.6], light: [0xffa868, 3.6], lightOff: [30, 10, -40],
+    env: [[0.8, 0.6, 0.55], [0.25, 0.35, 0.6], [0.7, 0.35, 0.18]], envI: 0.7, abyss: 0.7,
+    grade: { contrast: 1.22, sat: 1.12, shadow: [0.84, 0.92, 1.15], high: [1.12, 1.0, 0.86], exposure: 0.9 },
   },
   // D5 — the System's heart: the folded city hangs in a violet sky whose glow takes the colour of the current rule
   core: {
     lo: [0.2, 0.1, 0.3], hi: [0.03, 0.015, 0.07], glow: [0.4, 0.2, 0.55], glowH: 0.5, clouds: 0.8, cloudCol: [0.12, 0.05, 0.2], cloudLift: 0.1,
     sun: [0.0, 0.85, -0.5], sunCol: [0.95, 0.85, 1.0], sunPow: 120, sunGain: 3, halo: 0.3,
-    fog: [0.14, 0.08, 0.2], fogDensity: 0.011, hemi: [0xb898ff, 0x201030, 1.0], light: [0xe8d8ff, 1.4], lightOff: [-10, 36, -20],
-    env: [[0.3, 0.2, 0.4], [0.08, 0.05, 0.15], [0.3, 0.15, 0.35]], envI: 0.55, tinted: true,
+    fog: [0.12, 0.07, 0.18], fogDensity: 0.01, hemi: [0xa888f0, 0x180a28, 0.75], light: [0xf0e0ff, 2.2], lightOff: [-10, 36, -20],
+    env: [[0.3, 0.2, 0.4], [0.08, 0.05, 0.15], [0.3, 0.15, 0.35]], envI: 0.55, tinted: true, abyss: 0.6,
+    grade: { contrast: 1.3, sat: 1.12, shadow: [0.82, 0.96, 1.12], high: [1.12, 1.0, 0.96], exposure: 0.92 },
   },
 };
 
@@ -65,7 +71,13 @@ export function buildSkyPreset(W, id) {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(360, 32, 16), skyMat); sky.frustumCulled = false; S.add(sky);
   S.background = null;
   const fc = L.fog || K.fog;
-  S.fog = new THREE.FogExp2(new THREE.Color(fc[0], fc[1], fc[2]), L.fogDensity || K.fogDensity);
+  const F = S.fog = new THREE.FogExp2(new THREE.Color(fc[0], fc[1], fc[2]), L.fogDensity || K.fogDensity);
+  // fog: the usual squared-exponential haze, plus (floating districts) a haze that thickens below the camera,
+  // so looking down off a ledge you look into depth instead of at a flat bottom
+  const fd = reference('density', 'float', F), dist = positionView.z.negate();
+  const below = cameraPosition.y.sub(positionWorld.y).sub(4).max(0).mul(K.abyss || 0);
+  S.fogNode = fog(reference('color', 'color', F), oneMinus(exp(fd.mul(dist).pow(2).add(below.mul(fd).mul(dist).mul(0.6)).negate())));
+  setGrade(K.grade);
   try {
     const envScene = new THREE.Scene(); const em = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
     const ey = positionWorld.normalize().y;

@@ -13,7 +13,14 @@ export { THREE };
 export const FX = {
   hurt: uniform(0), power: uniform(0), powerCol: uniform(new THREE.Color(1, .4, .1)), vignette: uniform(.35),
   flash: uniform(0), sat: uniform(1), grain: uniform(.025), exposure: uniform(1), chroma: uniform(0),
+  // the district's grade (set from its sky preset): contrast round mid-grey, a multiplier for shadows and one for highlights
+  contrast: uniform(1), shadowTint: uniform(new THREE.Color(1, 1, 1)), highTint: uniform(new THREE.Color(1, 1, 1)), gradeSat: uniform(1),
 };
+// set the district grade (neutral when g is missing)
+export function setGrade(g = {}) {
+  FX.contrast.value = g.contrast ?? 1; FX.gradeSat.value = g.sat ?? 1; FX.exposure.value = g.exposure ?? 1;
+  FX.shadowTint.value.setRGB(...(g.shadow || [1, 1, 1])); FX.highTint.value.setRGB(...(g.high || [1, 1, 1]));
+}
 
 export const QUALITY = {
   low: { scale: 0.75, shadows: false, shadowMap: 0, post: 'min', maxLights: 4, particles: 0.4, drawDist: 70, detail: 0 },
@@ -54,9 +61,13 @@ export class Gfx {
   updateFov() { const base = this.cam.aspect < 1 ? this.fovBase + 12 : this.fovBase; this.cam.fov = base + this.fovKick; this.cam.updateProjectionMatrix(); }
   // Final grade shared by every tier: exposure, saturation, vignette, hurt/power tint, flash, grain.
   grade(col) {
-    const c = col.rgb.mul(FX.exposure);
+    let c = col.rgb.mul(FX.exposure).max(0);
+    // district grade: contrast round mid-grey (in linear light, before tone mapping), then split toning by brightness
+    c = c.div(0.18).pow(FX.contrast).mul(0.18);
+    const l0 = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c = c.mul(mix(FX.shadowTint, FX.highTint, smoothstep(0.02, 0.6, l0)));
     const lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    let g = mix(vec3(lum), c, FX.sat);
+    let g = mix(vec3(lum), c, FX.sat.mul(FX.gradeSat));
     const d = length(uv().sub(0.5).mul(vec2(1.2, 1)));
     const vig = smoothstep(0.35, 0.95, d);
     g = g.mul(float(1).sub(vig.mul(FX.vignette)));

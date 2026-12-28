@@ -8,7 +8,7 @@ import { WorldView } from './render/world.js';
 import { MissionView } from './render/missionview.js';
 import { SystemView } from './render/systemview.js';
 import * as SAVE from './ui/save.js';
-import { Actors } from './render/actors.js';
+import { Actors, loadActorModels } from './render/actors.js';
 import { FX } from './render/fx.js';
 import { View } from './render/view.js';
 import { Hud } from './ui/hud.js';
@@ -305,6 +305,7 @@ async function boot() {
   const gfx = G.gfx = await new Gfx().init(document.getElementById('c'), qs.get('q') || localStorage.getItem('q') || 'auto');
   progress(0.3);
   const data = G.data = await loadData(browserReader());
+  if (!qs.has('nomodels')) await loadActorModels();
   progress(0.5);
   const input = G.input = new Input(gfx.r.domElement, { sens: +(localStorage.getItem('sens') || 1) });
   const audio = G.audio = new Audio(data);
@@ -368,7 +369,7 @@ async function boot() {
       const THREE = await import('three/webgpu'); const T = await import('three/tsl'); const blk = new THREE.MeshBasicNodeMaterial({ color: 0x000000 }); const S = gfx.scene;
       if (depth) blk.colorNode = T.vec3(T.smoothstep(1.5, 45, T.positionView.z.negate()).pow(0.8));
       S.traverse((o) => { if (o.isMesh || o.isInstancedMesh || o.isSkinnedMesh) { if (o === game.world.sky || o === game.world.rain || o.material?.blending === THREE.AdditiveBlending || o.material?.transparent) o.visible = false; else o.material = blk; } });
-      S.background = new THREE.Color(0xffffff); S.fog = null; S.environment = null; game.view.vm.visible = false; game.world.farProxy && (game.world.farProxy.visible = false);
+      S.background = new THREE.Color(0xffffff); S.fog = null; S.fogNode = null; S.environment = null; game.view.vm.visible = false; game.world.farProxy && (game.world.farProxy.visible = false);
       game.sil = true; document.getElementById('hud').style.display = 'none';
     },
   };

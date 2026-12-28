@@ -16,20 +16,53 @@ const BONES = [
 const BI = Object.fromEntries(BONES.map((b, i) => [b[0], i]));
 const bindPos = []; BONES.forEach(([, p, o], i) => { bindPos[i] = p < 0 ? o : [bindPos[p][0] + o[0], bindPos[p][1] + o[1], bindPos[p][2] + o[2]]; });
 
+// The body modelled in Blender (tools/blender/clone.py -> assets/models/clone.glb): parts named "<bone>__<part>",
+// already in bind pose. Loaded once at boot; if it fails, the clones are built from primitives as before.
+let MODEL = null;
+export async function loadActorModels(url = 'assets/models/clone.glb') {
+  try {
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const G = await new GLTFLoader().loadAsync(url); G.scene.updateMatrixWorld(true); const parts = [];
+    G.scene.traverse((o) => { if (!o.isMesh) return; const [bone, name, fl] = o.name.split('__'); if (!(bone in BI)) return; parts.push({ bone, name, glow: fl === 'g' ? 1 : 0, tone: fl === 'd' ? 1 : 0, geo: o.geometry.clone().applyMatrix4(o.matrixWorld) }); });
+    if (parts.length) MODEL = parts;
+  } catch (e) { console.warn('clone model', e); }
+  for (const k in GEO) delete GEO[k];
+  return !!MODEL;
+}
+
 function buildGeometry(type) {
   const parts = [];
+  let PAINT = 0; // the paint of the parts added next (0: the clone's porcelain/graphite; see PAL in material())
   const add = (geo, bone, off = [0, 0, 0], glow = 0, rot) => {
     let g = geo.index ? geo.toNonIndexed() : geo; if (rot) g.rotateX(rot[0] || 0).rotateY(rot[1] || 0).rotateZ(rot[2] || 0);
     const b = bindPos[BI[bone]]; g.translate(b[0] + off[0], b[1] + off[1], b[2] + off[2]);
+    skin(g, bone, glow, 0, PAINT);
+  };
+  const paint = (id, fn) => { const o = PAINT; PAINT = id; fn(); PAINT = o; };
+  // a part already in bind pose; optional scale round its bone's pivot (thin / heavy builds)
+  const addRaw = (geo, bone, glow, sx = 1, sy = 1, sz = sx, tone = 0) => {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    if (sx !== 1 || sy !== 1 || sz !== 1) { const b = bindPos[BI[bone]]; g.translate(-b[0], -b[1], -b[2]); g.scale(sx, sy, sz); g.translate(b[0], b[1], b[2]); }
+    skin(g, bone, glow, tone);
+  };
+  const skin = (g, bone, glow, tone = 0, pnt = 0) => {
     const n = g.attributes.position.count;
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Array(n * 4).fill(0).map((_, i) => (i % 4 === 0 ? BI[bone] : 0)), 4));
     g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Array(n * 4).fill(0).map((_, i) => (i % 4 === 0 ? 1 : 0)), 4));
     g.setAttribute('glow', new THREE.Float32BufferAttribute(new Array(n).fill(glow), 1));
-    for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight', 'glow'].includes(a)) g.deleteAttribute(a);
+    g.setAttribute('tone', new THREE.Float32BufferAttribute(new Array(n).fill(tone), 1));
+    g.setAttribute('paint', new THREE.Float32BufferAttribute(new Array(n).fill(pnt), 1));
+    for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight', 'glow', 'tone', 'paint'].includes(a)) g.deleteAttribute(a);
     parts.push(g);
   };
   const S = (r, sx = 1, sy = 1, sz = 1, seg = 14) => new THREE.SphereGeometry(r, seg, Math.round(seg * 0.7)).scale(sx, sy, sz);
   const C = (r, len, seg = 10) => new THREE.CapsuleGeometry(r, len, 4, seg);
+  // a turned shape from a profile of [radius, height] points (bottom to top); wave: a ripple round the hem (count, depth, below y)
+  const L = (pts, seg = 24, wave) => {
+    const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+    if (wave) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (y > wave[2]) continue; const a = Math.atan2(z, x), k = 1 + wave[1] * Math.sin(a * wave[0]) * Math.min(1, (wave[2] - y) / 0.2); P.setX(i, x * k); P.setZ(i, z * k); } g.computeVertexNormals(); }
+    return g;
+  };
   if (type === 'wasp') { // a flying porcelain mask with two glass wings (wings ride the arm bones and flap)
     add(S(0.2, 1, 1.15, 0.45, 18), 'chest', [0, 0.05, 0]);
     add(new THREE.BoxGeometry(0.22, 0.03, 0.05), 'chest', [0, 0.1, -0.08], 1);
@@ -47,6 +80,22 @@ function buildGeometry(type) {
   }
   const thin = type === 'runner' || type === 'phantom' || type === 'crawler' || type === 'mirror' || type === 'mimage', big = type === 'brute' || type === 'guard' || type === 'bell' || type === 'scale';
   const armK = thin ? 1.12 : 1;
+  if (MODEL) {
+    for (const P of MODEL) {
+      const arm = /^(arm|fore|hand)/.test(P.bone), leg = /^(thigh|shin|foot)/.test(P.bone);
+      if (type === 'gunner' && (P.bone === 'handR' || (P.bone === 'foreR' && P.name !== 'ball'))) continue;
+      let sx = 1, sy = 1, sz = 1;
+      if (big) { if (arm || leg) sx = sz = 1.3; if (P.bone === 'chest') { sx = 1.22; sz = 1.08; } }
+      if (thin) { if (arm || leg) sx = sz = 0.88; if (arm && P.name !== 'ball') sy = armK; if (P.bone === 'chest') sx = 0.94; }
+      addRaw(P.geo, P.bone, P.glow, sx, sy, sz, P.tone);
+    }
+    if (type === 'gunner') { // the gunner's forearm IS the gun
+      add(new THREE.CylinderGeometry(0.045, 0.055, 0.3, 10), 'foreR', [0, -0.16, 0]);
+      add(new THREE.CylinderGeometry(0.022, 0.022, 0.22, 8), 'foreR', [0, -0.39, 0]);
+      add(new THREE.CylinderGeometry(0.026, 0.026, 0.02, 8), 'foreR', [0, -0.5, 0], 1);
+    }
+  }
+  if (!MODEL) {
   // torso
   add(S(0.16, 1.05, 0.62, 0.72), 'hips', [0, 0.02, 0]);
   add(C(0.1, 0.08), 'spine', [0, 0.06, 0]);
@@ -75,8 +124,9 @@ function buildGeometry(type) {
     add(C(0.05 * (big ? 1.3 : 1), 0.32), 'shin' + s, [0, -0.22, 0]);
     add(S(0.06, 0.85, 0.6, 1.9), 'foot' + s, [0, -0.03, -0.06]);
   }
+  }
   if (big) { // shoulder plates + glowing heart on the back (weak point)
-    add(S(0.13, 1.2, 0.6, 1.1), 'armR', [0.03, 0.06, 0]); add(S(0.13, 1.2, 0.6, 1.1), 'armL', [-0.03, 0.06, 0]);
+    paint({ guard: 2, scale: 3, bell: 5 }[type] || 0, () => { add(S(0.13, 1.2, 0.6, 1.1), 'armR', [0.03, 0.06, 0]); add(S(0.13, 1.2, 0.6, 1.1), 'armL', [-0.03, 0.06, 0]); });
     add(S(0.075, 1, 1, 0.5), 'chest', [0, 0.06, 0.12], 1);
   }
   if (type === 'caller') { // a porcelain robe and a hand bell
@@ -97,37 +147,69 @@ function buildGeometry(type) {
     add(new THREE.BoxGeometry(0.07, 0.09, 0.32), 'handR', [0, -0.05, -0.1]);
     add(S(0.13, 1.05, 1.05, 1.1, 16), 'head', [0, 0.13, 0.03]);
   }
-  if (type === 'bell') { // the Bell: a singer's gown down to the floor, and for a head a bronze bell with no face — only a glowing mouth
-    add(new THREE.ConeGeometry(0.42, 1.0, 18, 1, true), 'hips', [0, -0.4, 0]);
-    add(new THREE.CylinderGeometry(0.1, 0.24, 0.3, 20, 1, true), 'head', [0, 0.14, 0]);
-    add(S(0.1, 1, 0.6, 1, 14), 'head', [0, 0.29, 0]);
-    add(new THREE.TorusGeometry(0.235, 0.02, 6, 24).rotateX(Math.PI / 2), 'head', [0, -0.01, 0], 1);
-    add(S(0.05), 'head', [0, -0.04, 0], 1);
-    for (const s of ['R', 'L']) add(new THREE.ConeGeometry(0.09, 0.3, 10), 'fore' + s, [0, -0.2, 0]);
+  if (type === 'bell') { // the Bell: a crimson singer's gown to the floor, for a head a bronze bell with no face — only a glowing mouth
+    paint(5, () => {
+      add(L([[0.47, -0.95], [0.45, -0.82], [0.39, -0.58], [0.3, -0.32], [0.22, -0.08], [0.17, 0.06], [0.15, 0.13]], 28, [9, 0.07, -0.75]), 'hips', [0, 0, 0]);
+      for (const s of ['R', 'L']) add(L([[0.12, -0.36], [0.1, -0.28], [0.065, -0.12], [0.05, 0.0]], 14), 'fore' + s, [0, 0, 0]);
+      add(L([[0.2, -0.05], [0.21, 0.02], [0.17, 0.12], [0.1, 0.16]], 18), 'chest', [0, 0.12, 0]); // a stole over the shoulders
+    });
+    paint(1, () => {
+      add(L([[0.215, -0.005], [0.25, 0.0], [0.245, 0.025], [0.205, 0.065], [0.165, 0.12], [0.14, 0.18], [0.13, 0.24], [0.122, 0.28], [0.1, 0.31], [0.055, 0.325], [0.0, 0.33]], 28), 'head', [0, -0.02, 0]);
+      for (const y of [0.05, 0.2]) add(new THREE.TorusGeometry(y > 0.1 ? 0.137 : 0.2, 0.008, 6, 28).rotateX(Math.PI / 2), 'head', [0, y - 0.02, 0]);
+      add(new THREE.TorusGeometry(0.045, 0.012, 6, 14), 'head', [0, 0.33, 0]); // the crown loop
+      for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; add(L([[0.035, -0.03], [0.04, -0.02], [0.03, 0.01], [0.0, 0.025]], 10), 'hips', [Math.sin(a) * 0.44, -0.86, Math.cos(a) * 0.44]); } // small bells on the hem
+    });
+    add(new THREE.TorusGeometry(0.22, 0.018, 6, 28).rotateX(Math.PI / 2), 'head', [0, -0.012, 0], 1);
+    add(S(0.05), 'head', [0, -0.05, 0], 1);
     add(S(0.075, 1, 1, 0.5), 'chest', [0, 0.06, 0.13], 1);
   }
-  if (type === 'mirror' || type === 'mimage') { // the Mirror: a gown of long shards to the floor, an oval mirror for a face, a crown of glass
-    add(new THREE.ConeGeometry(0.36, 1.05, 12, 1, true), 'hips', [0, -0.42, 0]);
-    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; add(new THREE.BoxGeometry(0.05, 0.5, 0.012).rotateY(a), 'hips', [Math.sin(a) * 0.3, -0.5, Math.cos(a) * 0.3], 0.35); }
-    add(S(0.13, 0.8, 1.15, 0.3, 18), 'head', [0, 0.14, 0.05], 0.6);
-    for (let i = 0; i < 7; i++) { const a = (i - 3) * 0.32; add(new THREE.ConeGeometry(0.02, 0.16 + (i % 2) * 0.08, 4), 'head', [Math.sin(a) * 0.12, 0.33 + Math.cos(a) * 0.03, -0.02], 0.8); }
+  if (type === 'mirror' || type === 'mimage') { // the Mirror: a black-glass gown hung with mirror shards, an oval mirror for a face, a crown of glass
+    paint(8, () => add(L([[0.38, -0.97], [0.34, -0.7], [0.26, -0.4], [0.17, -0.1], [0.14, 0.08]], 20), 'hips', [0, 0, 0]));
+    paint(4, () => {
+      for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, l = 0.35 + ((i * 7) % 5) * 0.07; add(new THREE.BoxGeometry(0.06, l, 0.01).rotateZ(((i * 3) % 5 - 2) * 0.06).rotateX(-0.2).rotateY(a), 'hips', [Math.sin(a) * 0.29, -0.3 - l / 2, Math.cos(a) * 0.29]); }
+      add(S(0.13, 0.8, 1.15, 0.3, 18), 'head', [0, 0.14, -0.03]);
+      for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.3; add(new THREE.ConeGeometry(0.022, 0.14 + ((i + 1) % 3) * 0.07, 4), 'head', [Math.sin(a) * 0.13, 0.34 + Math.cos(a) * 0.03 - Math.abs(a) * 0.04, 0.02]); }
+      for (const s of [1, -1]) add(new THREE.BoxGeometry(0.03, 0.22, 0.01).rotateZ(s * 0.5), 'chest', [s * 0.16, 0.18, -0.05]); // shards rising off the shoulders
+    });
+    add(new THREE.TorusGeometry(0.1, 0.008, 6, 24).scale(0.82, 1.15, 1), 'head', [0, 0.14, -0.075], 1); // the rim of the face
     add(S(0.06, 1, 1, 0.5), 'chest', [0, 0.06, 0.13], 1);
   }
-  if (type === 'scale') { // the Scale: a harbour master's coat, a yoke across the shoulders with a pan hanging from each end, a crane hook for a right hand
-    add(new THREE.BoxGeometry(0.9, 0.04, 0.05), 'chest', [0, 0.2, 0.02]);
-    for (const x of [-0.45, 0.45]) { add(new THREE.CylinderGeometry(0.004, 0.004, 0.32, 4), 'chest', [x, 0.04, 0.02]); add(new THREE.CylinderGeometry(0.13, 0.09, 0.04, 16), 'chest', [x, -0.13, 0.02], 0.4); }
-    add(new THREE.TorusGeometry(0.07, 0.022, 6, 12, Math.PI * 1.4), 'handR', [0, -0.1, 0], 0.3);
-    add(new THREE.ConeGeometry(0.26, 0.6, 14, 1, true), 'hips', [0, -0.2, 0]);
-    add(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 16), 'head', [0, 0.17, 0]); add(S(0.09, 1, 0.5, 1), 'head', [0, 0.2, 0]);
+  if (type === 'scale') { // the Scale: a navy harbour master's coat with brass, a brass yoke across the shoulders with a pan on chains at each end, a crane hook for a right hand
+    paint(7, () => {
+      add(L([[0.34, -0.55], [0.31, -0.35], [0.25, -0.1], [0.21, 0.05], [0.2, 0.12]], 22), 'hips', [0, 0, 0]);
+      add(new THREE.CylinderGeometry(0.15, 0.14, 0.07, 18), 'head', [0, 0.19, 0]); add(S(0.15, 1.1, 0.35, 1.2, 18), 'head', [0, 0.23, 0.01]);
+    });
+    paint(3, () => {
+      add(new THREE.CylinderGeometry(0.152, 0.152, 0.02, 18), 'head', [0, 0.165, 0]);
+      add(new THREE.CylinderGeometry(0.14, 0.14, 0.012, 18, 1, false, Math.PI * 0.6, Math.PI * 0.8).scale(1, 1, 1.25), 'head', [0, 0.155, -0.04]); // the cap's peak
+      for (let i = 0; i < 4; i++) add(S(0.014), 'chest', [0, 0.14 - i * 0.07, -0.14 + i * 0.004]);
+      add(new THREE.BoxGeometry(1.0, 0.045, 0.06), 'chest', [0, 0.22, 0.02]);
+      for (const x of [-0.5, 0.5]) { add(S(0.04), 'chest', [x, 0.22, 0.02]); add(L([[0.0, -0.19], [0.1, -0.18], [0.14, -0.15], [0.15, -0.13]], 22), 'chest', [x, 0, 0.02]); }
+      add(new THREE.TorusGeometry(0.07, 0.022, 6, 12, Math.PI * 1.4), 'handR', [0, -0.1, 0]);
+      add(S(0.042), 'chest', [0, 0.235, 0.02]); // the pivot
+    });
+    paint(6, () => { for (const x of [-0.5, 0.5]) for (const dx of [-0.1, 0, 0.1]) add(new THREE.CylinderGeometry(0.004, 0.004, 0.37, 4).rotateZ(-dx * 0.95), 'chest', [x + dx / 2, 0.03, 0.02]); });
+    add(new THREE.TorusGeometry(0.15, 0.01, 6, 22).rotateX(Math.PI / 2), 'chest', [-0.5, -0.13, 0.02], 1); add(new THREE.TorusGeometry(0.15, 0.01, 6, 22).rotateX(Math.PI / 2), 'chest', [0.5, -0.13, 0.02], 1);
     add(S(0.06, 1, 1, 0.5), 'chest', [0, 0.06, 0.13], 1);
   }
-  if (type === 'guard') { // the Guard: a fire warden's helmet, air tanks, and a burning heart on his back (hit it: x2.2)
-    add(S(0.135, 1.05, 0.72, 1.12, 18), 'head', [0, 0.19, 0.01]);
-    add(new THREE.CylinderGeometry(0.23, 0.24, 0.025, 22), 'head', [0, 0.16, 0.04]);
-    add(new THREE.BoxGeometry(0.03, 0.07, 0.26), 'head', [0, 0.27, 0.0]);
-    for (const x of [-0.1, 0.1]) add(new THREE.CylinderGeometry(0.055, 0.055, 0.32, 10), 'chest', [x, 0.06, 0.16]);
-    add(S(0.085, 1, 1, 0.6), 'chest', [0, 0.1, 0.2], 1);
-    add(new THREE.BoxGeometry(0.05, 0.05, 0.05), 'handR', [0, -0.04, 0], 1); add(new THREE.BoxGeometry(0.05, 0.05, 0.05), 'handL', [0, -0.04, 0], 1);
+  if (type === 'guard') { // the Guard: a red fire warden's helmet with a brass comb, a charcoal coat with glowing bands, red air tanks, a burning heart on his back (hit it: x2.2)
+    paint(2, () => {
+      add(S(0.14, 1.05, 0.75, 1.12, 20).translate(0, 0, 0), 'head', [0, 0.19, 0.01]);
+      add(L([[0.29, -0.01], [0.27, 0.0], [0.17, 0.02]], 28).scale(1, 1, 1.18), 'head', [0, 0.15, 0.06]); // the brim, long at the back
+      for (const x of [-0.1, 0.1]) add(new THREE.CylinderGeometry(0.058, 0.058, 0.34, 14), 'chest', [x, 0.06, 0.17]);
+    });
+    paint(3, () => {
+      add(new THREE.BoxGeometry(0.035, 0.075, 0.3), 'head', [0, 0.28, 0.01]);
+      add(new THREE.BoxGeometry(0.08, 0.1, 0.012), 'head', [0, 0.24, -0.145]); // the badge on the front
+      for (const x of [-0.1, 0.1]) { add(S(0.058, 1, 0.5, 1), 'chest', [x, 0.23, 0.17]); add(new THREE.CylinderGeometry(0.02, 0.02, 0.05, 8), 'chest', [x, 0.27, 0.17]); }
+    });
+    paint(6, () => {
+      add(L([[0.35, -0.68], [0.32, -0.4], [0.25, -0.08], [0.21, 0.08], [0.2, 0.14]], 22), 'hips', [0, 0, 0]);
+      for (const s of ['R', 'L']) add(L([[0.085, -0.3], [0.08, -0.2], [0.06, -0.02]], 12), 'fore' + s, [0, 0, 0]); // gauntlets
+    });
+    for (const y of [-0.6, -0.46]) add(new THREE.TorusGeometry(0.33 + (y + 0.6) * -0.12, 0.012, 4, 26).rotateX(Math.PI / 2), 'hips', [0, y, 0], 0.7);
+    add(S(0.085, 1, 1, 0.6), 'chest', [0, 0.1, 0.21], 1);
+    add(new THREE.BoxGeometry(0.06, 0.012, 0.01), 'head', [0, 0.24, -0.152], 1);
   }
   const g = mergeGeometries(parts);
   g.setAttribute('rest', g.attributes.position.clone());
@@ -140,12 +222,30 @@ function material(def) {
   const m = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.24, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06 });
   const U = uniform(new THREE.Vector4()).onObjectUpdate(({ object }) => object.userData.u);
   const U2 = uniform(new THREE.Vector4()).onObjectUpdate(({ object }) => object.userData.u2); // x shell (chrome), y cloak
-  const rest = attribute('rest', 'vec3'), glow = attribute('glow', 'float');
+  const rest = attribute('rest', 'vec3'), glow = attribute('glow', 'float'), tone = attribute('tone', 'float');
   const cr = mx_worley_noise_float(rest.mul(7.5));
   const crack = oneMinus(smoothstep(0.0, 0.05, cr.sub(0.08).abs()));
   const dmg = U.w; // 0..1 damage: cracks open and glow
   const n = mx_noise_float(rest.mul(5)).mul(0.5).add(0.5);
-  m.colorNode = mix(vec3(0.82, 0.8, 0.76), vec3(0.95, 0.94, 0.9), n).mul(oneMinus(crack.mul(dmg.mul(0.8).add(0.15))));
+  // porcelain shells over a dark graphite body (joints, neck, waist, gloves, face glass)
+  m.colorNode = mix(mix(vec3(0.82, 0.8, 0.76), vec3(0.95, 0.94, 0.9), n).mul(oneMinus(crack.mul(dmg.mul(0.8).add(0.15)))), vec3(0.05, 0.055, 0.065), tone);
+  // paints for the bosses' costumes: colour, metalness, roughness, clearcoat
+  const PAL = [
+    [0.62, 0.38, 0.17, 1, 0.3, 0.2], // 1 bronze
+    [0.5, 0.035, 0.025, 0.15, 0.25, 1], // 2 red lacquer
+    [0.86, 0.62, 0.26, 1, 0.2, 0.3], // 3 brass
+    [0.96, 0.97, 1.0, 1, 0.03, 0], // 4 mirror
+    [0.3, 0.02, 0.055, 0, 0.8, 0], // 5 crimson velvet
+    [0.045, 0.045, 0.05, 0, 0.7, 0], // 6 charcoal cloth
+    [0.035, 0.06, 0.14, 0, 0.75, 0], // 7 navy wool
+    [0.012, 0.012, 0.018, 0.6, 0.05, 1], // 8 black glass
+  ];
+  const pnt = attribute('paint', 'float');
+  let pc = vec3(0, 0, 0), pm = float(0), pr = float(0), pcc = float(0);
+  PAL.forEach((q, i) => { const k = step(pnt.sub(i + 1).abs(), 0.5); pc = pc.add(vec3(q[0], q[1], q[2]).mul(k)); pm = pm.add(k.mul(q[3])); pr = pr.add(k.mul(q[4])); pcc = pcc.add(k.mul(q[5])); });
+  const has = step(0.5, pnt), weave = n.mul(0.35).add(0.82);
+  m.colorNode = mix(m.colorNode, pc.mul(mix(weave, float(1), pm)).mul(oneMinus(crack.mul(dmg).mul(0.5))), has);
+  m.clearcoatNode = mix(float(1), pcc, has);
   const pulse = sin(time.mul(6)).mul(0.25).add(1);
   const burnC = vec3(1.0, 0.35, 0.05);
   m.emissiveNode = color(glowC).mul(glow.mul(6).mul(pulse))
@@ -159,7 +259,7 @@ function material(def) {
   // chrome: the mirror district's shells (and the twin, always)
   const chrome = def.id === 'twin' ? float(1).sub(dmg.mul(0.6)) : U2.x;
   m.colorNode = mix(m.colorNode, vec3(0.92, 0.95, 1.0), chrome);
-  m.metalnessNode = chrome; m.roughnessNode = mix(float(0.24), float(0.03), chrome);
+  m.metalnessNode = mix(mix(tone.mul(0.55), pm, has), float(1), chrome); m.roughnessNode = mix(mix(mix(float(0.24), float(0.32), tone), pr, has), float(0.03), chrome);
   // cloak: a screen-door fade with a cold rim (the phantom)
   const rim = oneMinus(normalView.dot(positionView.normalize().negate()).abs()).pow(3);
   m.opacityNode = m.opacityNode.mul(step(hash(screenCoordinate.xy), oneMinus(U2.y.mul(0.93))));

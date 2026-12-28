@@ -325,3 +325,54 @@ export function glowVC(k = 3, fog = true) {
   return m;
 }
 export function glowMat(c, k = 4) { const m = new THREE.MeshBasicNodeMaterial({ color: c }); m.colorNode = color(c).mul(k); m.fog = false; return m; }
+
+// ---- interior mapping: every window of a facade shows a room (back wall, floor, ceiling, side walls) that
+// moves with the view, from one box per building and no textures. The ray from the camera enters the window
+// and is intersected with the planes of an imaginary room behind it (cellW x cellH x depth).
+// Facades must be axis-aligned (world x or z). dayK: 0 night (rooms lit warm, some dark), 1 day (rooms dim, glass reflects).
+import { cameraPosition as _camP, hash as _hash, sign as _sign, min as _min, abs as _abs, step as _step, floor as _floor, fract as _fract, mix as _mix, smoothstep as _ss, oneMinus as _om, max as _max } from 'three/tsl';
+export function interiorWindows(o = {}) {
+  const W = o.cellW || 2.2, H = o.cellH || 3.1, D = o.depth || 3.2, dayK = o.dayK ?? 0;
+  const p = positionWorld, nA = normalWorld.abs();
+  const isX = _step(nA.z, nA.x); // facade faces x: the facade runs along z
+  const out = _mix(_sign(normalWorld.z), _sign(normalWorld.x), isX);
+  const u = _mix(p.x, p.z, isX).mul(out); // along the facade (flipped so rooms are not mirrored)
+  const cu = _floor(u.div(W)), cy = _floor(p.y.div(H)), bld = _floor(p.x.add(p.z).div(37));
+  const fu = _fract(u.div(W)), fy = _fract(p.y.div(H));
+  const V = p.sub(_camP).normalize();
+  const dU = _mix(V.x, V.z, isX).mul(out), dY = V.y, dIn = _mix(V.z, V.x, isX).mul(out).negate().max(0.02);
+  const eps = (d) => d.add(_sign(d).mul(1e-4)).add(1e-5);
+  const ou = fu.mul(W), oy = fy.mul(H);
+  const tU = _step(0, dU).mul(W).sub(ou).div(eps(dU)), tY = _step(0, dY).mul(H).sub(oy).div(eps(dY)), tZ = float(D).div(dIn);
+  const t = _min(_min(tU, tY), tZ);
+  const hu = ou.add(dU.mul(t)), hy = oy.add(dY.mul(t)), hz = dIn.mul(t);
+  const back = _step(tZ, t.add(1e-4)), flat = _step(tY, t.add(1e-4)).mul(_om(back)), side = _om(back).mul(_om(flat));
+  const floorK = flat.mul(_step(dY, 0)), ceilK = flat.mul(_step(0, dY));
+  // per-room look: wall colour, lit or not, light colour, a curtain
+  const r1 = _hash(cu.mul(17.1).add(cy.mul(131.7)).add(bld.mul(7.3))), r2 = _hash(cu.mul(5.3).add(cy.mul(71.9)).add(bld.mul(13.1)).add(3.7)), r3 = _hash(cu.mul(9.7).add(cy.mul(23.3)).add(bld.mul(3.1)).add(9.1));
+  const wallC = _mix(_mix(vec3(0.55, 0.42, 0.3), vec3(0.35, 0.42, 0.45), _step(0.5, r1)), vec3(0.5, 0.36, 0.32), _step(0.8, r1));
+  const floorC = vec3(0.18, 0.12, 0.08), ceilC = vec3(0.7, 0.68, 0.62);
+  let alb = wallC.mul(back.mul(1).add(side.mul(0.75))).add(floorC.mul(floorK)).add(ceilC.mul(ceilK));
+  // a strip of furniture along the back wall, and a door on some side walls
+  alb = alb.mul(_om(back.mul(_step(hy, 0.9)).mul(_step(0.4, r2)).mul(0.5)));
+  const lit = _step(_mix(float(0.45), float(0.85), dayK), r2);
+  const lightC = _mix(vec3(1.0, 0.72, 0.42), vec3(0.75, 0.85, 1.0), _step(0.75, r3));
+  // light falls off with depth and is strongest at the ceiling lamp
+  const lamp = _ss(1.2, 0, hu.sub(W / 2).abs().add(hz.sub(D * 0.55).abs().mul(0.6))).mul(ceilK).mul(3);
+  const shade = _om(hz.div(D).mul(0.55)).mul(_ss(-0.2, H, hy).mul(0.4).add(0.6));
+  const inside = alb.mul(shade).mul(lightC).mul(lit.mul(1.4).add(0.04)).add(lightC.mul(lamp).mul(lit));
+  // curtain: a cloth over part of the window, lit from behind
+  const cur = _step(0.6, r3).mul(_step(fu, _mix(float(0.35), float(0.6), r1)));
+  const room = _mix(inside, lightC.mul(_mix(float(0.05), float(0.9), lit)).mul(vec3(1, 0.85, 0.7)), cur);
+  // the window frame and the wall
+  const win = _step(0.16, fu).mul(_step(fu, 0.84)).mul(_step(0.22, fy)).mul(_step(fy, 0.82)).mul(_step(nA.y, 0.5));
+  const ledge = _step(fy, 0.06).add(_step(0.97, fy)).min(1);
+  const tone = _hash(bld.add(0.5));
+  const wall = _mix(_mix(vec3(0.16, 0.14, 0.13), vec3(0.22, 0.2, 0.18), tone), vec3(0.3, 0.28, 0.26), ledge);
+  // glass: night shows the room, day mostly reflects (fresnel with the view angle)
+  const fres = _om(dIn).pow(2).mul(0.6).add(0.15).add(dayK * 0.35).min(1);
+  const color = _mix(wall.mul(o.wallK ?? 1), vec3(0.04, 0.05, 0.06), win);
+  const emissive = room.mul(win).mul(_om(fres.mul(0.7))).mul(o.glow ?? 2.2);
+  const rough = _mix(float(0.9), float(0.08), win), metal = _mix(float(0), float(0.6), win.mul(fres));
+  return { color, emissive, rough, metal, win };
+}
