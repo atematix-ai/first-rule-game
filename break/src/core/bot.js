@@ -96,9 +96,9 @@ export class Bot {
     this.onRoute = false;
     if ((!direct || Math.abs(goal[1] - b.p[1]) > 1.2) && (Math.abs(goal[1] - b.p[1]) > 1 || Math.hypot(goal[0] - b.p[0], goal[2] - b.p[2]) > (S.scav ? 1.2 : 10))) {
       this.pathT -= dt;
-      if (!this.path || this.pathT <= 0) { this.path = S.nav.path(b.p, goal, { jumpUp: 2.2, maxIter: 9000 }); this.pi = 1; this.pathT = 0.8; }
+      if ((!this.path && !(S.scav && this.pathT > 0)) || this.pathT <= 0) { this.path = S.nav.path(b.p, goal, { jumpUp: 2.2, maxIter: 9000 }); this.pi = 1; this.pathT = 0.8; }
       if (this.path && this.path.length > 1) {
-        while (this.pi < this.path.length - 1 && Math.hypot(this.path[this.pi][0] - b.p[0], this.path[this.pi][2] - b.p[2]) < 1) this.pi++;
+        while (this.pi < this.path.length - 1 && Math.hypot(this.path[this.pi][0] - b.p[0], this.path[this.pi][2] - b.p[2]) < 1 && (!S.scav || Math.abs(this.path[this.pi][1] - b.p[1]) < 1.5)) this.pi++;
         const w = this.path[this.pi]; tx = w[0]; tz = w[2];
         if (w[1] - b.p[1] > 0.5) inp.jump = b.onGround;
       }
@@ -193,9 +193,9 @@ Bot.prototype.scavGoal = function (S, P, b, inp, e) {
   const V = S.scav; if (V.result) return null; const kg = P.bag ? Object.entries(P.bag).reduce((a, [k, n]) => a + n * (S.D.loot.items[k]?.kg || 0), 0) : 0, D = (p) => Math.hypot(p[0] - b.p[0], p[2] - b.p[2]) + Math.abs(p[1] - b.p[1]) * 6;
   const h = V.home.p, need = 25 + D(h) / 4, go = V.phase === 'late' || V.t < need || kg > S.D.loot.bag - 3 || V.calling || V.cs.every((c) => c.state) || (P.store && Object.values(P.store).reduce((a, n) => a + n, 0) > 60);
   this.skip ||= new Map(); for (const [k, t] of this.skip) if (this.t > t) this.skip.delete(k);
-  let o = null, bd = 1e9; if (!go) { for (const c of V.cs) if (c.state === 0 && !this.skip.has(c)) { const d = D(c.p); if (d < bd) { bd = d; o = c; } } if (!V.task.done) for (const s of V.task.spots) if (!s.done && !this.skip.has(s) && D(s.p) * 0.8 < bd) { bd = D(s.p) * 0.8; o = s; } }
+  let o = null, bd = 1e9; if (!go) { for (const c of V.cs) if (c.state === 0 && !this.skip.has(c)) { const d = D(c.p); if (d < bd) { bd = d; o = c; } } if (!V.task.done) for (const s of V.task.spots) if (!s.done && !this.skip.has(s) && D(s.p) * 0.8 < bd) { bd = D(s.p) * 0.8; o = s; } for (const s of V.secrets) if (!s.open && !this.skip.has(s) && D(s.p) < bd) { bd = D(s.p); o = s; } }
   const p = o ? o.p : h, d = Math.hypot(p[0] - b.p[0], p[2] - b.p[2]);
-  if (this.scO !== o) { this.scO = o; this.scT = 0; } this.scT += 1 / 60; if (o && this.scT > 25) this.skip.set(o, this.t + 60);
+  if (this.scO !== o) { this.scO = o; this.scT = 0; } this.scT += 1 / 60; if (o && (this.scT > 25 || (this.scT > 2 && !this.path && D(o.p) > 3))) this.skip.set(o, this.t + 60);
   if (e && this.tgtD < 14 && !go && P.useP < 0.5) return null; // fight what is close
   const near = d < 1.75 && Math.abs(p[1] - b.p[1]) < 1.6 || !o && d < 3; if (near) { inp.use = (o ? this.scT : this.scT % 1.4) > 0.15; if (o) inp.crouch = true; }
   return near ? [...b.p] : p;

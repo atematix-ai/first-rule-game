@@ -8,15 +8,19 @@ import { mat, glowMat, glowVC, ENV, interiorWindows } from './mats.js';
 import { DECO, Kit, NeonAtlas, signDeco } from './decos.js';
 import { SKIES, buildSkyPreset } from './skies.js';
 import { shadowSetup, shadowFollow, recvScan } from './shadows.js';
-import { upOn } from './upgrades.js';
+import { defineUp, upOn } from './upgrades.js';
 import { setGrade } from './gfx.js';
 import { DECO2 } from './decos2.js';
 import { DECO3 } from './decos3.js';
 import { DECO4 } from './decos4.js';
 import { DECO5 } from './decos5.js';
 import { DECO6 } from './decos6.js';
+import { DECO7 } from './decos7.js';
 import { volumeLook, volumeTick } from './volume.js';
-Object.assign(DECO, DECO2, DECO3, DECO4, DECO5, DECO6);
+Object.assign(DECO, DECO2, DECO3, DECO4, DECO5, DECO6, DECO7);
+// meshes that belong to one upgrade switch: shown or hidden with it
+const UPMESH = {};
+defineUp('street', '17 · تفاصيل المباني', { desc: 'أطر الأبواب والنوافذ والزجاج المكسور والأفاريز والمواسير ووحدات التكييف في أماكن الليل', onChange: (on) => { for (const m of UPMESH.street || []) m.visible = on; } });
 
 function wedge(w, h, d) {
   // triangular prism: bottom at -h/2, rising along +z
@@ -141,11 +145,12 @@ export class WorldView {
   }
   // decorations: static ones merge per material; grouped ones (things that fall, open, slide) get their own object
   buildDecos() {
+    for (const k in UPMESH) UPMESH[k].length = 0;
     const buckets = {}, gparts = {}, A = this.atlas, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     const push = (d, K) => {
       if (d.pitch || d.roll) q.setFromEuler(new THREE.Euler(d.pitch || 0, d.yaw || 0, d.roll || 0, 'YXZ')); else q.setFromAxisAngle(up, d.yaw || 0);
       m4.compose(new THREE.Vector3(d.x, d.y, d.z), q, new THREE.Vector3(1, 1, 1));
-      for (const p of K.parts) { p.g.applyMatrix4(m4); if (d.off) p.off = true; if (d.grp) (gparts[d.grp] ||= []).push(p); else (buckets[p.m] ||= []).push(p.g); }
+      for (const p of K.parts) { p.g.applyMatrix4(m4); if (d.off) p.off = true; if (d.grp) (gparts[d.grp] ||= []).push(p); else (buckets[d.up ? p.m + '|' + d.up : p.m] ||= []).push(p.g); }
     };
     for (const d of this.sim.level.parts) {
       if (!d.visualOnly || !DECO[d.kind]) continue;
@@ -166,8 +171,8 @@ export class WorldView {
       q.setFromAxisAngle(up, b.yaw || 0); m4.compose(new THREE.Vector3(b.x, b.y, b.z), q, new THREE.Vector3(1, 1, 1)); geo.applyMatrix4(m4);
       (gparts[name] ||= []).push({ g: geo, m: b.mat, off: b.off });
     }
-    for (const [k, list] of Object.entries(buckets)) {
-      const mesh = new THREE.Mesh(mergeGeometries(list), this.dmat(k)); mesh.castShadow = !['glow', 'neon', 'neonsoft', 'fire', 'face', 'fabric', 'shaft'].includes(k); mesh.receiveShadow = true; this.root.add(mesh);
+    for (const [key, list] of Object.entries(buckets)) {
+      const [k, up1] = key.split('|'), mesh = new THREE.Mesh(mergeGeometries(list), this.dmat(k)); if (up1) { mesh.visible = upOn(up1); (UPMESH[up1] ||= []).push(mesh); } mesh.castShadow = !['glow', 'neon', 'neonsoft', 'fire', 'face', 'fabric', 'shaft'].includes(k); mesh.receiveShadow = true; this.root.add(mesh);
     }
     for (const [name, parts] of Object.entries(gparts)) {
       const box = new THREE.Box3(); for (const p of parts) { p.g.computeBoundingBox(); box.union(p.g.boundingBox); }

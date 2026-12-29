@@ -4,12 +4,14 @@
 const CELL = 0.5, LAYERS = 3, HEAD = 1.7, AGENT_R = 0.38;
 
 export class Nav {
-  constructor(world, bounds) {
+  constructor(world, bounds, strict = false) {
     this.w = world; this.c = CELL;
     this.eps = 0; // costs are kept as 32-bit floats: with no slack, rounding makes long searches visit cells again and again and give up. The old levels keep 0 (their fights are tuned with it); the big open quarter sets it
     this.x0 = Math.floor(bounds.min[0]) - 1; this.z0 = Math.floor(bounds.min[2]) - 1;
     this.nx = Math.ceil((bounds.max[0] - this.x0) / CELL) + 2; this.nz = Math.ceil((bounds.max[2] - this.z0) / CELL) + 2;
     this.h = new Float32Array(this.nx * this.nz * LAYERS).fill(NaN);
+    // underside of whatever hangs over each floor; with 'strict' (houses with real storeys) nobody drops or jumps through a slab. Off in the old levels
+    this.over = new Float32Array(this.nx * this.nz * LAYERS).fill(1e9); this.strict = strict;
     this.build();
   }
   idx(i, j, l) { return (j * this.nx + i) * LAYERS + l; }
@@ -32,13 +34,16 @@ export class Nav {
       let l = 0;
       for (let k = 0; k < tops.length && l < LAYERS; k++) {
         const y = tops[k]; if (k + 1 < tops.length && tops[k + 1] - y < 0.05) continue;
-        if (!this.clear(x, z, y, q)) continue;
-        this.h[this.idx(i, j, l++)] = y;
+        if (!this.clear(x, z, y, q)) continue; if (this.strict && tops[k + 1] !== undefined && this.under(x, z, y, q)) continue;
+        let ov = 1e9; for (const b of q) if (b.solid && !b.ramp && b.miny > y + 1 && b.miny < ov) { const [lx, lz] = World_loc(b, x, z); if (Math.abs(lx) <= b.hx && Math.abs(lz) <= b.hz) ov = b.miny; }
+        this.over[this.idx(i, j, l)] = ov; this.h[this.idx(i, j, l++)] = y;
       }
     }
   }
   // rebuild the cells under a world rectangle (after a floor falls or a gate opens)
   rebuildRect(minx, minz, maxx, maxz) { const [i0, j0] = this.cellOf(minx - 1, minz - 1), [i1, j1] = this.cellOf(maxx + 1, maxz + 1); this.build(i0, j0, i1, j1); }
+  // the floor inside a stair: a ramp is solid all the way down
+  under(x, z, y, q) { for (const b of q) if (b.solid && b.ramp && b.miny < y + HEAD) { const [lx, lz] = World_loc(b, x, z); if (Math.abs(lx) <= b.hx && Math.abs(lz) <= b.hz && topAtRamp(b, lz) > y + 0.35) return true; } return false; }
   clear(x, z, y, q) {
     for (const b of q) {
       if (!b.solid || b.ramp) continue;
@@ -88,7 +93,7 @@ export class Nav {
         if (ni < 0 || nj < 0 || ni >= this.nx || nj >= this.nz) continue;
         for (let nl = 0; nl < LAYERS; nl++) {
           const nk = this.idx(ni, nj, nl), ny = this.h[nk]; if (Number.isNaN(ny)) continue;
-          const dy = ny - y; if (dy > stepUp || -dy > dropDown) continue;
+          const dy = ny - y; if (dy > stepUp || -dy > dropDown) continue; if (this.strict && (dy < -1 ? this.over[nk] < y + 1 : dy > 1 && this.over[k] < ny + 1)) continue;
           if (di && dj) { // no corner cutting
             if (this.layerAt(i + di, j, y, 0.6) < 0 || this.layerAt(i, j + dj, y, 0.6) < 0) continue;
           }

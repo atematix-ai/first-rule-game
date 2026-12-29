@@ -4,7 +4,7 @@
 import { Rng } from './rng.js';
 import { spawnEnemy } from './enemies.js';
 import { dist2, dist2xz, nearestPlayer } from './combat.js';
-import { bagKg, bagRoom, lootKg, nightPlan } from './daynight.js';
+import { RICH, bagKg, bagRoom, lootKg } from './daynight.js';
 import { applyGear, fromToken, gunStats, kgOf, rollRarity, token } from './gear.js';
 import { giveWeapon } from './weapons.js';
 
@@ -59,10 +59,10 @@ export class Scavenge {
     return { left, got };
   }
   roll(c) {
-    const die = this.die, C = c.C, L = this.sim.D.loot, out = [];
+    const die = this.die, C = c.C, day = this.day + (this.plan.rich || 0) * RICH, L = this.sim.D.loot, out = [];
     for (let i = 0; i < C.rolls; i++) { const [k, , a, b] = die.weighted(C.table, (x) => x[1]); out.push([k, die.int(a, b)]); }
-    if (C.weapon && die.chance(C.weapon)) out.push([token({ k: 'gun', id: die.pick(L.weapons.slice(0, Math.min(L.weapons.length, 3 + this.day))), r: rollRarity(this.sim.D, die, this.day) }), 1]);
-    if (C.gear && die.chance(C.gear)) { const M = this.sim.D.gear.mods, w = die.next(); out.push([w < 0.12 ? token({ k: 'vest', id: 'vest', r: rollRarity(this.sim.D, die, this.day) }) : w < 0.24 ? token({ k: 'pack', id: 'pack', r: rollRarity(this.sim.D, die, this.day) }) : token({ k: 'mod', id: die.weighted(Object.keys(M), (id) => 4 - M[id].r) }), 1]); }
+    if (C.weapon && die.chance(C.weapon)) out.push([token({ k: 'gun', id: die.pick(L.weapons.slice(0, Math.min(L.weapons.length, 3 + day))), r: rollRarity(this.sim.D, die, day) }), 1]);
+    if (C.gear && die.chance(Math.min(0.95, C.gear * (1 + (this.plan.rich || 0) * 0.25)))) { const M = this.sim.D.gear.mods, w = die.next(); out.push([w < 0.12 ? token({ k: 'vest', id: 'vest', r: rollRarity(this.sim.D, die, day) }) : w < 0.24 ? token({ k: 'pack', id: 'pack', r: rollRarity(this.sim.D, die, day) }) : token({ k: 'mod', id: die.weighted(Object.keys(M), (id) => 4 - M[id].r) }), 1]); }
     return out;
   }
   // the nearest thing this player could use from where they stand (the screen uses the same answer for its hint)

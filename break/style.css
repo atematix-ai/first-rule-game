@@ -243,3 +243,15 @@ body:has(.end.on) :is(.nightp,.scavp,.kitp){display:none}
 /* the bag opened at night */
 .bagv{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#05070a99;pointer-events:auto;z-index:5}.bagv>div{width:min(520px,92vw);max-height:80vh;overflow:auto;background:#0b0f13f2;border-radius:10px;padding:18px 20px;color:var(--ink)}.bagv h3{font:28px/1.1 "Rakkas",serif;margin:0 0 4px}.bagv .row{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #ffffff14;font-size:16px}.bagv .row img{width:70px;height:34px;object-fit:contain}.bagv .row b{color:var(--r,var(--ink))}.bagv .row small{color:var(--dim);margin-inline-start:auto}.bagv button{font:600 14px/1 "Plex",sans-serif;padding:8px 14px;border:1px solid #fff3;border-radius:6px;background:#1b2228;color:var(--ink);cursor:pointer}
 .xh.aim i{opacity:0}.scopev{position:absolute;inset:0;pointer-events:none;display:none;background:radial-gradient(circle at center,#0000 0 36vh,#000 36.6vh)}.scopev.on{display:block}.scopev::before,.scopev::after{content:"";position:absolute;background:#000c}.scopev::before{left:50%;top:14vh;bottom:14vh;width:1px}.scopev::after{top:50%;left:calc(50% - 36vh);width:72vh;height:1px}
+/* the city map on the night/day screen */
+.menu.loop{overflow-y:auto}
+.menu.loop .go{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;align-items:center;width:min(1040px,94vw)}
+.menu.loop .go .wx{text-align:start}.menu.loop .pl{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line)}.menu.loop .pl small{display:block;color:#b8c0c0;font-size:14.5px;margin-top:5px}.menu.loop .pl small.no{color:var(--hot);font-weight:700}
+.citymap{display:block;width:100%;border:1px solid var(--line);border-radius:8px;max-height:52vh}
+.citymap text{font:700 3.1px "Plex",Tahoma,sans-serif;fill:#e6eceb;text-anchor:middle;paint-order:stroke;stroke:#0a0e11;stroke-width:.9px;stroke-linejoin:round}.citymap .psub{font-size:2.4px;fill:#aeb9bb}
+.citymap .phit{fill:transparent}.citymap .pin[role]{cursor:pointer;outline:none}.citymap .place circle:not(.phit){fill:#7fd8ff;stroke:#0a0e11;stroke-width:.6}.citymap .dist path{fill:#ff5a2e;stroke:#0a0e11;stroke-width:.6}.citymap .dist.done path{fill:#6f8f7a}
+.citymap .shut circle:not(.phit),.citymap .dist.shut path{fill:#46525a}.citymap .shut text{fill:#8a979b}.citymap .hq circle:not(.phit){fill:var(--gold);stroke:#0a0e11;stroke-width:.6}
+.citymap .sel .phit{stroke:var(--gold);stroke-width:.7}.citymap .pin[role]:hover .phit,.citymap .pin[role]:focus-visible .phit{stroke:#fff;stroke-width:.5}
+.menu button:disabled{opacity:.45;cursor:not-allowed}
+@media (max-width:720px){.menu.loop .go{grid-template-columns:1fr}}
+@media (max-height:860px){.menu.loop .it small{display:none}.menu.loop .it{width:120px;padding:7px 8px}.menu.loop .it i{font-size:24px}.menu.loop{gap:9px}.citymap{max-height:46vh}.menu.loop .btns{flex-direction:row;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}}

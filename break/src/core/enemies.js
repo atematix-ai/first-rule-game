@@ -174,11 +174,11 @@ function steerTo(sim, e, goal, speedK = 1, faceMove = true) {
   if (direct && sim.scav && !e.def.fly) { if ((sim.tick + e.id) % 12 === 0 || e.dirT == null) e.dirT = sim.world.los(b.p[0], b.p[1] + 0.7, b.p[2], goal[0], goal[1] + 0.7, goal[2]); direct = e.dirT; } // indoors: a wall between means walk round it
   if (!direct && sim.nav && !e.def.fly) {
     e.pathT -= 1 / 60;
-    if (!e.path || e.pathT <= 0 || (e.pathGoal && dist2xz(e.pathGoal, goal) > 4)) {
+    if ((!e.path && !(sim.scav && e.pathT > 0)) || e.pathT <= 0 || (e.pathGoal && dist2xz(e.pathGoal, goal) > 4)) {
       e.path = sim.nav.path(b.p, goal, { jumpUp: e.def.id === 'runner' ? 1.3 : 0.55 }); e.pi = 1; e.pathT = 0.7 + sim.rng.next() * 0.4; e.pathGoal = goal;
     }
     if (e.path && e.path.length > 1) {
-      while (e.pi < e.path.length - 1 && dist2xz(e.path[e.pi], b.p) < 0.8) e.pi++;
+      while (e.pi < e.path.length - 1 && dist2xz(e.path[e.pi], b.p) < 0.8 && (!sim.scav || Math.abs(e.path[e.pi][1] - b.p[1]) < 1.5)) e.pi++;
       const w = e.path[Math.min(e.pi, e.path.length - 1)];
       tx = w[0]; tz = w[2];
       if (w[1] - b.p[1] > 0.5 && b.onGround && dist2xz(w, b.p) < 2.5) e.jump = Math.min(9, 5 + (w[1] - b.p[1]) * 2.4);

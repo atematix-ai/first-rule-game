@@ -18,7 +18,7 @@ const NOW = new Set(['hit', 'kill', 'pdmg', 'pdown', 'pdeath', 'prespawn', 'revi
 export class Replica {
   constructor(data, S) {
     this.D = data; this.S = S; this.pid = S.pid; this.seed = S.seed;
-    const sim = this.sim = new Sim(data, { seed: S.seed, level: S.level, night: S.night, stage: S.stage, difficulty: S.diff, day: S.day });
+    const sim = this.sim = new Sim(data, { seed: S.seed, level: S.level, night: S.night, stage: S.stage, difficulty: S.diff, day: S.day, place: S.place });
     this.base = baseline(sim); sim.drainEvents(); sim.net = this;
     for (const p of S.players) sim.addPlayer(p.id, p.char);
     if (sim.night) sim.night.structs = [];

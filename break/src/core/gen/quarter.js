@@ -4,29 +4,32 @@
 //   the workshop (right, middle) the school (left, far)      the checkpoint yard (right, far)
 // The layout is hand-laid and never random; only what is inside the drawers changes from night to night.
 // Marks: loot{kind,place}  task{set}  den{} patrol{k}  dropzone{}  secret{id}  home{}
-const PI = Math.PI, H = 3.4, T = 0.3;
+export const PI = Math.PI, H = 3.4, T = 0.3;
 
 // a wall along x or z with doorways and broken windows cut out. gaps: [centre, 'd'|'w', width?]
-function wall(A, axis, at, from, to, y, mat, gaps = [], o = {}) {
+export function wall(A, axis, at, from, to, y, mat, gaps = [], o = {}) {
+  if (mat.includes('#')) { const k = mat.indexOf('#'); o = { ...o, col: mat.slice(k) }; mat = mat.slice(0, k); } // 'plaster#aabbcc': one paint colour for the whole wall
   const seg = (a, b, y0, h) => { if (b - a < 0.05) return; axis === 'x' ? A.box((a + b) / 2, y0 + h / 2, at, b - a, h, T, mat, o) : A.box(at, y0 + h / 2, (a + b) / 2, T, h, b - a, mat, o); };
   let p = from;
   for (const [c, k, w = k === 'd' ? 1.8 : 1.7] of [...gaps].sort((a, b) => a[0] - b[0])) {
-    const a = c - w / 2, b = c + w / 2; seg(p, a, y, H);
+    const a = c - w / 2, b = c + w / 2; seg(p, a, y, H); A.deco('gapframe', axis === 'x' ? c : at, y, axis === 'x' ? at : c, { yaw: axis === 'x' ? 0 : PI / 2, w, k, t: T, up: 'street' });
     if (k === 'd') seg(a, b, y + 2.4, H - 2.4); else { seg(a, b, y, 1.0); seg(a, b, y + 2.3, H - 2.3); }
     p = b;
   }
   seg(p, to, y, H);
 }
 // four walls, a floor finish and a ceiling; upper = metres of building above
-function house(A, x0, x1, z0, z1, y, mat, g, o = {}) {
+export function house(A, x0, x1, z0, z1, y, mat, g, o = {}) {
   wall(A, 'x', z1 - T / 2, x0, x1, y, mat, g.s); wall(A, 'x', z0 + T / 2, x0, x1, y, mat, g.n);
   wall(A, 'z', x0 + T / 2, z0 + T, z1 - T, y, mat, g.w); wall(A, 'z', x1 - T / 2, z0 + T, z1 - T, y, mat, g.e);
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
   if (y === 0) A.box(cx, 0.01, cz, w - T * 2, 0.02, d - T * 2, (o.floor || 'tile') + '_in', { nav: 0 });
   if (!o.open) A.box(cx, y + H + 0.15, cz, w, T, d, 'concrete', { nav: 0 });
   if (o.upper) A.box(cx, y + H + 0.3 + o.upper / 2, cz, w, o.upper, d, 'facade', { nav: 0 });
+  A.deco('housetrim', cx, y, cz, { w, d, h: H, tall: o.open ? 0 : o.upper || 0, up: 'street' });
+  if (!o.open) for (let x = x0 + 3; x < x1 - 1.5; x += 5.5) for (let z = z0 + 3; z < z1 - 1.5; z += 5.5) A.deco('strip', x, y + H - 0.01, z, { lit: Math.abs(Math.sin(x * 7.3 + z * 3.1)) > 0.86, up: 'street' });
 }
-function loot(A, kind, x, z, yaw, place, y = 0) {
+export function loot(A, kind, x, z, yaw, place, y = 0) {
   const S = { crate: [1, 0.8, 0.8], drawer: [1.1, 0.9, 0.55], fridge: [0.8, 1.8, 0.75], shelf: [1.8, 1.9, 0.5], cabinet: [1.0, 1.9, 0.45], register: [0.6, 1.25, 0.6], toolbox: [1.1, 0.95, 0.6], locker: [0.9, 1.95, 0.55], safe: [0.8, 0.95, 0.75], drop: [1.4, 0.9, 1.0] }[kind];
   if (kind !== 'drop') A.box(x, y + S[1] / 2, z, S[0], S[1], S[2], 'inv', { yaw, nav: 0 });
   A.mark('loot', x, y, z, { kind, yaw, place, size: S });

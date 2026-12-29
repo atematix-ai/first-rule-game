@@ -83,11 +83,17 @@ export function dayPlan(day) {
   return { ...W, day, boss, scrap: 70 + Math.min(day, 20) * 4, waves, hp: Math.min(3, 1 + 0.05 * Math.max(0, day - 5)) };
 }
 function dayPrev(day) { return dayPlan(day - 1).id; }
+const withPlace = (p, o) => (p ? { ...o, place: p.id, where: p.name, far: p.far, rich: p.rich, clones: Math.min(30, o.clones + p.risk), look: { ...o.look, ...p.look, wet: o.look.wet } } : o);
 // ---- the plan of a night: weather, how many clones walk the streets, tonight's extra
-export function nightPlan(day) {
+// where the team can go tonight: near places first, the rest by day or by story
+export const placeOf = (D, id) => D.city.places.find((p) => p.id === id) || D.city.places[0];
+// how rich the drawers are there: counts as this many days further on
+export const RICH = 6;
+export const placeOpen = (p, day, done = {}) => day >= p.day || !!(p.done && done[p.done]);
+export function nightPlan(day, place = null) {
   const r = new Rng('night' + day), wet = r.chance(0.5), fog = r.chance(0.35);
-  return { day, name: fog ? (wet ? 'ضباب ومطر' : 'ليل ضبابي') : wet ? 'ليل ممطر' : 'ليل صافٍ', look: { rain: wet, wet: wet ? 0.45 : 0, air: fog ? 0.4 : 0.22, fogDensity: fog ? 0.032 : 0.017 }, sight: fog ? 0.65 : wet ? 0.85 : 1,
-    clones: Math.min(26, 11 + day), task: ['radio', 'cut', 'save'][(day - 1) % 3], extra: day < 2 ? null : r.pick(['drop', 'hunt', 'drop', null]), hp: Math.min(3, 1 + 0.05 * Math.max(0, day - 5)) };
+  return withPlace(place, { day, name: fog ? (wet ? 'ضباب ومطر' : 'ليل ضبابي') : wet ? 'ليل ممطر' : 'ليل صافٍ', look: { rain: wet, wet: wet ? 0.45 : 0, air: fog ? 0.4 : 0.22, fogDensity: fog ? 0.032 : 0.017 }, sight: fog ? 0.65 : wet ? 0.85 : 1,
+    clones: Math.min(26, 11 + day), task: ['radio', 'cut', 'save'][(day - 1) % 3], extra: day < 2 ? null : r.pick(['drop', 'hunt', 'drop', null]), hp: Math.min(3, 1 + 0.05 * Math.max(0, day - 5)) });
 }
 // ---- bandage and armour, used by night and day alike (players without a bag are untouched)
 export function stepKit(sim, P, dt) {

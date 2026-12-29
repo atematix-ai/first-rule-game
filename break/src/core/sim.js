@@ -13,7 +13,7 @@ import { Mission } from './mission.js';
 import { stepUps } from './upgrades.js';
 import { NightDirector } from './night.js';
 import { Scavenge } from './scavenge.js';
-import { dayPlan, nightPlan, stepKit } from './daynight.js';
+import { dayPlan, nightPlan, placeOf, stepKit } from './daynight.js';
 import * as C from './combat.js';
 
 export class Sim {
@@ -30,7 +30,7 @@ export class Sim {
     let L = data.levels[opts.level || 'arena'];
     // the survival loop: the day number picks the weather, the event and the waves (core/daynight.js)
     if (L.loop === 'day') { const pl = dayPlan(opts.day || 1); L = { ...data.levels.night, ...L, look: { ...L.look, ...pl.look }, plan: pl, nights: { 1: pl } }; }
-    if (L.loop === 'night') { const pl = nightPlan(opts.day || 1); L = { ...L, plan: pl, look: { ...L.look, ...pl.look } }; }
+    if (L.loop === 'night') { const at = placeOf(data, opts.place), pl = nightPlan(opts.day || 1, at); L = { ...L, plan: pl, time: L.time - at.far, spaces: [{ id: at.id, gen: at.gen, at: [0, 0, 0], size: {} }], look: { ...L.look, ...pl.look } }; }
     // the base grows with progress (stage = districts done); a night picks its event and look
     if (L.base || L.nights) {
       const nt = L.nights?.[opts.night || 1];
@@ -40,7 +40,7 @@ export class Sim {
     let bmin = [1e9, 1e9, 1e9], bmax = [-1e9, -1e9, -1e9];
     for (const s of this.level.spaces) for (let i = 0; i < 3; i++) { bmin[i] = Math.min(bmin[i], s.bounds.min[i]); bmax[i] = Math.max(bmax[i], s.bounds.max[i]); }
     this.bounds = { min: bmin, max: bmax };
-    this.nav = new Nav(this.world, this.bounds);
+    this.nav = new Nav(this.world, this.bounds, L.loop === 'night');
     this.L = L; this.M0 = data.balance.move; this.M = { ...this.M0 }; this.g = 23;
     this.ruleBase = L.rule || null; this.rule = null; this.noiseLvl = 0; this.tollCd = 0;
     this.setRule(L.rule?.id === 'shift' ? L.rule.cycle[0] : L.rule?.id || null);
