@@ -201,6 +201,7 @@ export class People {
   // the weapon in both hands: the gun is placed by where the person aims, then each arm reaches for its grip (two-bone IK)
   hold(A, o, dt) {
     const key = o.gun + JSON.stringify(o.mods || {}); if (A.gunKey !== key) { if (A.gun) A.holder.remove(A.gun.root); A.gunKey = key; A.gun = gunModel(o.gun, o.mods); if (A.gun) A.holder.add(A.gun.root); A.mz = new THREE.Vector3(); }
+    if (A.gun?.sculpt && A.gun.sculpted !== upOn('gunart')) A.gun.sculpt(!A.gun.sculpted);
     const G = A.gun; if (!G) return; const B = A.B, melee = G.kind === 'melee', pistol = G.kind === 'pistol';
     let pitch = o.aim || 0; if (o.at3) { const d = Math.hypot(o.at3[0] - A.pos.x, o.at3[2] - A.pos.z); pitch = Math.atan2(o.at3[1] + 1.1 - (A.pos.y + 1.4), Math.max(1, d)); }
     A.rdy = (A.rdy ?? 0) + ((o.ready || melee ? 1 : 0) - (A.rdy ?? 0)) * Math.min(1, dt * 9); A.kick = Math.max(0, (A.kick || 0) - dt * 9); const r = A.rdy;

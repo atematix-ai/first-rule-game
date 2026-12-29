@@ -46,5 +46,6 @@
 
 ## باقي ملفات assets
 - assets/models/human2.glb وhuman2.json وhands.glb وsystem.glb — متعملين بسكربتات tools/blender (human2.py وhands.py وsystem.py). الناتج ملكنا.
+- assets/models/arms.glb وguns.glb وassets/view — الإيدين والأسلحة وخاماتها، متعملين بـ tools/blender (kit.py وarms.py وguns.py). الناتج ملكنا.
 - assets/ui/gear/*.webp — صور الأسلحة والدروع، متصورة من موديلات اللعبة نفسها بـ tools/gearshots.mjs.
 - الحراس والأثاث وتفاصيل المباني — هندسة بالكود في src/render.

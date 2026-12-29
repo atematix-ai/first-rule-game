@@ -5,6 +5,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { BUILD, dress } from './guns.js';
+import { ARMS, armsMat, sculpt } from './baked.js';
 import { defineUp, upOn } from './upgrades.js';
 import { gunOf } from '../core/weapons.js';
 import { addSSS, SKIN, edgeThin } from './sss.js';
@@ -104,6 +105,15 @@ export async function loadHands(url = 'assets/models/hands.glb') {
   return !!HANDS;
 }
 function buildArm(M, side) {
+  const A = buildArmOld(M, side); if (!ARMS) return A;
+  // upgrade 28: the baked glove and sleeve ride on the same two anchors; the switch shows one set or the other
+  const s = side > 0 ? 'R' : 'L', m = armsMat(), put = (at, k) => { for (const n in ARMS) if (n.startsWith(k + '__')) { const o = new THREE.Mesh(ARMS[n], m); o.castShadow = false; at.add(o); } };
+  const h0 = [...A.hand.children], f0 = A.fore; const h1 = new THREE.Group(), f1 = new THREE.Group(); put(h1, s); put(f1, 'S'); A.hand.add(h1); if (side < 0) { const h2 = A.pist = new THREE.Group(); put(h2, 'P'); h2.visible = false; h1.children.forEach((o) => { o.userData.long = true; }); h1.add(h2); }
+  const holder = new THREE.Group(); A.root.remove(f0); holder.add(f0, f1); f0.position.set(0, 0, 0); f0.quaternion.identity(); A.root.add(holder); A.fore = holder;
+  A.show = (on) => { for (const o of h0) o.visible = !on; f0.visible = !on; h1.visible = f1.visible = on; }; A.show(upOn('hands'));
+  return A;
+}
+function buildArmOld(M, side) {
   const g = new THREE.Group();
   const hand = new THREE.Group(); g.add(hand);
   if (HANDS) {
@@ -130,7 +140,7 @@ function buildBoot(M) {
 }
 
 // a gun to put in a person's hands (allies, guards, the third-person body), dressed with its attachments
-export function gunModel(id, mods = {}) { const M = GM ||= gunMats(), G = id === 'knock' ? buildKnock(M) : id === 'roar' ? buildRoar(M) : BUILD[id]?.(M); if (!G) return null; dress(M, G, id, mods || {}); G.root.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return G; }
+export function gunModel(id, mods = {}) { const M = GM ||= gunMats(), G = id === 'knock' ? buildKnock(M) : id === 'roar' ? buildRoar(M) : BUILD[id]?.(M); if (!G) return null; sculpt(id, G, M.accent); dress(M, G, id, mods || {}); G.root.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return G; }
 let GM = null;
 export class View {
   constructor(gfx, sim, pid, data) {
@@ -138,7 +148,7 @@ export class View {
     this.M = gunMats();
     this.vm = new THREE.Group(); this.vm.scale.setScalar(0.4); cam.add(this.vm); cam.near = 0.025; cam.updateProjectionMatrix();
     this.light = new THREE.PointLight(0xffe2c0, 0.6, 1.2, 2); this.light.position.set(0.1, 0.1, -0.1); this.vm.add(this.light);
-    this.guns = { knock: buildKnock(this.M), roar: buildRoar(this.M) };
+    this.guns = { knock: sculpt('knock', buildKnock(this.M), this.M.accent), roar: sculpt('roar', buildRoar(this.M), this.M.accent) };
     this.rig = new THREE.Group(); this.vm.add(this.rig);
     for (const k in this.guns) { this.guns[k].root.visible = false; this.rig.add(this.guns[k].root); }
     this.armR = buildArm(this.M, 1); this.armL = buildArm(this.M, -1); this.vm.add(this.armR.root, this.armL.root);
@@ -159,7 +169,7 @@ export class View {
   }
   first() { return { knock: buildKnock, roar: buildRoar }; } // (the store's pictures are drawn from these too)
   // the model of a gun is built the first time it is drawn, and dressed with this player's attachments
-  model(id) { const P = this.sim.player(this.pid), key = upOn('guns') ? JSON.stringify(P?.gear?.w?.[id]?.m || {}) : 'off'; let G = this.guns[id]; if (!G && BUILD[id]) { G = this.guns[id] = BUILD[id](this.M); G.root.visible = false; this.rig.add(G.root); } if (G && G.key !== key) { G.key = key; dress(this.M, G, id, key === 'off' ? {} : JSON.parse(key)); } return G; }
+  model(id) { const P = this.sim.player(this.pid), key = upOn('guns') ? JSON.stringify(P?.gear?.w?.[id]?.m || {}) : 'off'; let G = this.guns[id]; if (!G && BUILD[id]) { G = this.guns[id] = sculpt(id, BUILD[id](this.M), this.M.accent); G.root.visible = false; this.rig.add(G.root); } if (G && G.key !== key) { G.key = key; dress(this.M, G, id, key === 'off' ? {} : JSON.parse(key)); } return G; }
   setWeapon(id) {
     this.model(id); if (!upOn('guns') && BUILD[id] && this.D.weapons.list.find((w) => w.id === id).kind !== 'melee') id = 'knock';
     if (this.cur === id) return; this.cur = id;
@@ -285,7 +295,11 @@ export class View {
       this.palm.visible = true; this.palm.position.copy(foreW).add(new THREE.Vector3(0, 0.02, -0.04)); this.palm.scale.setScalar(0.08 + s * 0.12); this.palm.material.color.copy(this.castCol).multiplyScalar(4);
     }
     this.placeArm(this.armL, foreW, this.castT > 0 ? new THREE.Quaternion() : R.quaternion, -1);
-    if (this.armL.model && G.kind === 'pistol' && !(this.castT > 0)) { this.armL.hand.position.set(-0.03, 0.005, 0.0); this.armL.hand.rotation.set(0.2, -0.2, 1.25); } else if (this.armL.model) this.armL.hand.position.set(0, 0, 0);
+    const two = G.kind === 'pistol' && !(this.castT > 0) && !leftOff, fit = this.armL.show && upOn('hands'); if (fit) { this.armL.pist.visible = two; for (const o of this.armL.pist.parent.children) if (o.userData.long) o.visible = !two; }
+    if (this.armL.model && G.kind === 'pistol' && !(this.castT > 0) && !fit) { this.armL.hand.position.set(-0.03, 0.005, 0.0); this.armL.hand.rotation.set(0.2, -0.2, 1.25); } else if (this.armL.model) this.armL.hand.position.set(0, 0, 0);
+    if (this.armR.show && this.handsOn !== upOn('hands')) { this.handsOn = upOn('hands'); this.armR.show(this.handsOn); this.armL.show(this.handsOn); }
+    const ga = upOn('gunart'); if (G.sculpt && G.sculpted !== ga) G.sculpt(ga);
+    if (G.slide) { const empty = A.st[this.cur]?.mag === 0 && !A.reloading ? 0.034 : 0, k = Math.max(empty, this.flashT > -0.06 ? 0.036 * Math.min(1, (this.flashT + 0.06) / 0.05) : 0); G.slide.position.z += (k - G.slide.position.z) * Math.min(1, dt * 45); }
     this.armR.root.visible = !this.hideGun; this.armL.root.visible = !this.hideGun && !(G.kind === 'melee' && !G.two && !(this.castT > 0)); if (!(this.castT > 0)) this.palm.visible = false;
     // kick boot
     if (this.kickT > 0) {
