@@ -4,7 +4,8 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { cameraPosition, color, vec3, vec2, float, mix, smoothstep, normalWorld, positionWorld, floor, fract, mx_noise_float, mx_fractal_noise_float, step, uniform, time, sin, uv, abs, max, oneMinus, positionLocal, vertexColor, texture, hash, instanceIndex, normalize, length, atan, clamp } from 'three/tsl';
-import { mat, glowMat, glowVC, ENV, interiorWindows } from './mats.js';
+import { mat, glowMat, glowVC, ENV, interiorWindows, facadeMat } from './mats.js';
+import { setWetLamps, balance } from './real.js';
 import { DECO, Kit, NeonAtlas, signDeco } from './decos.js';
 import { SKIES, buildSkyPreset } from './skies.js';
 import { shadowSetup, shadowFollow, recvScan } from './shadows.js';
@@ -305,7 +306,7 @@ export class WorldView {
       // rooms behind every window (interior mapping): see mats.js interiorWindows
       const DK = { night_rain: 0, opera_night: 0, port_day: 1, dusty_day: 1, grey_day: 0.9, tower_dusk: 0.35, core: 0.2 };
       const I = interiorWindows({ dayK: DK[this.skyId] ?? 0.3, glow: this.night ? 2.4 : 1.6 });
-      m.colorNode = I.color; m.emissiveNode = I.emissive; m.roughnessNode = I.rough; m.metalnessNode = I.metal;
+      facadeMat(m, I);
     } else {
     const p = positionWorld, n = normalWorld.abs();
     const u = mix(p.x, p.z, step(n.z, n.x)); // horizontal coord along the facade
@@ -379,7 +380,9 @@ export class WorldView {
       if (this.pool && (this.poolT -= dt) <= 0) {
         this.poolT = 0.25; const c = cam.position;
         const near = this.levelLights.map((l) => [l, (l.p[0] - c.x) ** 2 + (l.p[1] - c.y) ** 2 + (l.p[2] - c.z) ** 2]).filter((x) => x[1] < 60 * 60).sort((a, b) => a[1] - b[1]);
-        this.pool.forEach((P, i) => { const L = near[i]?.[0]; if (!L) { P.intensity = 0; return; } P.position.set(...L.p); P.color.set(L.color); P.distance = L.range; P.intensity = L.intensity * 0.9; });
+        { const W = this.sim.world, seen = []; for (const [l] of near.slice(0, 16)) { if (seen.length < 6 && W.los(c.x, c.y, c.z, l.p[0], l.p[1] - 0.15, l.p[2])) seen.push(l); } setWetLamps(seen); } // a lamp behind a wall leaves no streak
+        const kL = balance(this.skyId).lamp;
+        this.pool.forEach((P, i) => { const L = near[i]?.[0]; if (!L) { P.intensity = 0; return; } P.position.set(...L.p); P.color.set(L.color); P.distance = L.range; P.intensity = L.intensity * 0.9 * kL; });
       }
       if (this.farProxy) this.updateFar(cam);
     }

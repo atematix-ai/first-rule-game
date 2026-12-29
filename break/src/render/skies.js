@@ -4,7 +4,8 @@
 import * as THREE from 'three/webgpu';
 import { vec3, mix, smoothstep, positionWorld, positionView, cameraPosition, mx_fractal_noise_float, uniform, time, oneMinus, max, fog, reference, exp } from 'three/tsl';
 import { setGrade } from './gfx.js';
-import { hdriSky } from './hdri.js';
+import { hdriSky, reapplySky } from './hdri.js';
+import { setMirrorSky, balance, onRelight } from './real.js';
 
 export const SKIES = {
   // D1 — night rain over the market: low clouds lit orange by the city, a cold moon, lightning
@@ -87,7 +88,7 @@ export function buildSkyPreset(W, id) {
   if (K.tinted) col = col.add(tint.mul(glowH.mul(0.9).add(cloud.mul(0.25))));
   skyMat.colorNode = col;
   const sky = new THREE.Mesh(new THREE.SphereGeometry(360, 32, 16), skyMat); sky.frustumCulled = false; S.add(sky);
-  S.background = null;
+  S.background = null; setMirrorSky(K, sunU, sunColU);
   const fc = L.fog || K.fog;
   const F = S.fog = new THREE.FogExp2(new THREE.Color(fc[0], fc[1], fc[2]), L.fogDensity || K.fogDensity);
   // fog: the usual squared-exponential haze, plus (floating districts) a haze that thickens below the camera,
@@ -95,7 +96,8 @@ export function buildSkyPreset(W, id) {
   const fd = reference('density', 'float', F), dist = positionView.z.negate();
   const below = cameraPosition.y.sub(positionWorld.y).sub(4).max(0).mul(K.abyss || 0);
   S.fogNode = fog(reference('color', 'color', F), oneMinus(exp(fd.mul(dist).pow(2).add(below.mul(fd).mul(dist).mul(0.6)).negate())));
-  setGrade(K.grade);
+  const F0 = F.density, rebalance = () => { const B = balance(id); F.density = F0 * B.fog; setGrade({ ...K.grade, exposure: (K.grade?.exposure ?? 1) * B.exp, contrast: (K.grade?.contrast ?? 1) * B.con }); };
+  rebalance(); onRelight(() => { rebalance(); reapplySky(); });
   try {
     const envScene = new THREE.Scene(); const em = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
     const ey = positionWorld.normalize().y;

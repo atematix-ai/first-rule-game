@@ -10,6 +10,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, uniform, uniformArray, atan, sqrt, uv, vec2, vec3, vec4, float, texture, texture3D, rtt, getViewPosition, interleavedGradientNoise,
   screenCoordinate, Loop, length, dot, min, max, exp, pow, select, time, clamp } from 'three/tsl';
+import { balance } from './real.js';
 import { defineUp } from './upgrades.js';
 
 let GFX = null;
@@ -33,7 +34,8 @@ export const VOL = {
   // the four lamps that light the air around you the most: position + reach, colour x strength
   LP: uniformArray([0, 1, 2, 3].map(() => new THREE.Vector4(0, -1e4, 0, 1))), LC: uniformArray([0, 1, 2, 3].map(() => new THREE.Vector4())),
 };
-export function volumeLook(skyId, air = 1) { let L = LOOK[skyId] || DEF; if (air !== 1) L = { ...L, d: L.d * air }; VOL.base = L; VOL.dens.value = L.d; VOL.H.value = L.H; VOL.g.value = L.g; VOL.tint.value.setRGB(...L.tint); VOL.lamps.value = L.lamps; }
+let SKYID = null;
+export function volumeLook(skyId, air = 1) { SKYID = skyId; let L = LOOK[skyId] || DEF; if (air !== 1) L = { ...L, d: L.d * air }; VOL.base = L; VOL.dens.value = L.d; VOL.H.value = L.H; VOL.g.value = L.g; VOL.tint.value.setRGB(...L.tint); VOL.lamps.value = L.lamps; }
 
 // a 32³ tile of smooth value noise for the drifting density (one trilinear fetch per step)
 function noiseTex() {
@@ -133,5 +135,5 @@ let inT = 0, indoor = false;
 export function volumeTick(sim, cam, dt) {
   if ((inT -= dt) <= 0) { inT = 1; const c = cam.position; const sp = (sim.level?.spaces || []).find((s) => s.bounds && c.x >= s.bounds.min[0] && c.x <= s.bounds.max[0] && c.z >= s.bounds.min[2] && c.z <= s.bounds.max[2]); indoor = INDOOR.test(sp?.id || ''); }
   const B = VOL.base || DEF; VOL.indoorK += ((indoor ? 1.8 : 1) - VOL.indoorK) * Math.min(1, dt * 0.8);
-  VOL.dens.value = B.d * VOL.indoorK;
+  VOL.dens.value = B.d * VOL.indoorK * (balance(SKYID).air ?? 1); // upgrade 26 thins it where it washed the view out
 }

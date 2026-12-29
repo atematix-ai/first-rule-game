@@ -12,6 +12,7 @@ import { filmGrade } from './grade.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
+import { sharpen } from 'three/addons/tsl/display/SharpenNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 export { THREE };
 
@@ -35,6 +36,9 @@ export function setGrade(g = {}) {
 // shades indirect light: where a pixel is brightly lit (sun, a lamp) it is pulled back, as AO would not darken
 // direct light. High: normals from the G-buffer; medium: normals rebuilt from depth; low: off (no post at all).
 let GFXI = null;
+// Upgrade 27: contrast-adaptive sharpening of the finished picture (medium and high), which gives back the fine
+// detail the anti-aliasing softens; edges already sharp are left alone.
+defineUp('sharp', '27 · صورة أوضح', { desc: 'شحذ خفيف للتفاصيل بعد تنعيم الحواف (الجودة المتوسطة والعالية)', onChange: () => GFXI?.buildPost() });
 defineUp('ao', '4 · Ambient occlusion', { desc: 'Soft contact shade in corners, gaps and under things (high and medium quality)', onChange: () => GFXI?.buildPost() });
 function aoApply(c, A) {
   const lum = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -146,6 +150,7 @@ export class Gfx {
     // upgrade 12: the film finish does its own tone mapping, so the renderer's is turned off while it is on
     r.toneMapping = upOn('grade') ? THREE.NoToneMapping : THREE.AgXToneMapping;
     this.pipe.outputNode = upOn('grade') ? filmGrade(this, FX, col) : this.grade(col);
+    if (P !== 'min' && upOn('sharp')) this.pipe.outputNode = sharpen(this.pipe.outputNode, P === 'high' ? 0.35 : 1.1, P !== 'high');
     if (this._mbView && upOn('motion') && new URLSearchParams(location.search).has('mbview')) this.pipe.outputNode = this._mbView; // debug: the blur length alone (white = 48 px)
     this._mbView = null;
     if (this._volR && upOn('volume') && new URLSearchParams(location.search).has('volview')) this.pipe.outputNode = vec4(this._volR.rgb.mul(float(new URLSearchParams(location.search).get('volview') || 20)), 1); // debug: the air alone

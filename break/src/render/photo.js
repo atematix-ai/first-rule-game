@@ -19,6 +19,7 @@ const PHOTO = {
   concrete: { t: 'concrete', m: 3.2, base: [0.29, 0.282, 0.262], k: 1.9, n: 1.6, stain: 1 },
   brick: { t: 'brick', m: 2.7, base: [0.34, 0.165, 0.11], k: 1, n: 1 },
   plaster: { t: 'plaster', m: 3.4, over: 1, k: 0.6, n: 1, two: 1 },
+  facade: { t: 'plaster', m: 3.4, over: 1, k: 0.75, n: 1, two: 1 },
   wood: { t: 'planks', m: 2.4, base: [0.32, 0.215, 0.12], tint: 1, k: 1, n: 1 },
   crate: { t: 'boards', m: 1.7, base: [0.42, 0.3, 0.175], k: 0.8, n: 1, rot: 1 },
   tile: { t: 'tiles', m: 2, base: [0.45, 0.385, 0.305], tint: 1, k: 1, n: 1 },
@@ -39,9 +40,9 @@ function photo(t) {
 }
 export const photosReady = () => Object.values(files).every((f) => f.ready.value > 0);
 
-export function addPhoto(m, name) {
+export function addPhoto(m, name, sw = U_PHOTO) {
   const P = PHOTO[name]; if (!P) return m;
-  const F = photo(P.t), on = U_PHOTO.mul(F.ready), a = normalWorld.abs(), p = positionWorld;
+  const F = photo(P.t), on = sw.mul(F.ready), a = normalWorld.abs(), p = positionWorld;
   // the face's own two axes in the world (the same choice as wuv): u, v and the directions they grow in
   const top = a.y.greaterThan(max(a.x, a.z)), side = a.x.greaterThan(a.z);
   let q = select(top, p.xz, select(side, p.zy, p.xy)), T = select(top, vec3(1, 0, 0), select(side, vec3(0, 0, 1), vec3(1, 0, 0))), B = select(top, vec3(0, 0, 1), vec3(0, 1, 0));
@@ -61,4 +62,4 @@ export function addPhoto(m, name) {
   m.normalNode = mix(n0, normalize((P.over ? n0 : normalView).add(w.mul(dry))), on);
   return m;
 }
-export const PHOTO_NAMES = Object.keys(PHOTO);
+export const PHOTO_NAMES = Object.keys(PHOTO).filter((n) => n !== 'facade'); // facades take theirs with upgrade 23

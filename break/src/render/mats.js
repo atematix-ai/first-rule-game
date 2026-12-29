@@ -3,7 +3,7 @@
 // never stretch, and a procedural bump gives surface relief.
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, positionWorld, normalWorld, positionView, normalView, faceDirection, mx_noise_float,
-  mx_fractal_noise_float, mx_worley_noise_float, floor, fract, abs, mix, smoothstep, step, max, min, select, sin, uniform,
+  mx_fractal_noise_float, mx_worley_noise_float, cameraViewMatrix, floor, fract, abs, mix, smoothstep, step, max, min, select, sin, uniform,
   color, time, length, clamp, pow, dot, cameraPosition, positionLocal, normalLocal, uv, oneMinus, vertexColor, hash, exp, fwidth } from 'three/tsl';
 
 // Screen-derivative bump from any procedural height value (view-space normal out)
@@ -38,6 +38,7 @@ export const wuv = Fn(() => {
 const N3 = (s) => positionWorld.mul(s);
 import { defineUp } from './upgrades.js';
 import { addPhoto, PHOTO_NAMES } from './photo.js';
+import { realFacade, facadeTint, paneLight, addMatter, addWetLights, U_FACADE, U_MATTER } from './real.js';
 
 // ---- Upgrade 1: procedural noise at three sizes (switch 'noise') -----------------------------------------
 // Broad patches (~7 m), medium variation (~1 m) and fine grain (~4 cm), all in world metres so every surface
@@ -193,7 +194,7 @@ function wetten(m, baseCol, baseRough, bumpH, bumpS) {
 
 const BUILD = {
   // a near facade with a room behind every window (interior mapping, see interiorWindows below)
-  facade() { const m = std({ roughness: 0.9, metalness: 0 }); const I = interiorWindows({ dayK: 0, glow: 2.4, cellW: 2.6, cellH: 3.3 }); m.colorNode = I.color; m.emissiveNode = I.emissive; m.roughnessNode = I.rough; m.metalnessNode = I.metal; return m; },
+  facade() { const m = std({ roughness: 0.9, metalness: 0 }); const I = interiorWindows({ dayK: 0, glow: 2.4, cellW: 2.6, cellH: 3.3 }); return facadeMat(m, I); },
   asphalt() {
     const n = mx_fractal_noise_float(N3(0.6), 4, 2.0, 0.5).mul(0.5).add(0.5);
     const grit = mx_noise_float(N3(14)).mul(0.5).add(0.5);
@@ -309,7 +310,7 @@ const BUILD = {
     col = col.mul(oneMinus(drip.mul(0.4))).mul(oneMinus(reveal.mul(0.6))).mul(oneMinus(soot.mul(0.5)));
     col = mix(col, vec3(0.03, 0.035, 0.04), glass);
     m.colorNode = mix(col, shutC, w.mul(shut));
-    m.emissiveNode = I.emissive.mul(up).mul(oneMinus(shut));
+    { const P = paneLight(I.cu, I.cy, I.isX); m.emissiveNode = I.emissive.mul(up).mul(oneMinus(shut)).mul(mix(float(1), oneMinus(P.F), U_MATTER)).add(P.light.mul(glass).mul(U_MATTER)); }
     m.roughnessNode = mix(float(0.9), float(0.08), glass); m.metalnessNode = I.metal.mul(glass);
     m.normalNode = bn; // the window parts are flat; the brick keeps its mortar bump
     return m;
@@ -334,7 +335,7 @@ const BUILD = {
     col = col.mul(oneMinus(drip.mul(0.45))).mul(oneMinus(reveal.mul(0.55)));
     col = mix(col, vec3(0.03, 0.035, 0.04), glass);
     m.colorNode = mix(col, shutC, w.mul(shut));
-    m.emissiveNode = I.emissive.mul(up).mul(oneMinus(shut)).add(shutC.mul(w).mul(shut).mul(step(0.45, r2)).mul(0.08));
+    const P = paneLight(I.cu, I.cy, I.isX); m.emissiveNode = I.emissive.mul(up).mul(oneMinus(shut)).mul(mix(float(1), oneMinus(P.F), U_MATTER)).add(P.light.mul(glass).mul(U_MATTER)).add(shutC.mul(w).mul(shut).mul(step(0.45, r2)).mul(0.08));
     m.roughnessNode = mix(m.roughnessNode, float(0.08), glass); m.metalnessNode = I.metal.mul(glass);
     return m;
   },
@@ -505,11 +506,12 @@ const cache = {};
 const PLANAR_F0 = { asphalt: 0.04, tile: 0.04, stone: 0.04, roofslab: 0.04, rubble: 0.04, deck: 0.04, marble: 0.04, sterile: 0.04, panel: 0.04, subway: 0.04, glass: 0.04, water: 0.02 };
 export function mat(full) {
   if (!cache[full]) {
-    const name = full.replace(/_in$/, ''); DRY = name !== full;
+    const name = full.replace(/_in$/, ''); DRY = name !== full; const DRY0 = DRY;
     const m = cache[full] = (BUILD[name] || BUILD.concrete)(), P = NOISE_P[NOISE_OF[name]]; DRY = false;
     if (P && m.colorNode) m.colorNode = mix(m.colorNode, surfaceNoise(m.colorNode, P), U_NOISE);
     if (BUMP_OF[name]) addDetail(m, BUMP_OF[name]);
     if (ROUGH_OF[name]) addRough(m, name, ROUGH_OF[name]);
+    addMatter(m, name); addWetLights(m, name, U_MIRROR(), DRY0 ? float(0) : ENV.wet); // upgrades 24, 25
     if (PLANAR_F0[name] != null) addPlanar(m, PLANAR_F0[name]);
     if (SSS_OF[name]) addSSS(m, SSS_OF[name]); // upgrade 9: soft surfaces let light in
   }
@@ -539,7 +541,7 @@ export function glowMat(c, k = 4) { const m = new THREE.MeshBasicNodeMaterial({ 
 // and is intersected with the planes of an imaginary room behind it (cellW x cellH x depth).
 // Facades must be axis-aligned (world x or z). dayK: 0 night (rooms lit warm, some dark), 1 day (rooms dim, glass reflects).
 import { cameraPosition as _camP, hash as _hash, sign as _sign, min as _min, abs as _abs, step as _step, floor as _floor, fract as _fract, mix as _mix, smoothstep as _ss, oneMinus as _om, max as _max } from 'three/tsl';
-import { addPlanar } from './planar.js';
+import { addPlanar, U_MIRROR } from './planar.js';
 import { addSSS, SSS_OF } from './sss.js';
 export function interiorWindows(o = {}) {
   const W = o.cellW || 2.2, H = o.cellH || 3.1, D = o.depth || 3.2, dayK = o.dayK ?? 0;
@@ -587,5 +589,19 @@ export function interiorWindows(o = {}) {
   const color = _mix(wall.mul(o.wallK ?? 1), vec3(0.04, 0.05, 0.06), win);
   const emissive = room.mul(win).mul(_om(fres.mul(0.7))).mul(o.glow ?? 2.2);
   const rough = _mix(float(0.9), float(0.08), win), metal = _mix(float(0), float(0.6), win.mul(fres));
-  return { color, emissive, rough, metal, win, fu, fy, cu, cy, r1, r2, r3 };
+  return { color, emissive, rough, metal, win, fu, fy, cu, cy, r1, r2, r3, W, H, dU, dY, dIn, isX, out, tone, day: dayK };
+}
+// a whole wall of such windows as a material: the plain one, with upgrade 23 (depth, frames, photographed wall) and
+// upgrade 24 (panes that mirror the city) on their switches
+export function facadeMat(m, I) {
+  m.colorNode = facadeTint(I); m.roughnessNode = float(0.92); m.normalNode = null; addPhoto(m, 'facade', U_FACADE);
+  const R = realFacade(I, m.colorNode, m.roughnessNode), nPhoto = m.normalNode;
+  const up3 = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz;
+  m.colorNode = mix(I.color, R.color, U_FACADE); m.roughnessNode = mix(I.rough, R.rough, U_FACADE);
+  m.normalNode = mix(normalView, mix(nPhoto, normalView, R.glass).add(up3.mul(R.lip.mul(0.9))).normalize(), U_FACADE);
+  const glass = mix(I.win, R.glass, U_FACADE), P = paneLight(I.cu, I.cy, I.isX, I.day);
+  const room = I.emissive.mul(mix(float(1), R.glass, U_FACADE));
+  m.emissiveNode = mix(room, room.mul(oneMinus(P.F)).add(P.light.mul(glass)), U_MATTER);
+  m.metalnessNode = mix(I.metal, float(0), max(U_FACADE, U_MATTER));
+  return m;
 }

@@ -15,6 +15,7 @@ import { defineUp } from './upgrades.js';
 
 export const U_PLANAR = defineUp('planar', '7 · Planar reflection', { desc: 'True mirror reflections on flat shiny floors and water: Fresnel, rippled, blurred by roughness' });
 const PL = { h: uniform(0), on: uniform(0), inRefl: uniform(0) };
+export const U_MIRROR = () => PL.on.mul(U_PLANAR); // 1 while a true mirror of the floor is being drawn
 const DUMMY = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); DUMMY.needsUpdate = true;
 const RT = new THREE.RenderTarget(2, 2, { type: THREE.HalfFloatType });
 RT.texture.name = 'planar'; RT.texture.minFilter = THREE.LinearMipmapLinearFilter; RT.texture.generateMipmaps = true;

@@ -13,6 +13,7 @@
 import * as THREE from 'three/webgpu';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { defineUp, upOn } from './upgrades.js';
+import { balance } from './real.js';
 
 export const HDRI = {
   night_rain: { file: 'moonless_golf_1k.hdr', why: 'a dark moonless night, sodium lamps low on the horizon: wet ground reflects dark sky and warm glints' },
@@ -92,11 +93,11 @@ export function hdriSky(c) {
 }
 
 function apply(c) {
-  const S = c.S, sun = c.sun, o = c.old, W = c.W;
+  const S = c.S, sun = c.sun, o = c.old, W = c.W, B = balance(c.id);
   if (!upOn('hdri') || !HDRI[c.id]) { // the district's own light
-    S.environment = o.env; S.environmentIntensity = o.envI; S.environmentRotation.y = o.rot; c.info = null;
+    S.environment = o.env; S.environmentIntensity = o.envI * B.env; S.environmentRotation.y = o.rot; c.info = null;
     if (S.background?.isDataTexture) { S.background = null; if (c.dome) c.dome.visible = true; }
-    sun.color.copy(o.col); sun.intensity = o.I; c.hemi.intensity = o.hemi; if (W) { W.hemiBase = o.hemi; W.sunOff = c.K.lightOff; }
+    sun.color.copy(o.col); sun.intensity = o.I * B.sun; c.hemi.intensity = o.hemi * B.env; if (W) { W.hemiBase = o.hemi * B.env; W.sunOff = c.K.lightOff; }
     c.sunU.value.copy(o.sunDir); c.sunColU.value.copy(o.sunCol);
     return;
   }
@@ -117,12 +118,13 @@ function apply(c) {
     const G_old = hemiM + envM + lumOf(o.col.r, o.col.g, o.col.b) * o.I * facing(od) / Math.PI;
     const G_new1 = H.mean + H.E * facing(d) / Math.PI;
     const k = G_old / Math.max(1e-4, G_new1) * (c.K.hdriExp ?? 1);
-    S.environment = H.tex; S.environmentIntensity = k;
-    sun.color.copy(H.col); sun.intensity = k * H.E;
+    S.environment = H.tex; S.environmentIntensity = k * B.env;
+    sun.color.copy(H.col); sun.intensity = k * H.E * B.sun;
     c.hemi.intensity = 0; if (W) { W.hemiBase = 0; W.sunOff = [d.x * 50, d.y * 50, d.z * 50]; }
     c.sunU.value.copy(d); const L0 = lumOf(o.sunCol.r, o.sunCol.g, o.sunCol.b); c.sunColU.value.copy(H.col).multiplyScalar(L0);
     c.info = { dir: d.toArray().map((v) => +v.toFixed(4)), file: HDRI[c.id].used, k: +k.toFixed(3), sunI: +(k * H.E).toFixed(3), elev: +(Math.asin(d.y) * 57.3).toFixed(1), col: H.col.toArray().map((v) => +v.toFixed(3)), E: +H.E.toFixed(2), up: +H.up.toFixed(3) };
     if (new URLSearchParams(location.search).has('hdribg')) { S.background = H.tex; S.backgroundRotation.copy(rot); S.backgroundIntensity = k; if (c.dome) c.dome.visible = false; }
   });
 }
+export const reapplySky = () => CUR && apply(CUR);
 export const hdriInfo = () => CUR?.info || null;
