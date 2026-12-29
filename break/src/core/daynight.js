@@ -76,6 +76,7 @@ export function dayPlan(day) {
     const f = 0.75 + 0.25 * w, m = { runner: Math.round(Math.min(28, 13 + k) * f) }, put = (from, id, c) => { if (day >= from && r.chance(0.72)) m[id] = Math.max(1, Math.round(c * f)); };
     put(1, 'gunner', Math.min(7, 2 + k * 0.4)); put(2, 'crawler', Math.min(8, 2 + k * 0.35)); put(3, 'shield', Math.min(4, 1 + k * 0.15)); put(4, 'wasp', Math.min(8, 2 + k * 0.3));
     put(5, 'grenadier', Math.min(3, k * 0.18)); put(6, 'phantom', Math.min(4, k * 0.2)); put(7, 'caller', Math.min(2, k * 0.1)); put(8, 'twin', Math.min(3, k * 0.12));
+    if (day >= 4 && w > 0) { m.guard = Math.min(5, 1 + Math.floor(k / 5) + (w > 1 ? 1 : 0)); if (day >= 6 && w > 1) m.warden = 1; if (day >= 8 && w === n - 1) m.medic = 1; }
     if (w === n - 1 || (day > 6 && w > 1)) m.brute = Math.max(1, Math.round(Math.min(4, k * 0.2)));
     waves.push(m);
   }

@@ -17,6 +17,9 @@ import { Audio } from './audio/audio.js';
 import { Menu } from './ui/menu.js';
 import { Tree } from './ui/tree.js';
 import { Coop } from './ui/coop.js';
+import { Casings } from './render/casings.js';
+import { ThirdCam, person, TP, setTP, swapShoulder } from './render/thirdcam.js';
+import { GuardView } from './render/guards.js';
 import { People, loadPeople } from './render/people.js';
 import { BaseLife } from './render/baselife.js';
 import { NightView } from './render/nightview.js';
@@ -59,7 +62,7 @@ class Game {
     // the friends: other players (co-op) drawn as people; the base's residents; the night's towers
     this.allies = this.net || this.sim.players.length > 1 ? new People(gfx) : null;
     this.view = new View(gfx, this.sim, this.pid, data);
-    this.view.vm.visible = !o.attract;
+    this.view.vm.visible = !o.attract; this.casings = new Casings(gfx, this.sim); this.guards = new GuardView(gfx, this.sim); this.third = o.attract ? null : new ThirdCam(gfx, this.sim, this.pid, this.view);
     this.hud = o.attract ? null : new Hud(document.getElementById('hudroot'), this.sim, this.pid, data);
     if (o.level === 'base') this.base = new BaseLife(gfx, this.sim, data, this.pid, { stage: this.sim.opts.stage, char: o.char || 'layla', heard: sv.heard, onHeard: SAVE.heard, actions: o.baseActions || {}, label: o.baseLabel });
     if (this.sim.night) this.nview = new NightView(gfx, this.sim, this.fx, audio, document.getElementById('hudroot'), this.pid);
@@ -71,7 +74,7 @@ class Game {
   dispose() {
     const s = this.gfx.scene;
     for (const o of [...s.children]) if (o !== this.gfx.cam) s.remove(o);
-    this.base?.dispose(); this.nview?.dispose(); this.scview?.dispose(); this.allies?.dispose(); if (this.hud) this.hud.extPrompt = '';
+    this.base?.dispose(); this.nview?.dispose(); this.scview?.dispose(); this.allies?.dispose(); this.guards.dispose(); this.third?.dispose(); if (this.hud) this.hud.extPrompt = '';
     this.gfx.cam.remove(this.view.vm); this.fireLoop?.s.stop(); this.audio.stopBeds?.(); try { this.fwLoop?.s.stop(); } catch { }
   }
   // online: read the controls, predict, send; the server does the rest
@@ -126,15 +129,17 @@ class Game {
       this.view.update(dt, alpha, look);
       const C = this.sim.mission?.cine;
       this.view.vm.visible = !C && !this.sil && !this.noGun;
+      if (this.third) { this.third.alpha = alpha; this.third.update(dt, !!C || this.sil || this.noGun); }
       if (C) this.cineCam(C);
     }
     this.actors.update(dt, alpha, this.gfx.cam.position);
     this.projectiles();
-    this.fx.update(dt, this.gfx.cam); this.air.update(dt, this.gfx.cam, this.mview?.water);
+    this.fx.update(dt, this.gfx.cam); this.casings.update(dt); this.air.update(dt, this.gfx.cam, this.mview?.water);
     this.world.update(dt, this.t, this.gfx.cam); planarTrack(this.sim.player(this.pid)?.body, this.mview?.water, dt); this.mview?.update(dt, this.t, this.gfx.cam); this.sview?.update(dt, this.t, this.gfx.cam);
     this.input.aim = this.view.aimK || 1; if (this.hud) this.hud.scoped = this.view.hideGun;
     this.base?.update(dt, this.hud, this.lastInp); this.nview?.update(dt, this.hud); this.scview?.update(dt, this.hud);
-    if (this.allies) this.allies.update(dt, this.sim.players.filter((q) => q.id !== this.pid && q.alive).map((q) => { const pp = q.body._pp || q.body.p; return { id: q.id, who: q.char?.id || 'salim', p: [pp[0] + (q.body.p[0] - pp[0]) * alpha, pp[1] + (q.body.p[1] - pp[1]) * alpha, pp[2] + (q.body.p[2] - pp[2]) * alpha], yaw: q.body.yaw, v: q.body.v, aim: q.down ? null : q.body.pitch || 0, pose: q.down ? 'down' : null, air: !q.body.onGround }; }));
+    if (this.allies) this.allies.update(dt, this.sim.players.filter((q) => q.id !== this.pid && q.alive).map((q) => person(this.sim, q, alpha)));
+    this.guards.update(dt, alpha, this.gfx.cam.position);
     if (this.net && G.coop) { G.coop.team(this, dt); if (this.hud && ((!this.nview && !this.scview) || G.coop.prompt)) this.hud.extPrompt = G.coop.prompt || ''; }
     this.hud?.update(dt, this.gfx.cam);
     // under a roof: no rain drops, muffled rain
@@ -205,7 +210,7 @@ class Game {
   // sim events -> sound, effects, camera, HUD
   react(ev) {
     const A = this.audio, F = this.fx, me = ev.who === this.pid;
-    this.view.onEvent(ev); this.hud?.onEvent(ev); this.actors.onEvent(ev); this.nview?.onEvent(ev); this.scview?.onEvent(ev, this.hud); this.air?.onEvent(ev);
+    this.view.onEvent(ev); this.third?.onEvent(ev); this.allies?.onEvent(ev); this.guards.onEvent(ev, this.hud); this.hud?.onEvent(ev); this.actors.onEvent(ev); this.nview?.onEvent(ev); this.scview?.onEvent(ev, this.hud); this.air?.onEvent(ev);
     if (ev.t === 'scavend' && !this.net && !this.o.bot && !this.o.attract) setTimeout(() => this.onScavDone?.({ ...ev, time: this.sim.time }), ev.won ? 900 : 1600);
     if (ev.t === 'nightend' && !this.net && !this.o.bot && !this.o.attract) setTimeout(() => this.onNightDone?.({ ...ev, shards: this.sim.night.shards + (this.sim.player(this.pid)?.shards || 0), time: this.sim.time }), ev.won ? 2200 : 1600); this.world.onEvent(ev); this.mview?.onEvent(ev); this.sview?.onEvent(ev);
     const W = ev.w ? this.sim.W[ev.w] : null;
@@ -294,6 +299,7 @@ class Game {
         for (const e of ev.ends) F.tracer(from, e, W.tracer === 'pellet' ? [1, 0.75, 0.45] : [1, 0.85, 0.6], W.tracer === 'pellet' ? 0.012 : 0.02, 0.05);
         F.flashLight(from, 0xffb070, (W.id === 'roar' ? 40 : 18) * (ev.q ? 0.15 : 1), 9, 0.06);
         F.puff(from, 1, [0.6, 0.58, 0.55], 0.12, 0.3, 0.5);
+        const Sh = this.sim.player(ev.who)?.body; if (Sh) this.casings.shot(ev.w, from, me ? this.input.yaw : Sh.yaw, Sh.v);
         break;
       }
       case 'impact': {
@@ -306,13 +312,16 @@ class Game {
       }
       case 'hit': {
         const pp = ev.p;
-        F.shards.burst(pp, [0, 0, 0], ev.head ? 4 : 2, 0.5, 0.6);
+        const human = this.sim.enemies.find((x) => x.id === ev.e)?.def.human; if (!human) F.shards.burst(pp, [0, 0, 0], ev.head ? 4 : 2, 0.5, 0.6); else F.puff(pp, 2, [0.3, 0.3, 0.32], 0.15, 0.5, 0.4);
         F.glow(pp, [1, 0.3, 0.2], 0.4, 0.12);
         F.sparks(pp, 3, null, [1, 0.35, 0.25], 5);
         if (ev.who === this.pid) { A.play(ev.head ? 'headshot' : 'impact_flesh', ev.head ? null : pp, { vol: ev.head ? 0.5 : 0.6, max: 4 }); if (!ev.kill) A.play('hitmark', null, { vol: 0.35, max: 2 }); }
         break;
       }
       case 'kill': {
+        if (this.D.enemies.list.find((x) => x.id === ev.type)?.human) { // a person: the chip burns out and they drop asleep
+          const q = [ev.p[0], ev.p[1] + 1.6, ev.p[2]]; F.sparks(q, 14, null, [1, 0.4, 0.3], 5); F.flashLight(q, 0xff5040, 8, 5, 0.12); A.play('zap', q, { vol: 0.5, rate: 1.5, ref: 5 }); A.play('enemy_die', ev.p, { vol: 0.35, max: 3, rate: 0.8 });
+          if (ev.by === this.pid) this.hitstop = Math.max(this.hitstop, 0.03); break; }
         const glow = new THREE.Color(this.D.enemies.list.find((x) => x.id === ev.type)?.glow || '#ff3b2f');
         F.shards.burst(ev.p, ev.v, Math.round(26 * ev.scale), 1, ev.scale);
         F.glow([ev.p[0], ev.p[1] + 1.1 * ev.scale, ev.p[2]], [glow.r, glow.g, glow.b], 1.6 * ev.scale, 0.25);
@@ -325,6 +334,8 @@ class Game {
       case 'eshot': A.play('enemy_shot', ev.p, { vol: 0.55, max: 5 }); { const P = this.actors.map.get(ev.e); F.flashLight(ev.p, 0xff4030, 10, 6, 0.05); F.glow(ev.p, [1, 0.3, 0.2], 0.35, 0.06); } break;
       case 'alert': A.play(this.sim.enemies.find((e) => e.id === ev.e)?.type === 'brute' ? 'enemy_brute_alert' : 'enemy_alert', ev.p, { vol: 0.5, max: 2, var: 0.15 }); break;
       case 'windup': { const e = this.sim.enemies.find((x) => x.id === ev.e); if (e) A.play('windup', e.body.p, { vol: 0.5, max: 3, rate: ev.kind === 'slam' ? 0.6 : 1 }); break; }
+      case 'bark': A.play('enemy_alert', ev.p, { vol: 0.35, max: 2, rate: 0.7, var: 0.2, ref: 5 }); break;
+      case 'mend': F.glow([ev.p[0], ev.p[1] + 1, ev.p[2]], [0.4, 1, 0.5], 0.5, 0.4); break;
       case 'leap': { const e = this.sim.enemies.find((x) => x.id === ev.e); if (e) A.play('enemy_runner_attack', e.body.p, { vol: 0.6, max: 3, var: 0.12 }); break; }
       case 'spawn': F.glow([ev.p[0], ev.p[1] + 1, ev.p[2]], [1, 0.3, 0.2], 1.5, 0.5); F.ring.add({ p: [ev.p[0], ev.p[1] + 0.05, ev.p[2]], v: [0, 0, 0], life: 0.6, t: 0, s0: 0.3, s1: 2.5, c: [1, 0.3, 0.2], a: 1, flat: 1 }); break;
       case 'explode': F.explosion(ev.p, ev.r, ev.how); A.play('explode', ev.p, { vol: 1, max: 4, ref: 6 }); if (ev.how === 'meteor' || ev.how === 'shatter' || ev.how === 'vacuum') PFX.flash.value = 0.15; break;
@@ -491,6 +502,7 @@ async function boot() {
   input.onCanvasClick = () => { if (game?.net && !game.paused && !game.ended) { G.coop.net(''); input.lock(); } };
   input.onUnlock = () => { if (G.upOpen || G.bagOpen) return; if (game && !game.o.attract && !game.o.bot && !game.ended) { game.paused = true; menu.pause(); } };
   input.onPause = input.onUnlock;
+  input.onCam = () => { if (!game || game.o.attract) return; setTP(!TP.on); game.hud?.feed(TP.on ? 'الكاميرا: خلف الكتف' : 'الكاميرا: من عين اللاعب'); }; input.onShoulder = () => { if (TP.on) swapShoulder(); }; input.onInspect = () => { if (game?.view && !game.o.attract) game.view.showcase = 1.2; }; G.TP = TP;
   if (qs.has('play') || qs.has('bot')) { // tools: start straight into the game (bot drives the player)
     if (!qs.has('nosound')) await audio.init().catch(() => { });
     start({ bot: qs.has('bot'), seed: +(qs.get('seed') || 3), players: +(qs.get('players') || 1), level: qs.get('level') || 'arena', night: +(qs.get('night') || 1), stage: qs.has('stage') ? +qs.get('stage') : undefined, char: qs.get('char') || undefined, ...(['scav', 'day'].includes(qs.get('level')) ? { day: +(qs.get('day') || 1), place: qs.get('place') || undefined, kit: kitFor(data, SAVE.loop(data)) } : {}) }); menu.hideAll();

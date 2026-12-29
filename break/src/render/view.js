@@ -129,6 +129,9 @@ function buildBoot(M) {
   mergeGroup(g); return g;
 }
 
+// a gun to put in a person's hands (allies, guards, the third-person body), dressed with its attachments
+export function gunModel(id, mods = {}) { const M = GM ||= gunMats(), G = id === 'knock' ? buildKnock(M) : id === 'roar' ? buildRoar(M) : BUILD[id]?.(M); if (!G) return null; dress(M, G, id, mods || {}); G.root.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return G; }
+let GM = null;
 export class View {
   constructor(gfx, sim, pid, data) {
     this.g = gfx; this.sim = sim; this.pid = pid; this.D = data; const cam = gfx.cam;

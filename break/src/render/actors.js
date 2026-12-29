@@ -309,7 +309,7 @@ export class Actors {
     const sim = this.sim;
     for (const e of sim.enemies) {
       let A = this.map.get(e.id);
-      if (e.def.noModel) continue;
+      if (e.def.noModel || e.def.human) continue;
       if (!A) { if (!e.alive) continue; A = this.make(e); }
       if (!e.alive) { if (A.holder.visible) { A.holder.visible = false; } continue; }
       this.animate(A, e, dt, alpha, camPos);

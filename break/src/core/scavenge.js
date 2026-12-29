@@ -1,6 +1,7 @@
 // The night search. The team leaves the cinema, searches drawers and safes for as long as it dares, and has
 // to be back at the door before dawn. Everything here is decided by whoever runs the Sim (the browser alone,
 // or the co-op server): what is in a drawer comes from a die the clients never see (opts.lootSeed).
+import { bark } from './guards.js';
 import { Rng } from './rng.js';
 import { spawnEnemy } from './enemies.js';
 import { dist2, dist2xz, nearestPlayer } from './combat.js';
@@ -34,6 +35,8 @@ export class Scavenge {
       else { const d = dens[(i - walkers) % dens.length]; this.put(type(), [d.p[0] + (i - walkers >= dens.length ? 0.9 : 0), d.p[1] + 0.05, d.p[2]]); }
     }
     if (this.day > 3) this.put('brute', [...this.nodes[13].p]);
+    // Guardian squads walk the streets together: two rifles, later a breacher and a medic
+    const sq = this.day < 2 ? 0 : Math.min(3, 1 + Math.floor(this.day / 6)); for (let s = 0; s < sq; s++) { const N = this.nodes.filter((m) => m.loop === s % 3), far = N.map((_, j) => j).filter((j) => Math.hypot(N[j].p[0], N[j].p[2]) > 30); if (!far.length) continue; const k = far[(s * 5 + this.day) % far.length], at = N[k].p; ['guard', 'guard', ...(this.day > 3 ? ['warden'] : []), ...(this.day > 5 ? ['medic'] : [])].forEach((t, i) => { const e = this.put(t, [at[0] + (i % 2) * 1.3 - 0.6, at[1], at[2] + (i >> 1) * 1.3]); e.patrol = N.map((m) => m.p); e.pk = k; }); }
   }
   // a sound beyond what alerts at once: the clones in earshot come to look
   hear(p, r) { for (const e of this.sim.enemies) if (e.alive && !e.aware && dist2(e.body.p, p) < (r * 1.8) ** 2) { e.goal = [...p]; e.lookT = 9; e.goalT = 12; } }
@@ -150,10 +153,11 @@ export function noticeAtNight(sim, e, P, dl, facing, los, dt) {
 }
 export function loseTrail(sim, e) {
   if (e.hunt || e.boss || !(e.seeT > 8) || !e.body.onGround && !e.fly) return false; const P = nearestPlayer(sim, e.body.p); if (P && dist2(P.body.p, e.body.p) < 12 * 12) return false;
-  e.aware = false; e.sus = 0; e.home = [...e.body.p]; e.goal = null; e.path = null; e.seeT = 0; sim.emit({ t: 'lost', e: e.id, p: [...e.body.p] }); return true;
+  e.aware = false; e.sus = 0; e.home = [...e.body.p]; e.goal = null; e.path = null; e.seeT = 0; e.search = 4; e.seek = P ? [...P.body.p] : [...e.body.p]; if (e.def.human) bark(sim, e, 'search'); sim.emit({ t: 'lost', e: e.id, p: [...e.body.p] }); return true;
 }
 export function idleGoal(sim, e) {
   e.goalT = (e.goalT ?? 0) - 0.2; e.lookT = Math.max(0, (e.lookT || 0) - 0.2);
   if (e.goal && e.goalT > 0 && dist2xz(e.goal, e.body.p) > 1.4) return;
+  if (e.search > 0) { e.search--; const c = sim.nav?.randomNear(e.seek, 8, sim.rng); if (c) { e.goal = c; e.goalT = 9; e.lookT = 3; return; } } // look behind things near where they last saw someone
   if (e.patrol) { e.pk = (e.pk + 1) % e.patrol.length; e.goal = e.patrol[e.pk]; e.goalT = 45; } else { e.goal = sim.nav?.randomNear(e.home, 4, sim.rng) || e.home; e.goalT = 7; }
 }

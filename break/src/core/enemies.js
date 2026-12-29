@@ -1,4 +1,5 @@
 // Enemies ("clones"): physics body + per-type AI. The squad director assigns roles each second.
+import { GUARDS, bark } from './guards.js';
 import { idleGoal, loseTrail, noticeAtNight } from './scavenge.js';
 import { damagePlayer, alertEnemy, nearestPlayer, damageEnemy, dist2, dist2xz } from './combat.js';
 
@@ -138,7 +139,8 @@ function think(sim, e, dt) {
       // idle wander
       if (sim.scav) idleGoal(sim, e); else if (!e.goal || dist2xz(e.goal, e.body.p) < 1) e.goal = sim.nav?.randomNear(e.home, 5, sim.rng) || e.home;
     }
-    steerTo(sim, e, e.goal, sim.scav && e.lookT > 0 ? 0.6 : 0.35);
+    if (def.human) { e.body.h = 1.8 * e.scale; e.gph = null; e.cov = null; }
+    steerTo(sim, e, e.goal, sim.scav && (e.lookT > 0 || e.search > 0) ? 0.6 : 0.35);
     return;
   }
   if (e.alertT < 0) { e.want = [0, 0]; return; } // reaction delay
@@ -161,12 +163,12 @@ function think(sim, e, dt) {
     if (def.attack === 'burst' && losT) tryBurst(sim, e, T, dt, sim.P_burn.panicAcc);
     return;
   }
-  BEH[def.id]?.(sim, e, T, d, losT, dt);
+  (def.human ? GUARDS : BEH)[def.id]?.(sim, e, T, d, losT, dt);
 }
 
-function faceTo(e, p, dt, rate = 8) { const y = yawTo(e.body.p, p); e.yaw += angDiff(e.yaw, y) * Math.min(1, dt * rate); }
+export function faceTo(e, p, dt, rate = 8) { const y = yawTo(e.body.p, p); e.yaw += angDiff(e.yaw, y) * Math.min(1, dt * rate); }
 // steer toward a world point using nav path when needed. speedK scales def.speed.
-function steerTo(sim, e, goal, speedK = 1, faceMove = true) {
+export function steerTo(sim, e, goal, speedK = 1, faceMove = true) {
   if (!goal) { e.want = [0, 0]; return; }
   const b = e.body, sp = e.def.speed * speedK * (e.buff > 0 ? 1.3 : 1);
   let tx = goal[0], tz = goal[2];

@@ -1,4 +1,5 @@
 // Title / pause / settings menus (Arabic). The title sits over a live fight (attract mode).
+import { TP, setTP } from '../render/thirdcam.js';
 import * as SAVE from './save.js';
 const QN = { low: 'منخفضة', mid: 'متوسطة', high: 'عالية' };
 export class Menu {
@@ -18,6 +19,7 @@ export class Menu {
         <label>الصوت <input id="s-vol" type="range" min="0" max="1" step="0.05"></label>
         <label>الموسيقى <input id="s-mus" type="range" min="0" max="1" step="0.05"></label>
         <label>اعكس الفأرة <input id="s-inv" type="checkbox"></label>
+        <label>الكاميرا <select id="s-cam"><option value="1">من عين اللاعب</option><option value="3">من خلف الكتف</option></select></label>
         <div class="btns"><button id="b-back">رجوع</button></div></div>
       <div class="menu hidden card" id="m-keys"><div class="h">التحكم</div>
         <table class="keys">
@@ -33,6 +35,9 @@ export class Menu {
           <tr><td>ضمادة</td><td><kbd>H</kbd></td></tr>
           <tr><td>تصويب</td><td>زر الفأرة الأيمن باستمرار</td></tr>
           <tr><td>طلقة / رشّ</td><td><kbd>B</kbd></td></tr>
+          <tr><td>الكاميرا: العين / خلف الكتف</td><td><kbd>T</kbd></td></tr>
+          <tr><td>فحص السلاح</td><td><kbd>I</kbd></td></tr>
+          <tr><td>تبديل الكتف</td><td><kbd>G</kbd></td></tr>
           <tr><td>الحقيبة (في الليل)</td><td><kbd>Tab</kbd></td></tr>
           <tr><td>بحث (باستمرار)، بناء، إنعاش رفيقك</td><td><kbd>F</kbd></td></tr>
         </table>
@@ -49,12 +54,13 @@ export class Menu {
     this.click = click; this.refresh();
     $('b-resume').onclick = () => { click(); this.onResume?.(); };
     $('b-quit').onclick = () => { click(); this.onQuit?.(); };
-    const openSet = (from) => () => { click(); this.back = from; this.only('set'); };
+    const openSet = (from) => () => { click(); $('s-cam').value = TP.on ? '3' : '1'; this.back = from; this.only('set'); };
     const openKeys = (from) => () => { click(); this.back = from; this.only('keys'); };
     $('b-set').onclick = openSet('title'); $('b-set2').onclick = openSet('pause');
     $('b-keys').onclick = openKeys('title'); $('b-keys2').onclick = openKeys('pause');
     $('b-back').onclick = $('b-back2').onclick = () => { click(); this.only(this.back || 'title'); };
     const q = $('s-q'); q.value = ctx.gfx.qName; q.onchange = () => { localStorage.setItem('q', q.value); ctx.gfx.setQuality(q.value); };
+    const cs = $('s-cam'); cs.value = TP.on ? '3' : '1'; cs.onchange = () => setTP(cs.value === '3');
     const s = $('s-sens'); s.value = ctx.input.sens; s.oninput = () => { ctx.input.sens = +s.value; localStorage.setItem('sens', s.value); };
     const v = $('s-vol'); v.value = ctx.audio.vol.master; v.oninput = () => ctx.audio.setVolume('master', +v.value);
     const mu = $('s-mus'); mu.value = ctx.audio.vol.music; mu.oninput = () => ctx.audio.setVolume('music', +mu.value);

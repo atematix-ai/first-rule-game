@@ -12,6 +12,7 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (e.code === 'Escape') return; if (!this.enabled) return; if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName)) return; // typing a name or a room code
       if (KEYMAP[e.code]) { this.k[KEYMAP[e.code]] = true; e.preventDefault(); }
+      if (!e.repeat && e.code === 'KeyT') this.onCam?.(); if (!e.repeat && e.code === 'KeyG') this.onShoulder?.(); if (!e.repeat && e.code === 'KeyI') this.onInspect?.();
       if (/^Digit[1-9]$/.test(e.code)) this.wslot = +e.code.slice(5) - 1;
     });
     addEventListener('keyup', (e) => { if (KEYMAP[e.code]) this.k[KEYMAP[e.code]] = false; });

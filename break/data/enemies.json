@@ -42,7 +42,10 @@
       "forces": "يظهر لما القلب يتفتح. لو اتكسر، القواعد كلها تنطفي (نهاية «لا قواعد»)." },
     { "id": "mimage", "name": "انعكاس المرآة", "hp": 500, "speed": 0, "accel": 0, "role": "support", "attack": "shard", "dmg": 7, "rate": 3, "range": 40, "acc": 0.6, "static": true, "noSquad": true,
       "scale": 1.9, "look": "صورة المرآة واقفة جوّه لوح مراية", "glow": "#bfe8ff", "shards": 14, "first": "d4",
-      "forces": "الضرر اللي بيوصله بيوصل للمرآة نفسها. ده الطريق الوحيد لإيذائها." }
+      "forces": "الضرر اللي بيوصله بيوصل للمرآة نفسها. ده الطريق الوحيد لإيذائها." },
+    {"id": "guard", "name": "حارس", "human": true, "hp": 85, "speed": 5.4, "accel": 22, "role": "suppress", "attack": "burst", "dmg": 6, "burst": 4, "burstGap": 0.085, "rate": 1.1, "range": 42, "acc": 0.74, "scale": 1, "look": "إنسان بشريحة، خوذة ودرع خفيف وبندقية", "glow": "#ff3b2f", "shards": 5, "first": "loop"},
+    {"id": "warden", "name": "حارس مقتحم", "human": true, "hp": 190, "speed": 4.7, "accel": 18, "role": "advance", "attack": "burst", "dmg": 7, "rate": 1.5, "range": 13, "acc": 0.8, "scale": 1.05, "look": "درع ثقيل وبندقية خرطوش", "glow": "#ffb02e", "shards": 9, "first": "loop"},
+    {"id": "medic", "name": "مسعف الحرس", "human": true, "hp": 75, "speed": 5.8, "accel": 22, "role": "support", "attack": "burst", "dmg": 7, "burst": 1, "burstGap": 0.1, "rate": 1.0, "range": 26, "acc": 0.7, "heal": 20, "scale": 1, "look": "حقيبة إسعاف ومسدس", "glow": "#7fe07a", "shards": 7, "first": "loop"}
   ],
   "squad": {
     "_doc": "مخرج الفريق: كل ثانية بيوزع الأدوار على الأعداء اللي شايفين اللاعب.",
