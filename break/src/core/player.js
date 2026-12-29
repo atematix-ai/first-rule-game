@@ -61,7 +61,7 @@ export function stepMover(b, inp, M, world, dt, ev, who) {
     // friction
     const sp = Math.hypot(b.v[0], b.v[2]);
     if (sp > 0) { const drop = sp * fr * dt; const ns = Math.max(0, sp - drop) / sp; b.v[0] *= ns; b.v[2] *= ns; }
-    if (!b.sliding) accel(b, wx, wz, M.runSpeed, M.groundAccel, dt);
+    if (!b.sliding) accel(b, wx, wz, b.ads > 0 ? M.runSpeed * (1 - 0.35 * b.ads) : M.runSpeed, M.groundAccel, dt);
     else accel(b, wx, wz, 2, 8, dt); // a little steering while sliding
   } else {
     accel(b, wx, wz, M.airSpeed, M.airAccel, dt);
@@ -123,7 +123,7 @@ function tryMantle(b, M, world, ev, who, fx, fz) {
   ev.push({ t: 'mantle', who, up: top - b.p[1] });
   return true;
 }
-const KEYS = ['jump', 'crouch', 'dash', 'fire', 'alt', 'melee', 'reload', 'use', 'p1', 'p2', 'p3', 'p4', 'swap', 'next', 'prev'];
+const KEYS = ['jump', 'crouch', 'dash', 'fire', 'alt', 'melee', 'reload', 'use', 'heal', 'p1', 'p2', 'p3', 'p4', 'swap', 'next', 'prev', 'mode'];
 // Call once per tick before any system reads inp._p (pressed this tick), then saveHeld after.
 export function computeEdges(b, inp) { const p = inp._p || (inp._p = {}); for (const k of KEYS) p[k] = !!inp[k] && !b.held[k]; return p; }
 export function saveHeld(b, inp) { for (const k of KEYS) b.held[k] = !!inp[k]; }

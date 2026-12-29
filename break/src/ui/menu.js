@@ -31,6 +31,9 @@ export class Menu {
           <tr><td>القواعد المسروقة</td><td><kbd>Q</kbd><kbd>E</kbd><kbd>Z</kbd><kbd>X</kbd></td></tr>
           <tr><td>تغيير السلاح</td><td><kbd>1</kbd>–<kbd>8</kbd> أو العجلة</td></tr>
           <tr><td>ضمادة</td><td><kbd>H</kbd></td></tr>
+          <tr><td>تصويب</td><td>زر الفأرة الأيمن باستمرار</td></tr>
+          <tr><td>طلقة / رشّ</td><td><kbd>B</kbd></td></tr>
+          <tr><td>الحقيبة (في الليل)</td><td><kbd>Tab</kbd></td></tr>
           <tr><td>بحث (باستمرار)، بناء، إنعاش رفيقك</td><td><kbd>F</kbd></td></tr>
         </table>
         <div class="note">يد التحكم مدعومة أيضًا.</div>

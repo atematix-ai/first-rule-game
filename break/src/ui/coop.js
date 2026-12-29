@@ -28,7 +28,7 @@ export class Coop {
           <div class="chars" id="co-chars"></div>
           <div class="opts"><label>المهمة <select id="co-level"></select></label><label>الصعوبة <select id="co-diff"></select></label>
             <label>رفاق يديرهم الحاسوب <select id="co-bots"><option>0</option><option>1</option><option>2</option><option>3</option></select></label></div>
-          <div class="btns row"><button class="main" id="co-go"></button><button id="co-tree">شجرة التطوير الجماعية</button></div></div>
+          <div class="btns row"><button class="main" id="co-go"></button><button id="co-gear">عتادك ومخزنك</button><button id="co-tree">شجرة التطوير الجماعية</button></div></div>
         <div class="btns"><button id="co-back">رجوع</button></div></div>
       <div id="co-net" class="hidden" role="status"></div><div id="co-team"></div>`);
     const $ = this.$ = (id) => document.getElementById('co-' + id); this.e = document.getElementById('m-coop');
@@ -39,9 +39,10 @@ export class Coop {
     $('go').onclick = () => { this.o.click(); const me = this.mine; c.send(this.host ? { t: 'start' } : { t: 'ready', on: !me?.ready }); };
     $('level').onchange = () => { const [level, n] = $('level').value.split(':'); c.send({ t: 'opt', level, night: +(n || 1) }); }; $('diff').onchange = () => c.send({ t: 'opt', diff: $('diff').value }); $('bots').onchange = () => c.send({ t: 'opt', bots: +$('bots').value });
     $('copy').onclick = async () => { const u = new URL(location.href); u.search = ''; u.searchParams.set('room', c.room.code); if (c.url !== this.sameUrl()) u.searchParams.set('server', c.url); try { await navigator.clipboard.writeText(u.href); this.msg('نُسخ رابط الدعوة.'); } catch { this.msg(u.href); } };
+    $('gear').onclick = () => { this.o.click(); this.hide(); this.o.gear(); };
     $('tree').onclick = () => { this.o.click(); this.hide(); this.o.tree({ load: () => this.c.profile, buy: (n) => { c.send({ t: 'buy', id: n.id }); return false; } }); };
     c.on.room = () => { this.msg(''); if (!this.inMatch) this.view(); }; c.on.profile = () => { this.o.onProfile?.(); this.view(); };
-    c.on.err = (m) => this.msg(ERR[m.code] || 'خطأ: ' + m.code); c.on.gone = (m) => { this.net(''); this.end(); this.msg(GONE[m.why] || 'خرجت من الغرفة.'); };
+    c.on.err = (m) => m.code.startsWith?.('gear:') ? this.o.gearErr(m.code.slice(5)) : this.msg(ERR[m.code] || 'خطأ: ' + m.code); c.on.gone = (m) => { this.net(''); this.end(); this.msg(GONE[m.why] || 'خرجت من الغرفة.'); };
     c.on.start = (S) => { this.inMatch = true; this.hide(); this.net('نجهّز المهمة…'); setTimeout(() => { this.net(''); this.o.onStart(S).catch((e) => { console.error(e); c.leave(); this.end(); this.msg('تعذّر تجهيز المهمة.'); }); }, 60); }; c.on.lobby = () => this.end();
     c.on.retrying = () => this.net('انقطع الاتصال. نحاول الرجوع، ومقعدك محجوز…'); c.on.back = () => this.net('عاد الاتصال. ندخل المهمة…'); c.on.resumed = () => this.net('');
     c.on.lost = () => { this.net(''); this.end(); this.msg('ضاع الاتصال بالخادم.'); }; c.on.end = (m) => this.o.onEnd(m);

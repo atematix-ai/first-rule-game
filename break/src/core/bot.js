@@ -1,6 +1,7 @@
 // Bot player for auto-play tests. Produces the same input object a human would.
 // It keeps moving (the market rule burns anyone who stands still), aims with human-like lag and
 // error, shoots, reloads, switches weapons for range, kicks, dashes and uses powers on groups.
+import { gunOf } from './weapons.js';
 import { aimDir } from './weapons.js';
 
 export class Bot {
@@ -112,7 +113,7 @@ export class Bot {
       this.yaw += ang(this.yaw, wy) * Math.min(1, dt * rate) + (S.rng.next() - 0.5) * (1 - this.skill) * 0.02;
       this.pitch += (wp - this.pitch) * Math.min(1, dt * rate);
       const err = Math.abs(ang(this.yaw, wy)) + Math.abs(wp - this.pitch);
-      const W = S.W[P.arsenal.cur];
+      const W = gunOf(S, P, P.arsenal.cur);
       const d = this.tgtD;
       // fire when the crosshair is on the body (angular size shrinks with distance); semi-autos need a fresh press
       const tol = Math.atan(0.42 / Math.max(1, d)) * (1.6 - this.skill * 0.6) + (W.pellets > 1 ? 0.06 : 0);
@@ -121,6 +122,7 @@ export class Bot {
       this.firedLast = inp.fire;
       // weapon choice
       if (P.arsenal.owned.includes('roar')) inp.wslot = P.arsenal.owned.indexOf(d < 8 ? 'roar' : P.arsenal.owned.includes('saw') && d < 26 ? 'saw' : 'knock');
+      if (P.gear) { const O = P.arsenal.owned, ok = (w) => O.includes(w) && (P.arsenal.st[w].mag > 0 || P.arsenal.st[w].reserve > 0), c = (d < 8 ? ['roar', 'hive', 'pulse', 'saw'] : ['pulse', 'saw', 'hive', 'stake']).find(ok); inp.wslot = O.indexOf(c || 'knock'); }
       // under "no sound": a careful player switches to the quiet weapons when the bell is filling up
       if (S.rule?.id === 'sound' && S.noiseLvl > 0.5) { const q = P.arsenal.owned.includes('stake') && d < 30 && this.skill > 0.5 ? 'stake' : P.arsenal.owned.includes('saw') ? 'saw' : null; if (q) inp.wslot = P.arsenal.owned.indexOf(q); }
       if (d < 2.2 && S.rng.chance(dt * 3)) inp.melee = true;

@@ -1,5 +1,6 @@
 // HUD (DOM overlay, Arabic, RTL). Reads sim state; reacts to sim events. No reading required to
 // play: everything important is also shown as shape/colour (rule ring, damage arcs, cooldown fill).
+import { gunOf } from '../core/weapons.js';
 import { DISTRICTS, ENDINGS } from './save.js';
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, cls, html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; return e; };
@@ -9,7 +10,7 @@ export class Hud {
   constructor(root, sim, pid, data) {
     this.sim = sim; this.pid = pid; this.D = data; this.root = root;
     root.innerHTML = `
-      <div class="hud" id="hud">
+      <div class="hud" id="hud"><div class="scopev" id="scopev"></div>
         <div class="xh" id="xh"><i></i><i></i><i></i><i></i><b class="hm" id="hm"></b>
           <svg class="rule" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" id="rulec"/></svg></div>
         <div class="dmg" id="dmg"></div>
@@ -111,11 +112,12 @@ export class Hud {
   update(dt, cam) {
     const P = this.sim.player(this.pid); if (!P) return;
     this.updateMission(dt, P, cam);
-    const A = P.arsenal, W = this.sim.W[A.cur], S = A.st[A.cur];
+    const A = P.arsenal, W = gunOf(this.sim, P, A.cur), S = A.st[A.cur], ads = A.ads || 0;
     // crosshair spread
     const b = P.body, moving = Math.hypot(b.v[0], b.v[2]) / 8.6;
     const spread = W.spread + (W.spreadMove || 0) * moving + (b.onGround ? 0 : W.spreadAir || 0);
-    const gap = 6 + spread * 7 + Math.abs(P.rec[0]) * 200;
+    const gap = 6 + spread * 7 * (1 - ads * (1 - (W.adsSpread ?? 0.6))) + Math.abs(P.rec[0]) * 200;
+    this.e.xh.classList.toggle('aim', ads > 0.6 && W.kind !== 'melee'); (this.scopeE ||= $('#scopev')).classList.toggle('on', !!this.scoped);
     this.e.xh.style.setProperty('--g', gap.toFixed(1) + 'px');
     this.hmT -= dt; if (this.hmT <= 0) this.e.hm.className = 'hm';
     // hp
@@ -123,7 +125,7 @@ export class Hud {
     this.e.hpf.style.width = (hp * 100).toFixed(1) + '%'; this.e.hpg.style.width = (this.ghost * 100).toFixed(1) + '%';
     this.e.hpt.textContent = Math.ceil(Math.max(0, P.hp)); this.e.hpf.className = hp < 0.3 ? 'low' : '';
     // ammo
-    this.e.wname.textContent = W.name; this.e.mag.textContent = A.reloading ? '…' : Math.floor(S.mag); this.e.res.textContent = S.reserve === Infinity ? '∞' : S.reserve;
+    this.e.wname.textContent = W.name; const ml = W.kind === 'melee'; this.e.mag.textContent = ml ? '—' : A.reloading ? '…' : Math.floor(S.mag); this.e.res.textContent = ml ? '' : (S.reserve === Infinity ? '∞' : S.reserve) + (W.modes ? (S.semi ? ' · طلقة [B]' : ' · رشّ [B]') : '');
     this.e.mag.className = 'mag' + (S.mag <= Math.ceil(W.mag * 0.25) ? ' low' : '');
     // powers
     for (const [id, d] of Object.entries(this.pw)) {

@@ -5,7 +5,9 @@ import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { color, uv, sin, time, smoothstep, length, float } from 'three/tsl';
-import { bagKg } from '../core/daynight.js';
+import { bagKg, bagRoom, lootKg } from '../core/daynight.js';
+import { fromToken, kgOf, rarOf } from '../core/gear.js';
+import { gearName } from '../ui/loopui.js';
 
 const C = (h) => new THREE.Color(h);
 function part(w, h, d, x, y, z, col, r = 0.02) { const g = new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 3, h / 3, d / 3)); g.translate(x, y, z); return paint(g, col); }
@@ -58,7 +60,7 @@ export class ScavView {
     if (K.open) h.rotation.set(K.open[0] * a, K.open[1] * a, K.open[2] * a); if (K.slide) h.position.z += K.slide * a;
     o.updateMatrixWorld(true); B.body.setMatrixAt(i, o.matrixWorld); B.door.setMatrixAt(i, h.matrixWorld); B.body.instanceMatrix.needsUpdate = B.door.instanceMatrix.needsUpdate = true;
   }
-  names(got) { const D = this.sim.D; return Object.entries(got).map(([k, n]) => (k.startsWith('w:') ? `سلاح: ${D.weapons.list.find((w) => w.id === k.slice(2))?.name}` : `${D.loot.items[k]?.name || k} ×${n}`)); }
+  names(got) { const D = this.sim.D; return Object.entries(got).map(([k, n]) => (k.includes(':') ? `<span style="color:${D.gear.rarity[rarOf(D, fromToken(D, k))].color}">${gearName(D, k)}</span>` : `${D.loot.items[k]?.name || k} ×${n}`)); }
   onEvent(ev, hud) {
     const A = this.audio, me = ev.who === this.pid, F = this.fx;
     switch (ev.t) {
@@ -87,13 +89,21 @@ export class ScavView {
     const t = Math.max(0, V.t), late = V.phase === 'late'; this.set('.top b', `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`); this.q['.top b'].className = late || t < 60 ? 'hurry' : ''; const done = V.task.spots.filter((s) => s.done).length;
     this.set('.jb', V.task.done ? 'اكتملت مهمة الليلة' : `${V.task.name}${V.task.spots.length > 1 ? ` · ${done} / ${V.task.spots.length}` : ''}`);
     this.q['.lv'].classList.toggle('on', V.calling); if (V.calling) this.q['.lv i'].style.width = (V.out * 100).toFixed(0) + '%';
-    const B = P?.bag || {}, kg = bagKg(S.D, B); this.set('.bh em', `${kg.toFixed(1)} / ${L.bag} كغ`); this.q['.wg u'].style.width = Math.min(100, kg / L.bag * 100).toFixed(0) + '%'; this.q['.wg'].classList.toggle('full', kg > L.bag - 1);
-    this.set('.its', Object.entries(B).filter(([, n]) => n > 0).map(([k, n]) => `${L.items[k].name} ${n}`).join(' · ') || 'فارغة');
-    const st = Object.entries(P?.store || {}).filter(([, n]) => n > 0).map(([k, n]) => `${L.items[k].name} ${n}`).join(' · '); this.set('.st', st ? 'في المخزن: ' + st : '');
+    const B = P?.bag || {}, LT = P?.loot || [], kg = bagKg(S.D, B) + lootKg(S.D, LT), room = P ? bagRoom(S.D, P) : L.bag; this.set('.bh em', `${kg.toFixed(1)} / ${room} كغ`); this.q['.wg u'].style.width = Math.min(100, kg / room * 100).toFixed(0) + '%'; this.q['.wg'].classList.toggle('full', kg > room - 1);
+    this.set('.its', Object.entries(B).filter(([, n]) => n > 0)
+      .map(([k, n]) => `${L.items[k].name} ${n}`).concat(LT.length ? [`عتاد ${LT.length}`] : []).join(' · ') || 'فارغة'); if (this.bagV && this.bagK !== (this.bagK = JSON.stringify([B, LT]))) this.drawBag(P);
+    const st = Object.entries(P?.store || {}).filter(([, n]) => n > 0).map(([k, n]) => `${L.items[k].name} ${n}`).concat(P?.kept?.length ? [`عتاد ${P.kept.length}`] : []).join(' · '); this.set('.st', st ? 'في المخزن: ' + st : '');
     const n = P && P.alive && !P.down && !V.result ? V.near(P) : null; let pr = '';
     if (n) pr = n.kind === 'loot' ? `[F] ${VERB.loot} ${n.o.C.name}${n.o.state === 2 ? ' (بقيت أشياء)' : ''}${n.o.C.noise > 15 ? ' — صوته عالٍ' : ''}` : n.kind === 'secret' ? `[F] ${VERB.secret}` : n.kind === 'task' ? `[F] ${VERB.task[V.task.id]}` : V.load(P) ? '[F] ضع الغنائم في المخزن' : '[F] أنهِ الليلة وادخل السينما';
     this.q['.sr'].classList.toggle('on', (P?.useP || 0) > 0.01); this.q['.sr .p'].style.strokeDashoffset = (163.4 * (1 - (P?.useP || 0))).toFixed(1);
     if (hud) hud.extPrompt = pr;
   }
-  dispose() { this.g.scene.remove(this.root); this.root.traverse((o) => { o.geometry?.dispose?.(); }); this.el.remove(); }
+  // the bag, opened with Tab: what is in it, its weight, and dropping things to make room
+  bag(on, drop) { if (on === !!this.bagV) return; if (!on) { this.bagV.remove(); this.bagV = null; return; } this.dropF = drop; this.bagV = document.createElement('div'); this.bagV.className = 'bagv'; this.bagV.append(document.createElement('div')); document.getElementById('hudroot').append(this.bagV); this.bagK = ''; this.drawBag(this.sim.player(this.pid)); }
+  drawBag(P) {
+    const D = this.sim.D, E = this.bagV.firstChild, mk = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; }; E.textContent = ''; if (!P) return; E.append(mk('h3', 'الحقيبة'), mk('small', `${(bagKg(D, P.bag || {}) + lootKg(D, P.loot || [])).toFixed(1)} من ${bagRoom(D, P)} كغ. ما ترميه يبقى على الأرض. Tab للإغلاق.`));
+    const row = (k, name, kg, id, col) => { const r = mk('div', null, 'row'); if (id) { const i = mk('img'); i.src = `./assets/ui/gear/${id}.webp`; i.alt = ''; r.append(i); } const b = mk('b', name); if (col) b.style.color = col; const x = mk('button', 'ارمِه'); x.onclick = () => this.dropF(k); r.append(b, mk('small', kg.toFixed(1) + ' كغ'), x); E.append(r); };
+    for (const t of P.loot || []) { const it = fromToken(D, t); row(t, gearName(D, t), kgOf(D, it), it.id, D.gear.rarity[rarOf(D, it)].color); } for (const [k, n] of Object.entries(P.bag || {})) if (n > 0) row(k, `${D.loot.items[k].name} ×${n}`, D.loot.items[k].kg * n); if (!E.querySelector('.row')) E.append(mk('p', 'لا شيء بعد.'));
+  }
+  dispose() { this.bagV?.remove(); this.g.scene.remove(this.root); this.root.traverse((o) => { o.geometry?.dispose?.(); }); this.el.remove(); }
 }

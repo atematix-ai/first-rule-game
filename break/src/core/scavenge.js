@@ -4,7 +4,8 @@
 import { Rng } from './rng.js';
 import { spawnEnemy } from './enemies.js';
 import { dist2, dist2xz, nearestPlayer } from './combat.js';
-import { bagKg, nightPlan } from './daynight.js';
+import { bagKg, bagRoom, lootKg, nightPlan } from './daynight.js';
+import { applyGear, fromToken, gunStats, kgOf, rollRarity, token } from './gear.js';
 import { giveWeapon } from './weapons.js';
 
 const REACH = 1.9, TASKS = { radio: { n: 3, time: 2.2, name: 'اجمع قطع الراديو' }, cut: { n: 3, time: 3.2, name: 'اقطع هوائيات النظام' }, save: { n: 1, time: 4, name: 'اعثر على الناجي المحاصر' } };
@@ -17,7 +18,7 @@ export class Scavenge {
     this.secrets = M.filter((m) => m.t === 'secret').map((m) => ({ id: m.id, p: m.p, open: false, boxes: sim.level.groups[m.id].boxes }));
     const T = TASKS[this.plan.task]; let spots = M.filter((m) => m.t === 'task' && m.set === this.plan.task); if (T.n === 1) spots = [die.pick(spots)];
     this.task = { id: this.plan.task, name: T.name, time: T.time, n: T.n, spots: spots.map((m) => ({ p: m.p, done: false })), done: false };
-    this.bags = []; this.found = {}; this.people = 0; this.waveT = 70; this.extraT = L.time * 0.62; this.extra = this.plan.extra; this.lateT = 0;
+    this.bags = []; this.people = 0; this.waveT = 70; this.extraT = L.time * 0.62; this.extra = this.plan.extra; this.lateT = 0;
     this.nodes = M.filter((m) => m.t === 'patrol'); this.edges = M.filter((m) => m.t === 'spawn');
     sim.nav.eps = 1e-3;
     sim.onNoise = (p, r) => this.hear(p, r);
@@ -38,14 +39,18 @@ export class Scavenge {
   hear(p, r) { for (const e of this.sim.enemies) if (e.alive && !e.aware && dist2(e.body.p, p) < (r * 1.8) ** 2) { e.goal = [...p]; e.lookT = 9; e.goalT = 12; } }
 
   // ---- the bag
-  room(P) { return this.sim.D.loot.bag - bagKg(this.sim.D, P.bag); }
+  room(P) { return bagRoom(this.sim.D, P) - bagKg(this.sim.D, P.bag) - lootKg(this.sim.D, P.loot); }
   // is there anything in the bag worth putting down at the door? (two bandages stay with the player)
-  load(P) { return Object.entries(P.bag || {}).some(([k, n]) => n > (k === 'med' ? 2 : 0)); }
+  load(P) { return P.loot?.length > 0 || Object.entries(P.bag || {}).some(([k, n]) => n > (k === 'med' ? 2 : 0)); }
   // moves what fits; returns what does not
   give(P, items) {
     const D = this.sim.D, left = [], got = {};
     for (const [k, n] of items) {
-      if (k.startsWith('w:')) { const w = k.slice(2); if (!P.arsenal.owned.includes(w)) { giveWeapon(this.sim, P, w); (this.found[P.id] ||= []).push(w); got[k] = 1; } else { P.shards += 20; got.shard = (got.shard || 0) + 20; } continue; }
+      if (k.includes(':')) { // gear: weighs what it weighs; a gun you do not have, or a better one, is in your hands at once
+        const it = fromToken(D, k); if (!it) continue; if (kgOf(D, it) > this.room(P) + 1e-6) { left.push([k, 1]); continue; } (P.loot ||= []).push(k); got[k] = 1;
+        if (it.k === 'gun') { const G = P.gear || { w: {} }, own = P.arsenal.owned.includes(it.id); if (!own || (G.w[it.id]?.r || 0) < it.r) { applyGear(this.sim, P, { ...G, w: { ...G.w, [it.id]: { r: it.r, m: G.w[it.id]?.m || {} } } }); if (!own) { P.arsenal.st[it.id].mag = gunStats(D, it.id, P.gear.w[it.id]).mag; if (P.arsenal.owned.length < 8) giveWeapon(this.sim, P, it.id); } } }
+        continue;
+      }
       if (k === 'shard') { P.shards += n; got.shard = (got.shard || 0) + n; continue; }
       if (k === 'ammo') { for (const id of P.arsenal.owned) { const W = this.sim.W[id], S = P.arsenal.st[id]; if (W.reserve > 0) S.reserve = Math.min(W.reserve, S.reserve + Math.ceil(W.mag * 1.2 * n)); } got.ammo = (got.ammo || 0) + n; continue; }
       const kg = D.loot.items[k].kg, fit = Math.max(0, Math.min(n, Math.floor((this.room(P) + 1e-6) / kg)));
@@ -56,7 +61,8 @@ export class Scavenge {
   roll(c) {
     const die = this.die, C = c.C, L = this.sim.D.loot, out = [];
     for (let i = 0; i < C.rolls; i++) { const [k, , a, b] = die.weighted(C.table, (x) => x[1]); out.push([k, die.int(a, b)]); }
-    if (C.weapon && die.chance(C.weapon)) out.push(['w:' + die.pick(L.weapons.slice(0, Math.min(L.weapons.length, 2 + this.day))), 1]);
+    if (C.weapon && die.chance(C.weapon)) out.push([token({ k: 'gun', id: die.pick(L.weapons.slice(0, Math.min(L.weapons.length, 3 + this.day))), r: rollRarity(this.sim.D, die, this.day) }), 1]);
+    if (C.gear && die.chance(C.gear)) { const M = this.sim.D.gear.mods, w = die.next(); out.push([w < 0.12 ? token({ k: 'vest', id: 'vest', r: rollRarity(this.sim.D, die, this.day) }) : w < 0.24 ? token({ k: 'pack', id: 'pack', r: rollRarity(this.sim.D, die, this.day) }) : token({ k: 'mod', id: die.weighted(Object.keys(M), (id) => 4 - M[id].r) }), 1]); }
     return out;
   }
   // the nearest thing this player could use from where they stand (the screen uses the same answer for its hint)
@@ -72,7 +78,7 @@ export class Scavenge {
   step(dt) {
     if (this.result) return; const sim = this.sim;
     for (const P of sim.players) {
-      if (P.bag && !P.alive && !P.dropped) { P.dropped = true; const items = Object.entries(P.bag).filter(([, n]) => n > 0); if (items.length) { const b = { id: sim.nextId++, p: [...P.body.p], items, who: P.id }; this.bags.push(b); sim.emit({ t: 'bagdrop', who: P.id, p: b.p }); } P.bag = {}; }
+      if (P.bag && !P.alive && !P.dropped) { P.dropped = true; const items = [...Object.entries(P.bag).filter(([, n]) => n > 0), ...(P.loot || []).map((t) => [t, 1])]; P.loot = []; if (items.length) { const b = { id: sim.nextId++, p: [...P.body.p], items, who: P.id }; this.bags.push(b); sim.emit({ t: 'bagdrop', who: P.id, p: b.p }); } P.bag = {}; }
       if (P.alive) P.dropped = false; this.use(P, dt);
     }
     this.stepBags(); this.clock(dt); this.leave(dt);
@@ -94,12 +100,20 @@ export class Scavenge {
       if (T.id === 'cut') this.pack(3, n.o.p); if (T.id === 'save') this.pack(5, n.o.p);
       if (k >= T.n) { T.done = true; if (T.id === 'save') this.people = 1; const pay = { radio: 60, cut: 80, save: 50 }[T.id]; for (const Q of sim.players) Q.shards += pay; sim.emit({ t: 'taskdone', id: T.id, pay }); }
     } else if (n.kind === 'home' && this.load(P)) { // first the bag goes in; with an empty bag the same key goes home for the night
-      const S = P.store ||= {}, keep = Math.min(2, P.bag.med || 0); let kg = 0; for (const k in P.bag) { const m = P.bag[k] - (k === 'med' ? keep : 0); if (m > 0) { S[k] = (S[k] || 0) + m; kg += m * sim.D.loot.items[k].kg; } } P.bag = keep ? { med: keep } : {}; sim.emit({ t: 'stored', who: P.id, kg, p: [...this.home.p] });
+      const S = P.store ||= {}, keep = Math.min(2, P.bag.med || 0); let kg = 0; for (const k in P.bag) { const m = P.bag[k] - (k === 'med' ? keep : 0); if (m > 0) { S[k] = (S[k] || 0) + m; kg += m * sim.D.loot.items[k].kg; } } P.bag = keep ? { med: keep } : {}; for (const t of P.loot || []) { (P.kept ||= []).push(t); kg += lootKg(sim.D, [t]); } P.loot = []; sim.emit({ t: 'stored', who: P.id, kg, p: [...this.home.p] });
     } else if (n.kind === 'home') { this.calling = true; this.out = 0; sim.emit({ t: 'leaving', who: P.id }); }
   }
   stepBags() {
-    const sim = this.sim; for (const b of [...this.bags]) { const P = sim.players.find((q) => q.alive && !q.down && q.bag && dist2(q.body.p, b.p) < 1.7 ** 2 && this.room(q) >= 0.5); if (!P) continue; const r = this.give(P, b.items); if (!Object.keys(r.got).length) continue; b.items = r.left; sim.emit({ t: 'bagback', who: P.id, p: [...b.p] }); if (!b.items.length) this.bags = this.bags.filter((x) => x !== b); }
+    const sim = this.sim; for (const b of [...this.bags]) { if (b.not) { const Q = sim.player(b.not); if (!Q || dist2(Q.body.p, b.p) > 9) b.not = null; } const P = sim.players.find((q) => q.id !== b.not && q.alive && !q.down && q.bag && dist2(q.body.p, b.p) < 1.7 ** 2 && this.room(q) >= 0.5); if (!P) continue; const r = this.give(P, b.items); if (!Object.keys(r.got).length) continue; b.items = r.left; sim.emit({ t: 'bagback', who: P.id, p: [...b.p] }); if (!b.items.length) this.bags = this.bags.filter((x) => x !== b); }
   }
+  // leave something on the ground to make room (asked for by name; the count is always what is really there)
+  drop(P, k) {
+    if (!P.alive || P.down || this.result) return false; let items = null; const i = (P.loot || []).indexOf(k);
+    if (i >= 0) { P.loot = P.loot.filter((_, j) => j !== i); items = [[k, 1]]; } else if (Object.hasOwn(P.bag || {}, k) && P.bag[k] > 0) { items = [[k, P.bag[k]]]; P.bag = { ...P.bag, [k]: 0 }; } if (!items) return false;
+    if (this.bags.length > 30) this.bags.shift(); const b = { id: this.sim.nextId++, p: [...P.body.p], items, who: P.id, not: P.id }; this.bags.push(b); this.sim.emit({ t: 'bagdrop', who: P.id, p: b.p, by: P.id }); return true;
+  }
+  // what goes home with a player: what reached the door, and what is still on their back if the team made it
+  haul(P, won) { return [...(P?.kept || []), ...(won ? P?.loot || [] : [])]; }
   // a hunting pack from the edge of the quarter that has walked far enough away to come in unseen
   pack(n, toward) {
     const sim = this.sim, far = this.edges.filter((m) => sim.players.every((P) => !P.alive || dist2xz(m.p, P.body.p) > 22 * 22)), m = this.die.pick(far.length ? far : this.edges), T = this.types();

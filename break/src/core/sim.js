@@ -5,7 +5,7 @@ import { Rng } from './rng.js';
 import { buildLevel } from './level.js';
 import { Nav } from './nav.js';
 import { makeMover, stepMover, computeEdges, saveHeld } from './player.js';
-import { makeArsenal, stepWeapons, stepProjectiles } from './weapons.js';
+import { gunOf, makeArsenal, stepWeapons, stepProjectiles } from './weapons.js';
 import { stepEnemies, squadDirector, spawnEnemy } from './enemies.js';
 import { makePowers, stepPowers, stepZones, stepDistrictRule, explode, checkCombos } from './powers.js';
 import { ArenaDirector } from './director.js';
@@ -145,7 +145,7 @@ export class Sim {
     P.alive = true; P.down = false; P.hp = P.maxHp; P.invuln = 2; P.safeT = 2.5; P.heat = 0;
     this.placeAt(P, this.mission?.safeSpawn?.(this.checkpoint) || this.checkpoint);
     for (const e of this.enemies) if (e.alive && C.dist2(e.body.p, P.body.p) < 64) { const dx = e.body.p[0] - P.body.p[0], dz = e.body.p[2] - P.body.p[2], dl = Math.hypot(dx, dz) || 1; e.body.v[0] += dx / dl * 14; e.body.v[2] += dz / dl * 14; e.body.v[1] = 4; e.state = 'air'; e.airT = 0; e.spin = 3; }
-    const S = P.arsenal.st; for (const id in S) { const w = this.W[id]; S[id].mag = w.mag; if (w.reserve > 0) S[id].reserve = Math.max(S[id].reserve, Math.floor(w.reserve / 2)); }
+    const S = P.arsenal.st; for (const id in S) { const w = gunOf(this, P, id); S[id].mag = w.mag; if (w.reserve > 0) S[id].reserve = Math.max(S[id].reserve, Math.floor(w.reserve / 2)); }
     this.emit({ t: 'prespawn', who: P.id });
     // mercy: three deaths in 90 s means the fight is a wall, not a challenge. The perched ones pull back
     // and the player takes half damage for a while (no announcement: it should just feel winnable)
@@ -172,7 +172,7 @@ export class Sim {
   onKill(e, info, overkill) {
     const P = this.player(info.by); if (!P) return;
     P.kills++;
-    if (P.ups.has('reloadkill')) { const S = P.arsenal.st[P.arsenal.cur], W = this.W[P.arsenal.cur]; S.mag = Math.min(W.mag, S.mag + Math.ceil(W.mag * 0.3)); }
+    if (P.ups.has('reloadkill')) { const S = P.arsenal.st[P.arsenal.cur], W = gunOf(this, P, P.arsenal.cur); S.mag = Math.min(W.mag, S.mag + Math.ceil(W.mag * 0.3)); }
     if (P.ups.has('cdkill')) for (const k in P.pw) P.pw[k].cd = Math.max(0, P.pw[k].cd - 1);
     if (P.ups.has('headdash') && info.head) P.body.dash = Math.min(P.body.dashMax || this.M.dashCharges, P.body.dash + 1);
     if (P.ups.has('overkill') && overkill > 20) this.explode(e.body.p, 3, overkill, P.id, 'overkill', 6);

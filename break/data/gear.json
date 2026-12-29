@@ -1,0 +1,54 @@
+{
+ "_doc": "العتاد: الندرة، وحجم كل قطعة في الشنطة بالمربعات [عرض، ارتفاع]، والقطع التي تركب على الأسلحة وأثرها، والسترات، والحقائب، والوصفات، والتاجر. fx: مضاعفات إلا burn (كل كم إصابة تشعل) وpierce (عدد الأهداف) وshield (تخترق الدرع) وadsFov (مجال الرؤية عند التصويب). سوق العملة: الشظايا.",
+ "grid": [12, 8],
+ "rarity": [
+  { "name": "عادي", "color": "#b9b4a8", "dmg": 1, "price": 1, "w": 60 },
+  { "name": "محسّن", "color": "#6fcf97", "dmg": 1.08, "price": 1.7, "w": 26 },
+  { "name": "نادر", "color": "#5aa9ff", "dmg": 1.17, "price": 2.9, "w": 11 },
+  { "name": "أسطوري", "color": "#ffb13d", "dmg": 1.28, "price": 5, "w": 3 }
+ ],
+ "slots": { "sight": "منظار", "muzzle": "فوهة", "mag": "مخزن", "grip": "مقبض", "load": "ذخيرة" },
+ "guns": {
+  "knock": { "size": [2, 1], "kg": 1.2, "price": 40, "class": "مسدّس", "mods": ["sight", "muzzle", "mag", "load"] },
+  "hive": { "size": [3, 1], "kg": 2.4, "price": 110, "class": "رشّاش قصير", "mods": ["sight", "muzzle", "mag", "grip", "load"] },
+  "pulse": { "size": [4, 1], "kg": 3.4, "price": 150, "class": "بندقية هجومية", "mods": ["sight", "muzzle", "mag", "grip", "load"] },
+  "roar": { "size": [4, 1], "kg": 3.4, "price": 130, "class": "بندقية صيد", "mods": ["sight", "grip", "load"] },
+  "saw": { "size": [4, 2], "kg": 6, "price": 190, "class": "رشّاش ثقيل", "mods": ["sight", "mag", "grip", "load"] },
+  "stake": { "size": [3, 2], "kg": 3.2, "price": 140, "class": "قاذف أوتاد", "mods": ["sight", "mag"] },
+  "arc": { "size": [3, 2], "kg": 4, "price": 210, "class": "سلاح شعاع", "mods": ["mag", "grip"] },
+  "sticky": { "size": [3, 2], "kg": 4, "price": 200, "class": "قاذف قنابل", "mods": ["mag"] },
+  "disc": { "size": [2, 2], "kg": 3, "price": 190, "class": "قاذف أقراص", "mods": ["mag"] },
+  "rail": { "size": [5, 1], "kg": 5, "price": 280, "class": "قنّاص", "mods": ["sight", "muzzle", "mag", "grip"] },
+  "bar": { "size": [3, 1], "kg": 2, "price": 70, "class": "سلاح يد", "mods": [] },
+  "maul": { "size": [4, 1], "kg": 4.5, "price": 120, "class": "سلاح يد", "mods": [] }
+ },
+ "mods": {
+  "dot": { "slot": "sight", "name": "نقطة حمراء", "d": "تصويب أدقّ وأسرع", "size": [1, 1], "kg": 0.3, "price": 45, "r": 0, "fx": { "adsSpread": 0.6, "adsFov": 58 } },
+  "scope": { "slot": "sight", "name": "عدسة مقرّبة", "d": "تكبير ثلاث مرات، وضربة رأس أقوى 15%", "size": [2, 1], "kg": 0.6, "price": 95, "r": 2, "fx": { "adsSpread": 0.35, "adsFov": 28, "head": 1.15 } },
+  "hush": { "slot": "muzzle", "name": "كاتم صوت", "d": "تُسمع الطلقة من ثلث المسافة، والضرر أقل 8%", "size": [2, 1], "kg": 0.5, "price": 80, "r": 1, "fx": { "noise": 0.33, "dmg": 0.92 } },
+  "brake": { "slot": "muzzle", "name": "مخفّف ارتداد", "d": "ارتداد أقل 30%", "size": [1, 1], "kg": 0.4, "price": 50, "r": 0, "fx": { "recoil": 0.7 } },
+  "bigmag": { "slot": "mag", "name": "مخزن كبير", "d": "ذخيرة أكثر 40%، وتعمير أبطأ 12%", "size": [1, 2], "kg": 0.6, "price": 60, "r": 0, "fx": { "mag": 1.4, "reload": 1.12 } },
+  "quickmag": { "slot": "mag", "name": "مخزن سريع", "d": "تعمير أسرع 28%", "size": [1, 1], "kg": 0.4, "price": 70, "r": 1, "fx": { "reload": 0.72 } },
+  "grip": { "slot": "grip", "name": "مقبض أمامي", "d": "ارتداد أقل 20%، وتشتّت أقل 25%", "size": [1, 1], "kg": 0.4, "price": 55, "r": 0, "fx": { "recoil": 0.8, "spread": 0.75 } },
+  "fireload": { "slot": "load", "name": "ذخيرة حارقة", "d": "كل عاشر إصابة تُشعل النسخة", "size": [1, 1], "kg": 0.6, "price": 110, "r": 2, "fx": { "burn": 10 } },
+  "steelload": { "slot": "load", "name": "ذخيرة خارقة", "d": "تخترق الدروع، وتعبر نسختين", "size": [1, 1], "kg": 0.6, "price": 120, "r": 2, "fx": { "pierce": 2, "shield": 1 } }
+ },
+ "vests": { "vest": { "name": "سترة واقية", "size": [2, 2], "kg": 4, "price": 90, "armor": [40, 55, 70, 90], "wear": 6 } },
+ "packs": { "pack": { "name": "حقيبة ظهر", "size": [2, 2], "kg": 1.5, "price": 85, "room": [4, 7, 10, 14] } },
+ "goods": { "scrap": 3, "parts": 8, "food": 6, "med": 12, "armor": 26 },
+ "sell": 0.35,
+ "recipes": [
+  { "id": "med", "name": "ضمادتان", "need": { "scrap": 2, "food": 1 }, "out": { "med": 2 } },
+  { "id": "armor", "name": "لوح درع", "need": { "scrap": 5, "parts": 1 }, "out": { "armor": 1 } },
+  { "id": "parts", "name": "قطعة غيار", "need": { "scrap": 5 }, "out": { "parts": 1 } },
+  { "id": "brake", "name": "مخفّف ارتداد", "need": { "scrap": 6, "parts": 2 }, "mod": "brake" },
+  { "id": "bigmag", "name": "مخزن كبير", "need": { "scrap": 6, "parts": 3 }, "mod": "bigmag" },
+  { "id": "grip", "name": "مقبض أمامي", "need": { "scrap": 8, "parts": 2 }, "mod": "grip" },
+  { "id": "dot", "name": "نقطة حمراء", "need": { "scrap": 4, "parts": 4 }, "mod": "dot" },
+  { "id": "hush", "name": "كاتم صوت", "need": { "scrap": 10, "parts": 5 }, "mod": "hush" },
+  { "id": "pack", "name": "حقيبة ظهر", "need": { "scrap": 12, "parts": 4 }, "pack": "pack" },
+  { "id": "vest", "name": "سترة واقية", "need": { "scrap": 12, "parts": 3, "armor": 1 }, "vest": "vest" }
+ ],
+ "upgrade": [{ "parts": 5, "scrap": 10, "shard": 60 }, { "parts": 9, "scrap": 18, "shard": 150 }, { "parts": 16, "scrap": 30, "shard": 340 }],
+ "repair": { "scrap": 4, "parts": 1 }
+}

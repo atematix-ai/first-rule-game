@@ -25,6 +25,7 @@ import { hdriInfo } from './render/hdri.js';
 import { planarTrack } from './render/planar.js';
 import { AirFX } from './render/airfx.js';
 import { ScavView } from './render/scavview.js';
+import { GearUI } from './ui/gearui.js';
 import { gainLines, LoopUI } from './ui/loopui.js';
 import { equip, kitFor, powersFor } from './core/daynight.js';
 
@@ -131,6 +132,7 @@ class Game {
     this.projectiles();
     this.fx.update(dt, this.gfx.cam); this.air.update(dt, this.gfx.cam, this.mview?.water);
     this.world.update(dt, this.t, this.gfx.cam); planarTrack(this.sim.player(this.pid)?.body, this.mview?.water, dt); this.mview?.update(dt, this.t, this.gfx.cam); this.sview?.update(dt, this.t, this.gfx.cam);
+    this.input.aim = this.view.aimK || 1; if (this.hud) this.hud.scoped = this.view.hideGun;
     this.base?.update(dt, this.hud, this.lastInp); this.nview?.update(dt, this.hud); this.scview?.update(dt, this.hud);
     if (this.allies) this.allies.update(dt, this.sim.players.filter((q) => q.id !== this.pid && q.alive).map((q) => { const pp = q.body._pp || q.body.p; return { id: q.id, who: q.char?.id || 'salim', p: [pp[0] + (q.body.p[0] - pp[0]) * alpha, pp[1] + (q.body.p[1] - pp[1]) * alpha, pp[2] + (q.body.p[2] - pp[2]) * alpha], yaw: q.body.yaw, v: q.body.v, aim: q.down ? null : q.body.pitch || 0, pose: q.down ? 'down' : null, air: !q.body.onGround }; }));
     if (this.net && G.coop) { G.coop.team(this, dt); if (this.hud && ((!this.nview && !this.scview) || G.coop.prompt)) this.hud.extPrompt = G.coop.prompt || ''; }
@@ -286,11 +288,11 @@ class Game {
       case 'bossdead': A.play('boss_die', null, { vol: 1 }); this.slowmo = 1.4; break;
       case 'cine': if (ev.id === 'd1_end') A.amb('amb_clock', 0.3); break;
       case 'shot': {
-        A.play('wpn_' + ev.w, me ? null : ev.p, { vol: me ? 0.9 : 0.8, var: 0.05, max: 4 });
+        A.play(ev.q ? 'wpn_quiet' : 'wpn_' + ev.w, me ? null : ev.p, { vol: me ? 0.9 : 0.8, var: 0.05, max: 4 });
         if (ev.w === 'roar') setTimeout(() => A.play('wpn_roar_pump', me ? null : ev.p, { vol: 0.6 }), 330);
         const from = me && !this.o.attract && !this.o.bot ? this.view.muzzleW.toArray() : [ev.p[0], ev.p[1] - 0.15, ev.p[2]];
         for (const e of ev.ends) F.tracer(from, e, W.tracer === 'pellet' ? [1, 0.75, 0.45] : [1, 0.85, 0.6], W.tracer === 'pellet' ? 0.012 : 0.02, 0.05);
-        F.flashLight(from, 0xffb070, W.id === 'roar' ? 40 : 18, 9, 0.06);
+        F.flashLight(from, 0xffb070, (W.id === 'roar' ? 40 : 18) * (ev.q ? 0.15 : 1), 9, 0.06);
         F.puff(from, 1, [0.6, 0.58, 0.55], 0.12, 0.3, 0.5);
         break;
       }
@@ -348,6 +350,10 @@ class Game {
       case 'revive': A.play('revive', null, { vol: 0.6 }); break;
       case 'reload': if (me) A.play(ev.w === 'roar' ? 'wpn_roar_reload' : 'wpn_knock_reload', null, { vol: 0.6, rev: 0 }); break;
       case 'shell': if (me) A.play('wpn_roar_reload', null, { vol: 0.55, rev: 0 }); break;
+      case 'beam': { let a = me && !this.o.bot && !this.o.attract ? this.view.muzzleW.toArray() : [ev.p[0], ev.p[1] - 0.15, ev.p[2]]; for (const c of ev.chain || []) { const b = Array.isArray(c) ? c : c.p; if (!b) continue; let q = a; for (let i = 1; i <= 4; i++) { const k = i / 4, j = i < 4 ? 0.12 : 0, z = [0, 1, 2].map((n) => a[n] + (b[n] - a[n]) * k + (Math.random() - 0.5) * 2 * j); F.tracer(q, z, [0.6, 0.85, 1], 0.012, 0.06); q = z; } a = b; } A.play('wpn_arc', me ? null : ev.p, { vol: 0.5, max: 2 }); F.flashLight(ev.p, 0x88c8ff, 8, 7, 0.06); break; }
+      case 'charge': A.play('wpn_charge', me ? null : ev.p, { vol: 0.5, rev: 0 }); break;
+      case 'mode': if (me) { A.play('mode_click', null, { vol: 0.6, rev: 0 }); this.hud?.feed(ev.semi ? 'طلقة واحدة' : 'رشّ متواصل'); } break;
+      case 'swing': A.play('swing', me ? null : ev.p, { vol: 0.7 }); if (ev.hit || ev.wall) { A.play('swing_hit', me ? null : ev.p, { vol: ev.hit ? 0.9 : 0.6, rate: ev.w === 'maul' ? 0.75 : 1.1 }); } break;
       case 'empty': if (me) A.play('dry', null, { vol: 0.5 }); break;
       case 'switch': if (me) A.play('ui_click', null, { vol: 0.4 }); break;
       case 'pickup': if (ev.who === this.pid) A.play(ev.kind === 'shard' ? 'shard' : 'pickup', null, { vol: 0.5, max: 3, var: 0.1 }); break;
@@ -405,7 +411,7 @@ async function boot() {
     const loopEnd = (phase, r) => {
       game.paused = true; game.ended = true; input.unlock?.(); document.exitPointerLock?.();
       const P = game.sim.player(game.pid), day = game.sim.opts.day, sh = phase === 'night' ? P.shards : r.won ? r.shards : Math.round(r.shards / 2), bank = SAVE.bankShards(sh);
-      const q = SAVE.settleLoop(data, game.o.kit || kitFor(data, SAVE.loop(data)), { phase, won: r.won, bag: P.bag, store: P.store, found: game.sim.scav?.found[game.pid], people: r.people }); menu.refresh();
+      const q = SAVE.settleLoop(data, game.o.kit || kitFor(data, SAVE.loop(data)), { phase, won: r.won, bag: P.bag, store: P.store, found: game.sim.scav?.haul(P, r.won), people: r.people }); menu.refresh();
       const close = () => { game.hud.e.end.className = 'end'; }, L = gainLines(data, q.gain), n = q.loop;
       const head = phase === 'night' ? `<small>الليلة ${day}</small><b>${r.won ? 'عدتم قبل الفجر' : 'أُغلق الباب'}</b>` : `<small>النهار ${day}</small><b>${r.won ? 'صمدت السينما' : 'سقط الباب'}</b>`;
       const why = phase === 'night' ? (r.won ? '' : 'ضاع ما في الحقيبة، وبقي ما وضعته في المخزن. ') : r.won ? `الباب صمد بـ ${Math.round(r.door * 100)}% من قوّته. ` : 'ليلة أخرى تجمع فيها ما ينقصك، ثم يعود النهار نفسه. ';
@@ -440,11 +446,18 @@ async function boot() {
   // the survival loop: the store screen, then the night or the day it leads to
   const playLoop = () => { const l = SAVE.loop(data), kit = kitFor(data, l), U = data.loot.use; menu.onPlay({ level: l.phase === 'night' ? 'scav' : 'day', day: l.day, kit, char: SAVE.load().char || 'layla', scrap: kit.scrap * U.scrapPer + (kit.people || 0) * 10, doorBonus: kit.parts * U.partDoor }); };
   G.loop = new LoopUI(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), onGo: playLoop, onBack: () => { if (game && game.o.level === 'base' && !game.ended) resume(); else if (game.o.attract) menu.title(); else menu.onQuit(); } });
+  // the store screen, over the local save here and over the server's copy in co-op
+  const gearUI = G.gear = new GearUI(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), done: (op) => audio.play?.({ buy: 'reward', craft: 'swing_hit', up: 'reward', mod: 'mode_click', unmod: 'mode_click', sell: 'shard' }[op] || 'mantle', null, { vol: 0.4 }) });
+  const mySave = { get: () => ({ loop: SAVE.loop(data), bank: SAVE.load().bank }), act: (a) => SAVE.gearAct(data, a) };
+  G.loop.o.onGear = () => gearUI.show(mySave, () => { menu.refresh(); G.loop.show(); });
+  // Tab at night: the bag. Alone, the world waits; with friends it does not
+  const bag = (on) => { const v = game?.scview; if (!v || on === !!G.bagOpen) return; G.bagOpen = on; if (on) { document.exitPointerLock?.(); if (!game.net) game.paused = true; v.bag(true, (k) => { if (game.net) game.net.send({ t: 'drop', k }); else { game.sim.scav.drop(game.sim.player(game.pid), k); v.drawBag(game.sim.player(game.pid)); } }); } else { v.bag(false); game.paused = false; input.lock(); } };
+  addEventListener('keydown', (e) => { if (e.code === 'Tab' && game?.scview && !game.o.attract && !game.ended && (!game.paused || G.bagOpen)) { e.preventDefault(); if (!e.repeat) bag(!G.bagOpen); } else if (e.code === 'Escape' && G.bagOpen) { e.preventDefault(); bag(false); } });
   menu.onLoop = () => { menu.hideAll(); G.loop.show(); };
   menu.onTree = () => { menu.hideAll(); tree.show(); };
   // ---- co-op: rooms, and matches that run on the server
   const coop = G.coop = new Coop(document.getElementById('ui'), {
-    data, click: () => audio.play?.('ui_click', null, { vol: 0.4 }), onBack: () => menu.title(), tree: (src) => tree.show(src), onProfile: () => { if (tree.open && tree.src !== SAVE) tree.draw(); },
+    data, click: () => audio.play?.('ui_click', null, { vol: 0.4 }), onBack: () => menu.title(), tree: (src) => tree.show(src), gear: () => gearUI.show({ get: () => ({ loop: coop.c.profile.loop, bank: coop.c.profile.bank }), act: (a) => { coop.c.send({ t: 'gear', a }); return null; } }, () => coop.show(' '), 'store'), gearErr: (w) => gearUI.why(w), onProfile: () => { gearUI.draw(); if (tree.open && tree.src !== SAVE) tree.draw(); },
     onStart: async (S) => {
       try { await audio.init(); audio.resume(); } catch (e) { console.warn('audio', e); }
       if (S.level === 'd5') await loadSystemModel(); if (coop.c.S !== S) return;
@@ -476,7 +489,7 @@ async function boot() {
   // co-op: a match can start long after this player's last click, so the mouse may need one more
   input.onNoLock = () => { if (game?.net && !game.paused) G.coop.net('اضغط على الشاشة لتتحكم'); };
   input.onCanvasClick = () => { if (game?.net && !game.paused && !game.ended) { G.coop.net(''); input.lock(); } };
-  input.onUnlock = () => { if (G.upOpen) return; if (game && !game.o.attract && !game.o.bot && !game.ended) { game.paused = true; menu.pause(); } };
+  input.onUnlock = () => { if (G.upOpen || G.bagOpen) return; if (game && !game.o.attract && !game.o.bot && !game.ended) { game.paused = true; menu.pause(); } };
   input.onPause = input.onUnlock;
   if (qs.has('play') || qs.has('bot')) { // tools: start straight into the game (bot drives the player)
     if (!qs.has('nosound')) await audio.init().catch(() => { });

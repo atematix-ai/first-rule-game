@@ -4,6 +4,9 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { BUILD, dress } from './guns.js';
+import { defineUp, upOn } from './upgrades.js';
+import { gunOf } from '../core/weapons.js';
 import { addSSS, SKIN, edgeThin } from './sss.js';
 import { color, mx_noise_float, positionLocal, normalLocal, vec3, float, max, abs, mix, smoothstep, uniform, time, sin, uv, oneMinus } from 'three/tsl';
 
@@ -11,20 +14,21 @@ const DEG = Math.PI / 180;
 class Spring { constructor(k = 120, c = 14) { this.k = k; this.c = c; this.x = 0; this.v = 0; this.t = 0; } step(dt) { const a = -this.k * (this.x - this.t) - this.c * this.v; this.v += a * dt; this.x += this.v * dt; return this.x; } kick(v) { this.v += v; } }
 
 // ---- materials for guns and hands
-function gunMats() {
+defineUp('guns', '16 · نماذج الأسلحة', { desc: 'لكل سلاح نموذجه وقطعه المركّبة. عند الإطفاء تظهر الأسلحة الجديدة بشكل المسدّس كما كانت.' });
+export function gunMats() {
   const metal = new THREE.MeshPhysicalNodeMaterial({ color: 0x2a2c30, metalness: 0.85, roughness: 0.32, clearcoat: 0.3 });
   const n = mx_noise_float(positionLocal.mul(90)).mul(0.5).add(0.5);
   // layered finish: dark coating, bare steel where edges rub (the rounded edges: the normal leaves the axes),
   // fine scratches along the barrel, fingerprints of oil (glossier patches)
   const edge = smoothstep(0.07, 0.22, oneMinus(max(max(abs(normalLocal.x), abs(normalLocal.y)), abs(normalLocal.z))));
-  const scr = smoothstep(0.62, 0.7, mx_noise_float(positionLocal.mul(vec3(900, 900, 25))).mul(0.5).add(0.5));
+  const scr = smoothstep(0.72, 0.8, mx_noise_float(positionLocal.mul(vec3(900, 900, 25))).mul(0.5).add(0.5));
   const wearM = edge.mul(mx_noise_float(positionLocal.mul(140)).mul(0.4).add(0.8)).add(scr.mul(0.35)).clamp(0, 1);
-  metal.colorNode = mix(color(0x23252a), color(0x9aa0a8), wearM);
+  metal.colorNode = mix(color(0x202227), color(0x7d838b), wearM.mul(0.75));
   metal.roughnessNode = mix(n.mul(0.15).add(0.3), float(0.16), wearM).sub(smoothstep(0.6, 0.75, mx_noise_float(positionLocal.mul(30)).mul(0.5).add(0.5)).mul(0.12));
   const poly = new THREE.MeshStandardNodeMaterial({ color: 0x1a1b1d, roughness: 0.7 });
   poly.colorNode = mix(color(0x191a1c), color(0x4a4c50), edge.mul(0.7)).mul(mx_noise_float(positionLocal.mul(500)).mul(0.06).add(0.97));
   poly.roughnessNode = mix(float(0.75), float(0.5), edge);
-  const worn = new THREE.MeshPhysicalNodeMaterial({ color: 0x8a6a48, metalness: 0.9, roughness: 0.28 });
+  const worn = new THREE.MeshPhysicalNodeMaterial({ color: 0x5e564c, metalness: 0.9, roughness: 0.34 });
   const accent = new THREE.MeshBasicNodeMaterial({}); accent.colorNode = color(0xff6a1a).mul(sin(time.mul(3)).mul(0.3).add(2.2));
   const glove = new THREE.MeshStandardNodeMaterial({ color: 0x222120, roughness: 0.85 });
   const sleeve = new THREE.MeshStandardNodeMaterial({ color: 0x3a3f45, roughness: 0.95 });
@@ -42,10 +46,10 @@ function gunMats() {
   const brass = new THREE.MeshPhysicalNodeMaterial({ color: 0xc8a050, metalness: 1, roughness: 0.25 });
   return { metal, poly, worn, accent, glove, sleeve, skin, shell, brass, leather };
 }
-const RB = (w, h, d, r = 0.008) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.2, h / 2.2, d / 2.2));
-const CY = (r1, r2, h, s = 16) => new THREE.CylinderGeometry(r1, r2, h, s);
-function part(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = false; return m; }
-function mergeGroup(g) { // merge children per material to keep draw calls low
+export const RB = (w, h, d, r = 0.008) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.2, h / 2.2, d / 2.2));
+export const CY = (r1, r2, h, s = 16) => new THREE.CylinderGeometry(r1, r2, h, s);
+export function part(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = false; return m; }
+export function mergeGroup(g) { // merge children per material to keep draw calls low
   const byMat = new Map(); g.updateMatrixWorld(true);
   for (const c of [...g.children]) { if (!c.isMesh || c.userData.keep) continue; const geo = (c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone()).applyMatrix4(c.matrix); for (const a of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(a)) geo.deleteAttribute(a); if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2)); (byMat.get(c.material) || byMat.set(c.material, []).get(c.material)).push(geo); g.remove(c); }
   for (const [m, list] of byMat) g.add(new THREE.Mesh(mergeGeometries(list), m));
@@ -150,7 +154,11 @@ export class View {
     this.lastYaw = 0; this.lastPitch = 0; this.roll = 0; this.t = 0;
     this.muzzleW = new THREE.Vector3();
   }
+  first() { return { knock: buildKnock, roar: buildRoar }; } // (the store's pictures are drawn from these too)
+  // the model of a gun is built the first time it is drawn, and dressed with this player's attachments
+  model(id) { const P = this.sim.player(this.pid), key = upOn('guns') ? JSON.stringify(P?.gear?.w?.[id]?.m || {}) : 'off'; let G = this.guns[id]; if (!G && BUILD[id]) { G = this.guns[id] = BUILD[id](this.M); G.root.visible = false; this.rig.add(G.root); } if (G && G.key !== key) { G.key = key; dress(this.M, G, id, key === 'off' ? {} : JSON.parse(key)); } return G; }
   setWeapon(id) {
+    this.model(id); if (!upOn('guns') && BUILD[id] && this.D.weapons.list.find((w) => w.id === id).kind !== 'melee') id = 'knock';
     if (this.cur === id) return; this.cur = id;
     for (const k in this.guns) this.guns[k].root.visible = k === id;
     if (!this.guns[id]) { this.guns.knock.root.visible = true; }
@@ -161,15 +169,16 @@ export class View {
       if (ev.t === 'explode' || ev.t === 'shock') { const P = this.sim.player(this.pid); if (P) { const d = Math.hypot(ev.p[0] - P.body.p[0], ev.p[1] - P.body.p[1], ev.p[2] - P.body.p[2]); this.addTrauma(Math.max(0, 0.8 - d / 25)); } }
       return;
     }
-    const W = this.sim.W[ev.w || this.cur];
+    const W = gunOf(this.sim, this.sim.player(this.pid), ev.w || this.cur);
     switch (ev.t) {
-      case 'shot': this.sp.kz.kick(W.kick.z * 60); this.sp.krx.kick(W.kick.rot * DEG * 60); this.sp.ky.kick(W.kick.up * 60); this.addTrauma(W.shake * 0.5); this.sp.fov.kick(W.fovKick * 8); this.flashT = Math.max(0.035, 0.05 * (W.flash || 1)); this.flash.rotation.z = Math.random() * 6; this.flash.scale.setScalar(0.7 + (W.flash || 1) * 0.5); if (W.pump) this.pumpT = 0.12; break;
+      case 'shot': this.sp.kz.kick(W.kick.z * 60); this.sp.krx.kick(W.kick.rot * DEG * 60); this.sp.ky.kick(W.kick.up * 60); this.addTrauma(W.shake * 0.5); this.sp.fov.kick(W.fovKick * 8); this.flashT = Math.max(0.035, 0.05 * (W.flash || 1)); this.flash.rotation.z = Math.random() * 6; this.flash.scale.setScalar(0.7 + (W.flash || 1) * 0.5); if (W.quiet) this.flash.scale.multiplyScalar(0.35); if (W.pump) this.pumpT = 0.12; break;
       case 'reload': this.reloadT = 0.001; this.reloadDur = W.reloadEach ? W.reload * 1.2 : W.reload; break;
       case 'shell': this.shells++; this.shellT = 0; break;
       case 'reloaded': this.reloadT = 0; break;
       case 'switch': this.switchT = 0.28; this.pendingW = ev.w; break;
       case 'newweapon': this.switchT = 0.5; this.pendingW = ev.w; this.showcase = 1.2; break;
       case 'kick': this.kickT = 0.001; this.sp.camLand.kick(-1.2); break;
+      case 'swing': this.swingT = 0.001; this.swingD = Math.min(0.5, 55 / W.rpm); this.swingS = -(this.swingS || 1); if (ev.hit || ev.wall) { this.addTrauma(W.shake); this.sp.fov.kick(W.fovKick * 6); } break;
       case 'jump': this.sp.land.kick(1.2); break;
       case 'land': { const k = Math.min(1, ev.v / 14); this.sp.land.kick(-4 * k); this.sp.camLand.kick(-3.2 * k); this.addTrauma(k * 0.25); break; }
       case 'dash': this.sp.fov.kick(70); this.sp.roll.kick(ev.dir ? -this.sideOf(ev.dir) * 3 : 0); break;
@@ -205,23 +214,27 @@ export class View {
     const roll = this.roll + this.sp.roll.step(dt) * 0.03 + this.sp.shakeRoll.step(dt) * 0.02 + Math.sin(n * 0.9) * sh * 0.04;
     cam.rotation.set(look.pitch + P.rec[0] + shP, look.yaw + P.rec[1] + shY, roll, 'YXZ');
     // ---- FOV
-    const fovT = (b.sliding ? 7 : 0) + Math.min(6, Math.max(0, sp - 8.6) * 0.6) + this.sp.fov.step(dt) * 0.15;
-    this.g.fovKick += (fovT - this.g.fovKick) * Math.min(1, dt * 10); this.g.updateFov();
+    const Wn = gunOf(this.sim, P, A.cur), ads = A.ads || 0, zoom = (Wn.adsFov ?? 60) - this.g.fovBase; this.aimK = 1 + ads * (Math.tan((this.g.fovBase + zoom) * DEG / 2) / Math.tan(this.g.fovBase * DEG / 2) - 1);
+    const fovT = zoom * ads + (b.sliding ? 7 : 0) + Math.min(6, Math.max(0, sp - 8.6) * 0.6) + this.sp.fov.step(dt) * 0.15;
+    this.g.fovKick += (fovT - this.g.fovKick) * Math.min(1, dt * (ads > 0 ? 18 : 10)); this.g.updateFov();
     // ---- viewmodel
     const want = A.cur; if (this.cur == null) this.setWeapon(want);
     if (this.switchT > 0) { this.switchT -= dt; if (this.switchT < 0.14 && this.pendingW) { this.setWeapon(this.pendingW); this.pendingW = null; } }
+    if (this.gkey !== P.gear || this.gup !== upOn('guns')) { this.gkey = P.gear; this.gup = upOn('guns'); const c = this.pendingW || want; this.cur = null; this.setWeapon(c); }
     const G = this.guns[this.cur] || this.guns.knock;
     const dYaw = angDiff(this.lastYaw, look.yaw), dPitch = look.pitch - this.lastPitch; this.lastYaw = look.yaw; this.lastPitch = look.pitch;
     this.sp.swayX.t = Math.max(-0.08, Math.min(0.08, -dYaw / Math.max(dt, 1e-3) * 0.004)); this.sp.swayY.t = Math.max(-0.06, Math.min(0.06, dPitch / Math.max(dt, 1e-3) * 0.004));
     const swayX = this.sp.swayX.step(dt), swayY = this.sp.swayY.step(dt);
     const kz = this.sp.kz.step(dt), krx = this.sp.krx.step(dt), ky = this.sp.ky.step(dt), land = this.sp.land.step(dt);
     const sw = this.switchT > 0 ? Math.sin(Math.min(1, this.switchT / 0.28) * Math.PI) : 0;
+    this.hideGun = !!G.scope && ads > 0.8; G.root.visible = !this.hideGun;
     this.sp.lower.t = (b.sliding ? 0.6 : 0) + (P.down ? 3 : 0) + (this.kickT > 0 ? 0.6 : 0) + (this.castT > 0 ? 0.8 : 0);
     const lower = this.sp.lower.step(dt);
-    const breathe = Math.sin(this.t * 1.6) * 0.004;
-    const bx = Math.sin(this.bob) * 0.016 * bobAmt, by = -Math.abs(Math.cos(this.bob)) * 0.014 * bobAmt;
+    const still = 1 - ads * 0.85, breathe = Math.sin(this.t * 1.6) * 0.004 * still;
+    const bx = Math.sin(this.bob) * 0.016 * bobAmt * still, by = -Math.abs(Math.cos(this.bob)) * 0.014 * bobAmt * still;
     const vy = Math.max(-1, Math.min(1, b.v[1] / 10));
-    const base = G.kind === 'pistol' ? [0.24, -0.25, -0.5] : [0.23, -0.27, -0.44];
+    const base = G.kind === 'pistol' ? [0.24, -0.25, -0.5] : G.kind === 'melee' ? [0.26, -0.33, -0.42] : [0.23, -0.27, -0.44];
+    if (ads > 0 && G.kind !== 'melee') { const e = ads * ads * (3 - 2 * ads), E = G.eye || { y: 0.07, z: 0 }, zz = G.kind === 'pistol' ? -0.46 : -0.3 - (E.z || 0); base[0] *= 1 - e; base[1] += (-E.y - base[1]) * e; base[2] += (zz - base[2]) * e; }
     const R = this.rig;
     R.position.set(base[0] + bx + swayX * 0.5, base[1] + by + breathe + swayY * 0.5 - sw * 0.35 - lower * 0.05 + land * 0.012 - vy * 0.02 + ky, base[2] + kz * 1.0 + (b.sliding ? 0.03 : 0));
     let rx = krx + swayY * 1.5 + vy * 0.05, ry = swayX * 1.5, rz = (b.sliding ? 0.35 : 0) + swayX * 0.8 - lat * 0.004;
@@ -231,20 +244,25 @@ export class View {
       this.reloadT += dt; const k = Math.min(1, this.reloadT / (this.reloadDur || 1));
       if (G.kind === 'pistol') {
         const s = Math.sin(k * Math.PI); rz += s * 0.7; rx += s * 0.35; R.position.y -= s * 0.05;
-        if (G.mag) { G.mag.position.y = -0.08 - (k > 0.15 && k < 0.6 ? Math.min(0.2, (k - 0.15) * 1.2) : 0); G.mag.visible = !(k > 0.4 && k < 0.6); }
+        if (G.mag) { G.mag.position.y = (G.magY ?? -0.08) - (k > 0.15 && k < 0.6 ? Math.min(0.2, (k - 0.15) * 1.2) : 0); G.mag.visible = !(k > 0.4 && k < 0.6); }
         leftOff = [0.02, -0.12 + (k < 0.5 ? -k * 0.2 : -(1 - k) * 0.2), 0.03];
       } else {
-        rz += 0.55; rx += 0.12; R.position.x -= 0.03; const ph = ((this.shellT ?? 0) / 0.5) % 1; this.shellT = (this.shellT ?? 0) + dt;
+        rz += 0.55; rx += 0.12; R.position.x -= 0.03; if (G.mag) { G.mag.position.y = (G.magY ?? -0.08) - (k > 0.15 && k < 0.65 ? Math.min(0.24, Math.min(k - 0.15, 0.65 - k) * 1.3) : 0); } const ph = ((this.shellT ?? 0) / 0.5) % 1; this.shellT = (this.shellT ?? 0) + dt;
         leftOff = [-0.04, -0.06 + Math.sin(ph * Math.PI) * 0.03, 0.02 - Math.sin(ph * Math.PI) * 0.05];
       }
-    } else if (G.mag) { G.mag.position.y = -0.08; G.mag.visible = true; }
+    } else if (G.mag) { G.mag.position.y = G.magY ?? -0.08; G.mag.visible = true; }
     if (this.pumpT > 0 || A.pumpT > 0) { this.pumpT = Math.max(0, this.pumpT - dt); const k = 1 - Math.max(this.pumpT, 0) / 0.12; if (G.pump) G.pump.position.z = Math.sin(Math.min(1, (this.t * 0 + k)) * Math.PI) * 0.07; }
     else if (G.pump) G.pump.position.z *= 0.8;
     // showcase a new weapon (turn it in the hand)
     if (this.showcase > 0) { this.showcase -= dt; const s = Math.sin(Math.min(1, this.showcase / 1.2) * Math.PI); ry += s * 0.9; rz -= s * 0.3; R.position.x -= s * 0.08; }
+    // moving parts, and the swing of a hand weapon
+    if (G.barrels) G.barrels.rotation.z -= A.spin * dt * 34; if (G.blade) { G.blade.rotation.y += dt * 9; G.blade.visible = A.st.disc.mag > 0; } if (G.drum) { G.drumA = (G.drumA || 0) + ((A.st.sticky.mag % 6) * Math.PI / 3 - (G.drumA || 0)) * Math.min(1, dt * 12); G.drum.rotation.z = G.drumA; } if (G.bolt) G.bolt.visible = !A.reloading && A.st.stake.mag > 0 && A.fireT < 0.25;
+    if (G.kind === 'melee') {
+      rx -= 0.5; rz -= 0.28; if (this.swingT > 0) { this.swingT += dt; const k = this.swingT / this.swingD; if (k >= 1) this.swingT = 0; else { const w = k < 0.22 ? k / 0.22 : 1 - (k - 0.22) / 0.78, hit = k < 0.22 ? k / 0.22 : 1, s = this.swingS, up = G.two ? 1 : 0; const e = Math.sin(w * Math.PI / 2); R.position.x -= e * (up ? 0.2 : 0.12 + 0.12 * s); R.position.y += e * (up ? 0.16 * (1 - 2 * hit * w) + 0.05 : 0.1); R.position.z -= e * 0.2; rx -= e * (up ? 1.35 : 0.9); rz += e * s * (up ? 0.1 : 1.0); ry += e * s * 0.5; } }
+    }
     R.rotation.set(rx, ry, rz);
     // muzzle flash
-    this.flash.visible = this.flashT > 0; this.flashT -= dt;
+    this.flash.visible = this.flashT > 0 && !this.hideGun; this.flashT -= dt;
     R.updateMatrix(); G.root.updateMatrix(); G.gun.updateMatrix();
     const mz = G.muzzle.clone().applyMatrix4(G.gun.matrix).applyMatrix4(G.root.matrix).applyMatrix4(R.matrix);
     this.flash.position.copy(mz); this.flash.quaternion.copy(R.quaternion);
@@ -265,7 +283,7 @@ export class View {
     }
     this.placeArm(this.armL, foreW, this.castT > 0 ? new THREE.Quaternion() : R.quaternion, -1);
     if (this.armL.model && G.kind === 'pistol' && !(this.castT > 0)) { this.armL.hand.position.set(-0.03, 0.005, 0.0); this.armL.hand.rotation.set(0.2, -0.2, 1.25); } else if (this.armL.model) this.armL.hand.position.set(0, 0, 0);
-    this.armL.root.visible = true; if (!(this.castT > 0)) this.palm.visible = false;
+    this.armR.root.visible = !this.hideGun; this.armL.root.visible = !this.hideGun && !(G.kind === 'melee' && !G.two && !(this.castT > 0)); if (!(this.castT > 0)) this.palm.visible = false;
     // kick boot
     if (this.kickT > 0) {
       this.kickT += dt; const k = this.kickT / 0.32; if (k >= 1) { this.kickT = 0; this.boot.visible = false; }

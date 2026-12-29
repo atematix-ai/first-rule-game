@@ -1,5 +1,6 @@
 // Player weapons: hitscan, projectile, beam, disc, plus the kick. Pure logic; emits events.
 import { rayEnemies, damageEnemy, dist2 } from './combat.js';
+import { ignite } from './enemies.js';
 
 const DEG = Math.PI / 180;
 export function aimDir(yaw, pitch) { const cp = Math.cos(pitch); return [-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp]; }
@@ -13,8 +14,10 @@ function coneDir(d, ang, rng) {
   return [d[0] * c + ux * cs + vx * sn, d[1] * c + uy * cs + vy * sn, d[2] * c + uz * cs + vz * sn];
 }
 
+// this player's numbers for a gun: their rarity and attachments, or the shared row
+export const gunOf = (sim, P, id) => P.guns?.[id] || sim.W[id];
 export function makeArsenal(D, owned = ['knock']) {
-  const A = { cur: owned[0], owned: [...owned], st: {}, fireT: 0, reloadT: 0, reloading: false, pumpT: 0, spin: 0, heat: 0, vent: 0, charge: 0, switchT: 0, kickT: 0, beamT: 0, discOut: 0 };
+  const A = { cur: owned[0], owned: [...owned], st: {}, fireT: 0, reloadT: 0, reloading: false, pumpT: 0, spin: 0, heat: 0, vent: 0, charge: 0, switchT: 0, kickT: 0, beamT: 0, discOut: 0, ads: 0 };
   for (const w of D.weapons.list) A.st[w.id] = { mag: w.mag, reserve: w.reserve < 0 ? Infinity : w.reserve };
   return A;
 }
@@ -29,10 +32,14 @@ export function switchWeapon(sim, P, id) {
 }
 
 export function stepWeapons(sim, P, inp, dt) {
-  const A = P.arsenal, b = P.body, W = sim.W[A.cur], S = A.st[A.cur], pr = inp._p;
+  const A = P.arsenal, b = P.body, W = gunOf(sim, P, A.cur), S = A.st[A.cur], pr = inp._p;
   A.fireT = Math.max(0, A.fireT - dt); A.switchT = Math.max(0, A.switchT - dt); A.kickT = Math.max(0, A.kickT - dt); A.pumpT = Math.max(0, A.pumpT - dt);
   // recoil recovery
   const rc = W.recoil.recover; P.rec[0] -= P.rec[0] * Math.min(1, rc * dt * (inp.fire ? 0.35 : 1)); P.rec[1] -= P.rec[1] * Math.min(1, rc * dt);
+  // aiming down the sights: tighter and steadier, slower feet
+  const aim = inp.alt && !W.detonateAlt && W.ads !== false && !A.reloading && A.switchT <= 0 && !b.sliding;
+  if (aim || A.ads > 0) { A.ads = aim ? Math.min(1, A.ads + dt / 0.16) : Math.max(0, A.ads - dt / 0.12); } b.ads = A.ads;
+  if (pr.mode && W.modes) { S.semi = !S.semi; sim.emit({ t: 'mode', who: P.id, semi: S.semi }); }
   // switching
   if (inp.wslot != null && A.owned[inp.wslot] && A.owned[inp.wslot] !== A.cur) switchWeapon(sim, P, A.owned[inp.wslot]);
   if (pr.next || pr.prev) { const i = A.owned.indexOf(A.cur), n = A.owned.length; switchWeapon(sim, P, A.owned[(i + (pr.next ? 1 : -1) + n) % n]); }
@@ -60,14 +67,15 @@ export function stepWeapons(sim, P, inp, dt) {
   // alt fire: detonate stickies
   if (W.id === 'sticky' && pr.alt) detonateStickies(sim, P);
   // ---- firing
+  if (W.kind === 'melee') { if (inp.fire && A.fireT <= 0) { A.fireT = 60 / W.rpm; swing(sim, P, W); } return; }
   if (W.kind === 'beam') { if (inp.fire && S.mag > 0) fireBeam(sim, P, W, S, dt); else A.beamT = 0; return; }
   if (W.charge) { // rail: hold to charge, fires when full
     if (inp.fire && S.mag > 0 && A.fireT <= 0) { if (A.charge === 0) sim.emit({ t: 'charge', who: P.id }); A.charge += dt / W.charge; if (A.charge >= 1) { A.charge = 0; fire(sim, P, W, S); } }
     else A.charge = Math.max(0, A.charge - dt * 3);
     return;
   }
-  const want = W.auto ? inp.fire : pr.fire || (inp.fire && A.buffered);
-  if (!W.auto && pr.fire && A.fireT > 0) A.buffered = A.fireT < 0.12; // small input buffer for semi-auto
+  const auto = W.auto && !S.semi, want = auto ? inp.fire : pr.fire || (inp.fire && A.buffered);
+  if (!auto && pr.fire && A.fireT > 0) A.buffered = A.fireT < 0.12; // small input buffer for semi-auto
   if (want && A.fireT <= 0 && A.pumpT <= 0 && S.mag > 0 && A.vent <= 0) { A.buffered = false; if (W.reloadEach && A.reloading) A.reloading = false; fire(sim, P, W, S); }
   else if (want && S.mag <= 0 && pr.fire) sim.emit({ t: 'empty', who: P.id });
 }
@@ -83,6 +91,7 @@ function fire(sim, P, W, S) {
   const moving = Math.hypot(b.v[0], b.v[2]) / 8.6;
   let spread = W.spread + (W.spreadMove || 0) * moving + (b.onGround ? 0 : W.spreadAir || 0);
   if (b.sliding && P.ups.has('slideshot')) spread *= 0.2;
+  if (S.semi) spread *= 0.55; if (A.ads > 0) spread *= 1 - (1 - (W.adsSpread ?? (W.pellets > 1 ? 0.72 : 0.45))) * A.ads;
   const ends = [];
   sim.stats.shots++;
   if (W.kind === 'hitscan') {
@@ -98,10 +107,11 @@ function fire(sim, P, W, S) {
     spawnProjectile(sim, P, W, eye, dd);
   }
   // recoil kick to view
-  P.rec[0] += W.recoil.pitch * DEG * (0.85 + sim.rng.next() * 0.3);
-  P.rec[1] += W.recoil.yaw * DEG * (sim.rng.next() * 2 - 1);
-  sim.emit({ t: 'shot', who: P.id, w: W.id, p: eye, d, ends, spin: A.spin });
-  if (!W.silent) sim.noise(eye, W.id === 'roar' || W.id === 'rail' ? 45 : 32, P.id, W.id);
+  const steady = A.ads > 0 ? 1 - 0.25 * A.ads : 1;
+  P.rec[0] += steady * W.recoil.pitch * DEG * (0.85 + sim.rng.next() * 0.3);
+  P.rec[1] += steady * W.recoil.yaw * DEG * (sim.rng.next() * 2 - 1);
+  sim.emit({ t: 'shot', who: P.id, w: W.id, p: eye, d, ends, spin: A.spin, q: W.quiet ? 1 : 0 });
+  if (!W.silent) sim.noise(eye, (W.id === 'roar' || W.id === 'rail' ? 45 : 32) * (W.quiet || 1), P.id, W.id);
   // low gravity: every shot pushes you back (rocket-jump by shooting the floor)
   if (sim.rule?.id === 'lowgrav') { const k = (W.push ?? Math.min(9, (W.dmg || 10) * (W.pellets || 1) / 22)) * (b.onGround ? 0.35 : 1); b.v[0] -= d[0] * k; b.v[1] -= d[1] * k; b.v[2] -= d[2] * k; if (d[1] < -0.5 && k > 2) b.onGround = false; }
 }
@@ -112,17 +122,18 @@ function traceShot(sim, P, W, o, d, hitE) {
   let wh = sim.world.raycast(o[0], o[1], o[2], d[0], d[1], d[2], maxR);
   let wallT = wh ? wh.t : maxR;
   const skip = new Set(); let last = null;
-  for (let n = 0; n < (W.pierceAll ? 20 : 1); n++) {
+  for (let n = 0; n < (W.pierceAll ? 20 : W.pierceN || 1); n++) {
     const h = rayEnemies(sim, o, d, wallT, skip);
     if (!h) break;
     skip.add(h.e.id); last = h;
     const dist = h.t, fo = W.falloff ? falloff(dist, W.falloff) : 1;
     const p = [o[0] + d[0] * dist, o[1] + d[1] * dist, o[2] + d[2] * dist];
     const knock = (W.knock || 0) / (W.pellets || 1) * (W.pellets > 1 ? 1.6 : 1) * (dist < 6 ? 1.4 : 1);
-    damageEnemy(sim, h.e, W.dmg * fo, { by: P.id, w: W.id, dir: d, knock, up: W.pellets > 1 && dist < 5 ? 0.55 : 0, head: h.head, headMult: W.head * (P.char?.passive?.critMult || 1), p, how: W.id });
+    damageEnemy(sim, h.e, W.dmg * fo, { by: P.id, w: W.id, dir: d, knock, up: W.pellets > 1 && dist < 5 ? 0.55 : 0, head: h.head, headMult: W.head * (P.char?.passive?.critMult || 1), p, how: W.id, ignoreShield: W.noShield });
+    if (W.burn && h.e.alive && !h.e.boss && (P.loadN = (P.loadN || 0) + 1) % W.burn === 0) ignite(sim, h.e, P.id);
     hitE.set(h.e, (hitE.get(h.e) || 0) + 1);
     sim.stats.hits++;
-    if (!W.pierceAll) return [...p, 2];
+    if (!W.pierceAll && n >= (W.pierceN || 1) - 1) return [...p, 2];
   }
   if (wh && W.pierceWalls && Math.min(wh.box.hx, wh.box.hz, wh.box.hy) * 2 <= W.pierceWalls) {
     sim.emit({ t: 'impact', p: [wh.x, wh.y, wh.z], n: [wh.nx, wh.ny, wh.nz], mat: wh.box.mat, w: W.id });
@@ -251,6 +262,20 @@ function fireBeam(sim, P, W, S, dt) {
   P.rec[0] += (sim.rng.next() - 0.5) * 0.002; P.rec[1] += (sim.rng.next() - 0.5) * 0.003;
   if (sim.tick % 3 === 0) sim.emit({ t: 'beam', who: P.id, p: eye, chain, hit: !!best });
   if (sim.tick % 20 === 0) sim.noise(eye, 25, P.id);
+}
+
+// a hand weapon: everything in front of the player, silent, and deadly from behind
+function swing(sim, P, W) {
+  const b = P.body, d = aimDir(b.yaw, b.pitch), eye = [b.p[0], b.p[1] + b.eye, b.p[2]], hit = [];
+  for (const e of sim.enemies) {
+    if (!e.alive || e.spawnT > 0) continue; const q = sim.rewind?.get(e.id) || e.body.p, dx = q[0] - b.p[0], dz = q[2] - b.p[2], dl = Math.hypot(dx, dz) || 0.01; if (dl > W.range + e.body.r || Math.abs(q[1] - b.p[1]) > 2) continue;
+    if (dl > 0.9 && (dx * d[0] + dz * d[2]) / dl / Math.max(0.3, Math.hypot(d[0], d[2])) < W.cone) continue; if (!sim.world.los(eye[0], eye[1], eye[2], q[0], q[1] + e.body.h * 0.6, q[2])) continue;
+    const sneak = !e.aware && !e.boss, dir = [dx / dl, 0, dz / dl]; if (W.breaksShield && e.shieldHp > 0) { e.shieldHp = 0; sim.emit({ t: 'shieldbreak', e: e.id, p: [...e.body.p] }); }
+    damageEnemy(sim, e, W.dmg * (sneak ? W.sneak : 1), { by: P.id, w: W.id, dir, knock: W.knock, up: W.up, melee: true, how: 'melee', p: [q[0], q[1] + e.body.h * 0.65, q[2]] }); hit.push(e.id);
+  }
+  for (const pr of sim.props) { if (pr.dead) continue; const dx = pr.p[0] - b.p[0], dz = pr.p[2] - b.p[2], dl = Math.hypot(dx, dz) || 0.01; if (dl < W.range + pr.r && (dx * d[0] + dz * d[2]) / dl > 0.5) { sim.damageProp(pr, W.dmg * 0.5, P.id); hit.push('p' + pr.id); } }
+  const wh = hit.length ? null : sim.world.raycast(eye[0], eye[1], eye[2], d[0], d[1], d[2], W.range); if (wh) sim.emit({ t: 'impact', p: [wh.x, wh.y, wh.z], n: [wh.nx, wh.ny, wh.nz], mat: wh.box.mat, w: W.id });
+  sim.emit({ t: 'swing', who: P.id, w: W.id, hit: hit.length, wall: wh ? 1 : 0, p: eye, d }); if (wh) sim.noise(eye, 10, P.id, W.id);
 }
 
 function doKick(sim, P) {

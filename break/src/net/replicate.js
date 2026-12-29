@@ -1,5 +1,6 @@
 // State replication: the server turns its Sim into a plain tree of rounded values, sends only what changed
 // since the last update, and the client rebuilds the same tree. Used by server/room.js and net/netsim.js.
+import { applyGear } from '../core/gear.js';
 const q3 = (x) => Math.round(x * 1000) / 1000, q2 = (x) => Math.round(x * 100) / 100;
 const v2 = (a) => [q2(a[0]), q2(a[1]), q2(a[2])];
 
@@ -25,7 +26,7 @@ function encPlayer(P) {
 // the owner's full record, precise enough to replay their unconfirmed inputs on top of it
 const BODY = ['onGround', 'coyote', 'jumpBuf', 'sliding', 'slideT', 'slideCd', 'dashT', 'dash', 'dashRech', 'dashMax', 'airJumps', 'maxAirJumps', 'stepDist', 'airTime', 'speed', 'h', 'wantH', 'eye', 'yaw', 'pitch', 'r', 'landed'];
 const ME = ['hp', 'maxHp', 'alive', 'down', 'downT', 'reviveP', 'respawnT', 'heat', 'invuln', 'shards', 'kills', 'wallT', 'slamming', 'hurtT', 'armor', 'medCd', 'useP'];
-const ARS = ['cur', 'fireT', 'reloadT', 'reloading', 'pumpT', 'spin', 'heat', 'vent', 'charge', 'switchT', 'kickT', 'beamT', 'discOut', 'buffered'];
+const ARS = ['cur', 'fireT', 'reloadT', 'reloading', 'pumpT', 'spin', 'heat', 'vent', 'charge', 'switchT', 'kickT', 'beamT', 'discOut', 'buffered', 'ads'];
 const q5 = (x) => (typeof x === 'number' ? (x === Infinity ? 'inf' : Math.round(x * 1e5) / 1e5) : x ?? null);
 export function encMe(sim, P) {
   const b = P.body, A = P.arsenal, o = { p: b.p.map(q5), v: b.v.map(q5), rec: P.rec.map(q5), held: Object.keys(b.held).filter((k) => b.held[k]).join(), mt: b.mantle ? { a: b.mantle.a.map(q5), b: b.mantle.b.map(q5), t: q5(b.mantle.t) } : null, own: A.owned.join(), ups: [...P.ups].join(), z: P.zip ? [sim.mission.zips.indexOf(P.zip.m), q5(P.zip.s)] : null };
@@ -33,7 +34,8 @@ export function encMe(sim, P) {
   for (const k of ME) o[k] = q5(P[k]);
   for (const k of ARS) o['a_' + k] = q5(A[k]);
   if (P.bag) o.bag = { ...P.bag }; if (P.store) o.store = { ...P.store };
-  for (const w of A.owned) o['w_' + w] = [q5(A.st[w].mag), q5(A.st[w].reserve)];
+  for (const w of A.owned) o['w_' + w] = [q5(A.st[w].mag), q5(A.st[w].reserve), A.st[w].semi ? 1 : 0];
+  if (P.gear) o.gear = JSON.stringify(P.gear); if (P.loot) o.loot = [...P.loot]; if (P.kept) o.kept = P.kept.length;
   for (const k in P.pw) o['p_' + k] = [P.pw[k].owned ? 1 : 0, q2(P.pw[k].cd)];
   return o;
 }
@@ -45,7 +47,8 @@ export function decMe(sim, P, o) {
   for (const k of BODY) if (o['b_' + k] !== null) b[k] = un(o['b_' + k]);
   for (const k of ME) if (o[k] !== null) P[k] = un(o[k]);
   for (const k of ARS) if (o['a_' + k] !== null) A[k] = un(o['a_' + k]);
-  A.owned = o.own.split(','); for (const w of A.owned) { const s = o['w_' + w]; A.st[w].mag = un(s[0]); A.st[w].reserve = un(s[1]); }
+  A.owned = o.own.split(','); for (const w of A.owned) { const s = o['w_' + w]; A.st[w].mag = un(s[0]); A.st[w].reserve = un(s[1]); A.st[w].semi = !!s[2]; }
+  if (o.gear && P.gearKey !== o.gear) { P.gearKey = o.gear; applyGear(sim, P, JSON.parse(o.gear)); } if (o.loot) P.loot = o.loot; P.keptN = o.kept || 0; b.ads = A.ads || 0;
   if (o.bag) P.bag = { ...o.bag }; if (o.store) P.store = { ...o.store };
   P.ups = new Set(o.ups.split(',').filter(Boolean));
   for (const k in P.pw) { const s = o['p_' + k]; if (s) { P.pw[k].owned = !!s[0]; P.pw[k].cd = s[1]; } }

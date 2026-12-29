@@ -1,7 +1,7 @@
 // The wire format shared by the co-op server and the browser. No three.js, no DOM, no Node modules.
 // Everything a client may say about play is an INPUT (buttons, stick, look angles). There is no message for
 // position, damage, ammo, loot, money or mission progress: the server works those out itself.
-export const VERSION = 2;
+export const VERSION = 3;
 export const TICK = 60;            // simulation steps a second (same as single player)
 export const SNAP_EVERY = 3;       // a state update every 3 ticks (20 a second)
 export const INTERP = 0.1;         // other players and enemies are drawn this many seconds in the past
@@ -12,7 +12,7 @@ export const MAX_MSG = 4096;       // largest client message, bytes
 export const LEVELS = ['d1', 'd2', 'd3', 'd4', 'd5', 'night', 'arena', 'scav', 'day'];
 export const CHARS = ['layla', 'salim', 'nour', 'yassin'];
 
-export const BUTTONS = ['jump', 'crouch', 'dash', 'fire', 'alt', 'melee', 'reload', 'use', 'p1', 'p2', 'p3', 'p4', 'next', 'prev', 'heal'];
+export const BUTTONS = ['jump', 'crouch', 'dash', 'fire', 'alt', 'melee', 'reload', 'use', 'p1', 'p2', 'p3', 'p4', 'next', 'prev', 'heal', 'mode'];
 const r = (x, k) => Math.round(x * k) / k;
 
 // one tick of input -> [bits, mx, mz, yaw, pitch, weapon slot or -1]
@@ -37,4 +37,4 @@ export const cleanCode = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]
 export const cleanName = (s) => String(s || '').replace(/[\u0000-\u001f\u007f<>&"'`\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 16);
 
 // Events the local player already saw from their own prediction: the server's copy is dropped for them.
-export const PREDICTED = new Set(['shot', 'reload', 'reloaded', 'shell', 'switch', 'kick', 'empty', 'vent', 'charge', 'jump', 'djump', 'land', 'slide', 'slidejump', 'dash', 'mantle', 'step', 'walljump', 'slamdive', 'zipon', 'zipoff']);
+export const PREDICTED = new Set(['shot', 'reload', 'reloaded', 'shell', 'switch', 'kick', 'empty', 'vent', 'charge', 'jump', 'djump', 'land', 'slide', 'slidejump', 'dash', 'mantle', 'step', 'swing', 'mode', 'walljump', 'slamdive', 'zipon', 'zipoff']);

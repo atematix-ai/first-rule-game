@@ -1,4 +1,5 @@
 import { cleanLoop, settle } from '../core/daynight.js';
+import { act } from '../core/gear.js';
 // Progress kept in the browser (localStorage): which districts are open, the best run of each, the ending
 // reached. Nothing personal is stored. ?unlock in the address opens every district (for testing).
 const KEY = 'firstrule2_save';
@@ -55,6 +56,6 @@ export function heard(id) { const s = load(); if (!s.heard.includes(id)) { s.hea
 export function stage(s = load()) { return ORDER.filter((d) => s.done[d]).length; }
 export function next(s = load()) { if (!Object.keys(s.done).length) return 'd1'; return s.last && s.open.includes(s.last) ? s.last : s.open[s.open.length - 1] || 'd1'; }
 // ---- the survival loop (day/night): kept beside the story, changed only when a run ends
-const guns = (D) => D.weapons.list.map((w) => w.id);
-export function loop(D) { return cleanLoop(load().loop, guns(D)); }
-export function settleLoop(D, kit, r) { const s = load(), q = settle(D, cleanLoop(s.loop, guns(D)), kit, r); s.loop = q.loop; save(s); return q; }
+export function loop(D) { return cleanLoop(load().loop, D); }
+export function gearAct(D, a) { const s = load(), q = act(D, cleanLoop(s.loop, D), s.bank, a); if (q.ok) { s.loop = q.loop; s.bank = q.bank; save(s); } return q; }
+export function settleLoop(D, kit, r) { const s = load(), q = settle(D, cleanLoop(s.loop, D), kit, r); s.loop = q.loop; save(s); return q; }
