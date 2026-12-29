@@ -37,6 +37,7 @@ export const wuv = Fn(() => {
 
 const N3 = (s) => positionWorld.mul(s);
 import { defineUp } from './upgrades.js';
+import { addPhoto, PHOTO_NAMES } from './photo.js';
 
 // ---- Upgrade 1: procedural noise at three sizes (switch 'noise') -----------------------------------------
 // Broad patches (~7 m), medium variation (~1 m) and fine grain (~4 cm), all in world metres so every surface
@@ -496,6 +497,8 @@ const BUILD = {
     return m;
   },
 };
+// upgrade 22: photographed surfaces, laid inside the recipes so walls with windows (brickwin, plasterwin) get them too
+for (const n of PHOTO_NAMES) { const f = BUILD[n]; BUILD[n] = () => addPhoto(f(), n); }
 
 const cache = {};
 // upgrade 7: the floor-type surfaces that can be flat and shiny (water reflects a little less straight on)

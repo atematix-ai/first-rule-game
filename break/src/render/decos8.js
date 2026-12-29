@@ -19,6 +19,25 @@ export const DECO8 = {
     for (let i = 0; i < Math.min(6, n + 2); i++) { const y = 0.9 + (i % 3) * 0.6, x = i < 3 ? -0.62 : 0.62; K.box(0.55, 0.07, 0.05, x, y, 0.12, 'paintm', '#2a2e32'); K.cyl(0.013, 0.013, 0.42, 8, x + 0.46, y + 0.015, 0.12, 'paintm', '#1a1c1e', 0, 0, Math.PI / 2); K.box(0.26, 0.12, 0.045, x - 0.38, y - 0.03, 0.12, 'wood', i % 2 ? '#6a4024' : '#2c2f2c'); K.box(0.05, 0.16, 0.04, x + 0.02, y - 0.1, 0.12, 'paintm', '#1e2124'); }
     for (let i = 0; i < n; i++) K.box(0.42, 0.26, 0.3, -0.95 + i * 0.5, 0.13, 0.28, 'paintm', i % 2 ? '#4a5038' : '#3e4a42');
   },
+  // the storeroom's shelves along the wall: they hold what the stash holds (o.g = goods), and empty as it is spent
+  store(K, o) {
+    const g = o.g || {}, fill = (k, per, max) => Math.min(max, Math.ceil((g[k] || 0) / per));
+    for (const x of [-1.9, -0.63, 0.63, 1.9]) for (const z of [-0.3, 0.3]) K.box(0.05, 2, 0.05, x, 1, z, 'paintm', '#3a4246');
+    for (const y of [0.12, 0.78, 1.42]) K.box(3.9, 0.04, 0.7, 0, y, 0, 'wood', WD);
+    for (let i = 0, n = fill('scrap', 6, 8); i < n; i++) { const x = -1.68 + (i % 4) * 0.27, y = i < 4 ? 0.28 : 0.93; K.box(0.24, 0.26, 0.5, x, y, 0.02, 'crate', i % 2 ? '#8a6a44' : '#7a5a38'); K.seg([x - 0.06, y + 0.1, 0.1], [x + 0.08, y + 0.26, -0.1], 0.018, 'metal', '#7a7672'); }
+    for (let i = 0, n = fill('parts', 2, 8); i < n; i++) { const x = -0.44 + (i % 4) * 0.29, y = i < 4 ? 0.26 : 0.92; K.box(0.25, 0.22, 0.46, x, y, 0, 'paintm', '#4a5a66'); K.cyl(0.07, 0.07, 0.03, 10, x, y + 0.125, 0.06, 'metal', '#a8a49a'); }
+    for (let i = 0, n = fill('food', 1, 14); i < n; i++) K.cyl(0.055, 0.055, 0.13, 10, 0.78 + (i % 7) * 0.16, i < 7 ? 0.21 : 0.87, 0.12, 'metal', ['#a8402e', '#c89a3a', '#4a7a4a'][i % 3]);
+    for (let i = 0, n = fill('med', 1, 6); i < n; i++) { const x = -1.66 + i * 0.3; K.box(0.24, 0.17, 0.3, x, 1.53, 0.08, 'paint', '#dfe2dc'); K.box(0.1, 0.03, 0.006, x, 1.53, 0.234, 'paint', '#b02a20'); K.box(0.03, 0.1, 0.006, x, 1.53, 0.235, 'paint', '#b02a20'); }
+    for (let i = 0, n = fill('armor', 1, 6); i < n; i++) K.box(0.36, 0.42, 0.05, 0.5 + i * 0.2, 1.66, 0, 'paintm', '#3e4a42', 0.18);
+  },
+  // a banner for an ending this team has lived: the same cloth, a different sign and colour
+  endbanner(K, o) {
+    const c = { mine: ['#3a1450', '#ff5a4a'], free: ['#4a4238', '#f0ece0'], together: ['#1e4a52', '#ffc860'] }[o.id] || ['#444', '#ddd'];
+    K.seg([-0.8, 0, 0.08], [0.8, 0, 0.08], 0.03, 'gold', '#a07a30'); K.box(1.36, 2.7, 0.03, 0, -1.4, 0.08, 'velvet', c[0]); K.box(1.36, 0.08, 0.035, 0, -2.7, 0.08, 'gold', '#a07a30');
+    if (o.id === 'mine') { for (let i = 0; i < 3; i++) K.box(0.13, 0.36 + (i === 1 ? 0.16 : 0), 0.02, -0.3 + i * 0.3, -1.12, 0.105, 'paint', c[1]); K.box(0.78, 0.15, 0.02, 0, -1.42, 0.105, 'paint', c[1]); }
+    else if (o.id === 'free') { K.box(0.36, 0.13, 0.02, -0.28, -1.2, 0.105, 'paint', c[1], 0, 0, 0.5); K.box(0.36, 0.13, 0.02, 0.28, -1.36, 0.105, 'paint', c[1], 0, 0, 0.5); }
+    else for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + Math.PI / 2; K.ball(0.1, Math.cos(a) * 0.36, -1.3 + Math.sin(a) * 0.36, 0.1, 'paint', c[1], 12); }
+  },
   // a radio desk: sets, dials, cables to an aerial; more sets and a map of lights as it grows
   radiodesk(K, o) {
     const n = o.lv || 0; K.box(2.2, 0.06, 0.8, 0, 0.75, 0, 'wood', WD); for (const x of [-1, 1]) K.box(0.08, 0.75, 0.7, x, 0.37, 0, 'wood', '#3a2618');

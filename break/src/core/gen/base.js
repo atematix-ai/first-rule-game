@@ -67,6 +67,9 @@ export function b_hall(A, sp, rng) {
   A.deco('stall', 10.4, 0, -3.2, { yaw: -PI / 2, lv: HQ.stall }); A.box(10.1, 0.5, -3.2, 0.9, 1, 2.7, 'inv', { see: 1 }); use('stall', 8.8, 0, -3.2, 'ركن التاجر'); A.light(9.8, 2.2, -3.2, 0xffb868, HQ.stall ? 6 : 3, 5);
   A.deco('radiodesk', -8, 1.1, -d + 2.2, { yaw: 0, lv: HQ.radio }); A.box(-8, 1.6, -d + 2.2, 2.2, 1, 0.8, 'inv', { see: 1 }); use('radio', -8, 1.1, -d + 3.5, 'غرفة الراديو'); A.light(-8, 3, -d + 3, 0xffc890, HQ.radio ? 6 : 3, 6);
   A.deco('forge', 8, 1.1, -d + 2, { yaw: 0, lv: HQ.forge }); A.box(8, 1.5, -d + 2, 1.2, 0.8, 0.8, 'inv', { see: 1 }); if (HQ.forge) A.box(6.6, 2, -d + 1.8, 1.2, 1.8, 0.9, 'inv', { see: 1 }); use('forge', 8, 1.1, -d + 3.5, 'الورشة'); A.light(7, 2.6, -d + 3, 0xff9050, HQ.forge ? 9 : 3, 6);
+  // the storeroom shelves by the left wall show what is in the stash; the endings already lived hang on the right wall
+  A.deco('store', -hw + 0.75, 0, -18.4, { yaw: PI / 2, g: sp.hq?.goods }); A.box(-hw + 0.7, 1, -18.4, 0.8, 2, 4, 'inv', { see: 1 }); use('store', -hw + 1.8, 0, -18.4, 'المخزن: موارد الفريق'); A.light(-hw + 1.6, 2.7, -18.4, 0xffd8a0, 4, 5);
+  (sp.hq?.ends || []).forEach((id, i) => A.deco('endbanner', hw - 0.12, 7.6, -17 - i * 3.2, { yaw: -PI / 2, id }));
   // stools where people sit round the lamp, and boards over the threshold
   for (const [x, z] of [[5, -7.5], [7.4, -4.6], [8.6, -7.4]]) A.deco('box', x, 0.21, z, { w: 0.46, h: 0.42, d: 0.42, col: '#6a4a30', mat: 'crate', yaw: x });
   A.deco('box', 0, 0.006, -1.6, { w: 23.8, h: 0.012, d: 3.3, col: '#4a3222', mat: 'wood' });

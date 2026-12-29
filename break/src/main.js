@@ -1,6 +1,7 @@
 // Boot + game loop. Fixed 60 Hz simulation, render every frame with interpolation.
 // The title screen is live: a bot fights in the arena behind the menu (no static images).
 import { Gfx, THREE, FX as PFX } from './render/gfx.js';
+import { setPhotoQuality, photosReady } from './render/photo.js';
 import { loadData, browserReader } from './core/data.js';
 import { Sim } from './core/sim.js';
 import { Bot } from './core/bot.js';
@@ -397,6 +398,7 @@ class Game {
 async function boot() {
   progress(0.1);
   const gfx = G.gfx = await new Gfx().init(document.getElementById('c'), qs.get('q') || localStorage.getItem('q') || 'auto');
+  setPhotoQuality(gfx.qName === 'low');
   progress(0.3);
   const data = G.data = await loadData(browserReader());
   addFits(data.ranks.fits); gfx.fovBase = +kept('fov', gfx.fovBase); gfx.updateFov();
@@ -496,11 +498,11 @@ async function boot() {
   const resume = () => { menu.hideAll(); input.lock(); game.paused = false; };
   tree.onClose = () => { if (tree.src !== SAVE && G.coop) { G.coop.show(' '); return; } if (game && !game.o.attract && !game.ended) resume(); else menu.title(); };
   tree.onBuy = () => audio.play('reward', null, { vol: 0.5 });
-  const baseOpts = () => ({ level: 'base', hq: { ...SAVE.loop(data).hq, done: SAVE.stage() }, people: SAVE.loop(data).people, day0: SAVE.loop(data).day, lost: SAVE.load().lost, char: SAVE.load().char || 'layla', baseActions: {
+  const baseOpts = () => ({ level: 'base', hq: { ...SAVE.loop(data).hq, done: SAVE.stage(), goods: { ...SAVE.loop(data).stash }, ends: [...SAVE.load().endings] }, people: SAVE.loop(data).people, day0: SAVE.loop(data).day, lost: SAVE.load().lost, char: SAVE.load().char || 'layla', baseActions: {
     screen: () => { pauseFor(); menu.inBase = true; menu.refresh(); menu.title(); },
     bench: () => { pauseFor(); tree.show(); },
     map: () => { pauseFor(); G.loop.show(); }, board: () => { pauseFor(); G.loop.show(); },
-    ...Object.fromEntries([['clinic', 'hq'], ['radio', 'hq'], ['forge', 'work'], ['stall', 'shop'], ['rack', 'store']].map(([id, tab]) => [id, () => openGear(tab)])),
+    ...Object.fromEntries([['clinic', 'hq'], ['radio', 'hq'], ['forge', 'work'], ['stall', 'shop'], ['rack', 'store'], ['store', 'store']].map(([id, tab]) => [id, () => openGear(tab)])),
     door: () => { const n = SAVE.pendingNight(); if (n) menu.onPlay({ level: 'night', night: n, stage: n }); },
   }, baseLabel: (m) => { if (m.id !== 'door') return m.label; const n = SAVE.pendingNight(); return n ? `الباب: الليلة ${n} — «${SAVE.NIGHTS[n].name}» تبدأ` : null; } });
   // a station's screen inside the base; when a station was built the hall is rebuilt around the player
@@ -581,6 +583,7 @@ async function boot() {
   G.advance = async (sec, fdt = 1 / 30) => { for (let t = 0; t < sec; t += fdt) game.frame(fdt); gfx.frameDt = sec; gfx.render(); return gfx.stats(); };
   G.shot = async () => G.gfx.capture();
   // tools: stage scenes for screenshots / tests
+  G.photosReady = photosReady;
   G.dbg = {
     spawn: async (type, dist = 6, ang = 0, o = {}) => { const { spawnEnemy } = await import('./core/enemies.js'); const S = game.sim, P = S.player(game.pid), y = P.body.yaw + ang; const e = spawnEnemy(S, type, [P.body.p[0] - Math.sin(y) * dist, P.body.p[1], P.body.p[2] - Math.cos(y) * dist], { instant: true, aware: o.aware ?? true, yaw: P.body.yaw + Math.PI }); return e.id; },
     clear: () => { game.sim.enemies.length = 0; if (game.sim.director) { game.sim.director.queue = []; game.sim.director.state = 'rest'; game.sim.director.t = 999; } },

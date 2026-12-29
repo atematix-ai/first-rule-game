@@ -6,6 +6,11 @@ const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, cls, html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; return e; };
 const KEYS = { burn: 'Q', silence: 'E', float: 'Z', mirror: 'X' };
 
+// the death screen: causes that are not an enemy's own blow, and a tip per enemy
+const DEATH = { rule: ['قاعدة الحيّ', 'راقب شريط القاعدة أعلى الشاشة، وتصرّف قبل أن يمتلئ.'], fall: ['السقوط', 'القفزة في الهواء والاندفاع يعيدانك إلى الحافة.'], reflect: ['ضربتك المرتدّة', 'الرصاص يرتدّ عن القشرة، أمّا القواعد المسروقة فلا ترتدّ.'],
+  water: ['موجة البحر', 'اصعد إلى مكان عالٍ قبل أن تصل.'], fire: ['النار', 'ابتعد عن اللهب، ولا تعبره إلا مندفعًا.'], wave: ['الموجة', 'اقفز لحظة وصولها إليك.'], glass: ['مطر الزجاج', 'اخرج من الدائرة قبل أن تكتمل.'], hand: ['يد الساعة', 'اقفز فوقها أو اسبقها.'] };
+const DTIP = { runner: 'اضربه قبل أن يصل، أو اركله حين يقترب.', gunner: 'اكسر خط نظره بساتر، ثم التفّ عليه.', shield: 'الركل يفتح درعه، وظهره مكشوف.', sniper: 'تحرّك حين ترى خطه الضوئي.', grenadier: 'لا تبقَ في مكان واحد، فقذائفه بطيئة.', wasp: 'اندفع جانبًا حين تنقضّ.', brute: 'اقفز فوق ضربته الأرضية.',
+  caller: 'ابدأ به: هو من يستدعي الباقين.', phantom: 'لا تُدر ظهرك له: ينتقل خلفك حين لا تنظر إليه.', crawler: 'انظر إلى الأرض، وأبقِه بعيدًا.', twin: 'ضربتك الأولى ترتدّ عليك ثم تنكسر قشرته، فابدأ بطلقة ضعيفة.', guard: 'الحرّاس يتناوبون: التفّ وهم يعبّئون.', warden: 'له أربع طلقات ثم يختبئ ليعبّئ.', medic: 'أسقط المسعف أولًا.' };
 export class Hud {
   constructor(root, sim, pid, data) {
     this.sim = sim; this.pid = pid; this.D = data; this.root = root;
@@ -34,6 +39,7 @@ export class Hud {
         <div class="cine" id="cine"><div class="bar t"></div><div class="bar b"></div><div class="ct"><b></b><small></small></div><div class="skip">للتخطي: مسافة أو A</div></div>
         <div class="end" id="end"></div>
         <div class="fade" id="fade"></div>
+        <div class="death" id="death"><b>انكسرت</b><span></span><p></p><i><u></u></i></div>
       </div>`;
     this.e = { rb: $('#rb'), xh: $('#xh'), hm: $('#hm'), dmg: $('#dmg'), wave: $('#wave'), obj: $('#obj'), msg: $('#msg'), warn: $('#warn'), hpf: $('#hpf'), hpg: $('#hpg'), hpt: $('#hpt'), wname: $('#wname'), mag: $('#mag'), res: $('#res'), powers: $('#powers'), rulec: $('#rulec'), shards: $('#shards'), feed: $('#feed'), down: $('#downmsg'), fade: $('#fade') };
     this.pw = {};
@@ -50,12 +56,22 @@ export class Hud {
   flash(text, t = 2.2) { this.message(text, t); }
   ruleCard(name) { this.message('<small>القاعدة تغيّرت</small><br>' + name, 2.6, 'big'); this.e.rb.classList.remove('flash'); void this.e.rb.offsetWidth; this.e.rb.classList.add('flash'); }
   message(html, t = 2.2, cls = '') { const m = this.e.msg; m.innerHTML = html; m.className = 'msg on ' + cls; this.msgT = t; }
+  // what broke you, one thing to try, and the time until you are back
+  deathScreen() {
+    const h = this.lastHit, d = $('#death'); let by = DEATH[h?.how]?.[0], tip = DEATH[h?.how]?.[1];
+    if (!by && h?.from) { // the nearest enemy to where the blow came from
+      let best = null, bd = 16; for (const e of this.sim.enemies) { const q = e.body.p, k = (q[0] - h.from[0]) ** 2 + (q[1] - h.from[1]) ** 2 + (q[2] - h.from[2]) ** 2; if (k < bd) { bd = k; best = e; } }
+      if (best) { by = best.def?.name || 'الزعيم'; tip = DTIP[best.type]; }
+    }
+    d.children[1].textContent = by ? `أسقطك: ${by}` : ''; d.children[2].textContent = tip || 'لا تقف مكانك: الاندفاع يفلتك من أغلب الضربات.';
+    d.querySelector('u').style.animationDuration = this.D.balance.player.respawnTime + 's'; d.className = 'death'; void d.offsetWidth; d.className = 'death on';
+  }
   onEvent(ev) {
     const me = ev.who === this.pid || ev.by === this.pid;
     switch (ev.t) {
       case 'hit': if (ev.who === this.pid && ev.how !== 'burn') { this.hmT = 0.12; this.e.hm.className = 'hm on' + (ev.kill ? ' kill' : '') + (ev.head ? ' head' : ''); } break;
       case 'kill': if (ev.by === this.pid) { this.hmT = 0.25; this.e.hm.className = 'hm on kill'; this.streak++; this.streakT = 2.5; if (this.streak >= 3) this.feed(`تحطيم ×${this.streak}`); } break;
-      case 'pdmg': if (ev.who === this.pid) this.damageArc(ev.from); break;
+      case 'pdmg': if (ev.who === this.pid) { this.damageArc(ev.from); this.lastHit = ev; } break;
       case 'wave': this.e.wave.textContent = `الموجة ${ev.n}`; this.message(`<b>الموجة ${ev.n}</b>`, 1.6, 'big'); break;
       case 'waveclear': this.message('انتهت الموجة — التقط أنفاسك', 2); break;
       case 'reward': { const W = this.sim.W[ev.what], P = this.D.powers.list.find((p) => p.id === ev.what); const name = W?.name || P?.name || ({ dash3: 'اندفاع ثالث', djump: 'قفزة في الهواء', reloadkill: 'التعبئة بالقتل' })[ev.what] || ev.what; this.message(`<small>${P ? 'قاعدة مسروقة' : 'مكافأة'}</small><b>${name}</b>${P ? `<small>اضغط ${KEYS[P.id]}: ${P.feel || ''}</small>` : W ? `<small>${W.feel || ''}</small>` : ''}`, 4.5, 'reward'); break; }
@@ -63,8 +79,8 @@ export class Hud {
       case 'rulewarn': if (ev.who === this.pid) this.warnT = 1.5; break;
       case 'pdown': if (ev.who === this.pid) this.e.down.textContent = 'سقطت — يستطيع رفيقك أن ينعشك'; break;
       case 'revive': if (ev.who === this.pid) this.e.down.textContent = ''; break;
-      case 'pdeath': if (ev.who === this.pid) { this.e.fade.className = 'fade on'; this.message('<b>انكسرت</b><small>تعود حالًا…</small>', 2.4, 'big dead'); } break;
-      case 'prespawn': if (ev.who === this.pid) { this.e.fade.className = 'fade'; this.e.down.textContent = ''; } break;
+      case 'pdeath': if (ev.who === this.pid) { this.e.fade.className = 'fade on'; this.deathScreen(); } break;
+      case 'prespawn': if (ev.who === this.pid) { this.e.fade.className = 'fade'; this.e.down.textContent = ''; $('#death').className = 'death'; } break;
       case 'nomed': if (me) this.feed('لا ضمادات معك'); break;
       case 'platebreak': if (me) this.feed('انكسر لوح الدرع'); break;
       case 'nopower': if (ev.who === this.pid) this.feed('لم تسرق هذه القاعدة بعد'); break;

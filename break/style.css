@@ -305,3 +305,12 @@ body:has(.end.on) :is(.nightp,.scavp,.kitp){display:none}
 #touch .stk{position:absolute;width:28vmin;height:28vmin;margin:-14vmin 0 0 -14vmin;border-radius:50%;border:1.5px solid #fff5;background:#0a0d1040;opacity:0}#touch .stk.on{opacity:1}#touch .stk i{position:absolute;inset:32%;border-radius:50%;background:#f4ead8a0}
 #touch p{display:none;position:absolute;inset:0;margin:0;place-content:center;background:#05070ad0;font-size:24px;text-align:center}@media(orientation:portrait){#touch p{display:grid}}
 body.touch .hp{bottom:auto;top:62px;right:auto;left:22px;font-size:20px}body.touch .hpbar{width:130px;height:8px}body.touch .shards{top:18px;left:22px}body.touch .ammo{bottom:14px;left:18px}body.touch .powers{bottom:12px;left:34%}body.touch .pw{width:46px;height:46px}body.touch .pw kbd{display:none}body.touch .cxp{top:92px}body.touch .rb{top:92px}body.touch .sub{bottom:76px;width:min(480px,46vw);left:40%;font-size:14px}body.touch .top{top:54px}body.touch .prompt{bottom:35vmin}body.touch .menu{touch-action:pan-y;overflow:auto;justify-content:safe center}body.touch .kitp{bottom:78px}
+
+/* the death screen: over the dimmed view while the respawn timer runs */
+.death{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:0 24px}
+.death.on{display:flex;animation:deathin .35s ease-out}
+.death b{font:400 clamp(44px,7vw,84px)/1.1 var(--fd,'Rakkas'),serif;color:var(--hot)}
+.death span{font-size:20px;color:#fff}.death p{margin:0;max-width:34em;font-size:16px;color:#d8d4cc}
+.death i{display:block;width:220px;height:4px;margin-top:8px;background:#fff3;border-radius:2px;overflow:hidden}
+.death u{display:block;height:100%;background:var(--hot);transform-origin:right;animation:deathbar 2.5s linear both}
+@keyframes deathin{from{opacity:0;transform:scale(1.04)}}@keyframes deathbar{from{transform:scaleX(0)}}
