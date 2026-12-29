@@ -20,7 +20,7 @@ export class Replica {
     this.D = data; this.S = S; this.pid = S.pid; this.seed = S.seed;
     const sim = this.sim = new Sim(data, { seed: S.seed, level: S.level, night: S.night, stage: S.stage, difficulty: S.diff, day: S.day, place: S.place, quest: S.quest });
     this.base = baseline(sim); sim.drainEvents(); sim.net = this;
-    for (const p of S.players) sim.addPlayer(p.id, p.char);
+    for (const p of S.players) { sim.addPlayer(p.id, p.char); if (p.fit) sim.player(p.id).fit = p.fit; }
     if (sim.night) sim.night.structs = [];
     if (sim.scav) sim.enemies.length = 0; // the server says who walks the streets
     sim.drainEvents();

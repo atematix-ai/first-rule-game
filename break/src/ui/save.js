@@ -24,6 +24,11 @@ export function load() {
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('unlock')) s.open = [...ORDER];
   return s;
 }
+// a new game: the old record is set aside, never erased; the two can be swapped back
+const OLD = KEY + '_old';
+export function hasOld() { try { return !!localStorage.getItem(OLD); } catch { return false; } }
+export function newGame() { try { localStorage.setItem(OLD, localStorage.getItem(KEY) || '{}'); localStorage.removeItem(KEY); } catch { } }
+export function swapOld() { try { const a = localStorage.getItem(KEY), b = localStorage.getItem(OLD); if (!b) return; localStorage.setItem(KEY, b); if (a) localStorage.setItem(OLD, a); else localStorage.removeItem(OLD); } catch { } }
 export function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { } }
 // a district finished: open the next one, keep the best time
 export function finish(level, st) {

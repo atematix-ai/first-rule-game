@@ -1,0 +1,17 @@
+{
+ "_doc": "رتب اللاعب من خبرته، والأزياء وما يفتحها. need: rank رقم الرتبة، day أعلى نهار صمدته، done أحياء مكتملة، end أي نهاية.",
+ "ranks": [
+  { "xp": 0, "name": "هارب" }, { "xp": 150, "name": "باحث" }, { "xp": 400, "name": "حارس الباب" }, { "xp": 800, "name": "دليل الحي" }, { "xp": 1400, "name": "كاسر" },
+  { "xp": 2200, "name": "كاسر القواعد" }, { "xp": 3400, "name": "قائد السينما" }, { "xp": 5000, "name": "ظلّ المدينة" }, { "xp": 8000, "name": "من لا يتوقف" }, { "xp": 12000, "name": "القاعدة الأولى" }
+ ],
+ "fits": [
+  { "id": "own", "name": "ثيابه", "need": {} },
+  { "id": "night", "name": "الليل", "need": { "rank": 1 }, "jacket": "#1c2228", "pants": "#15181c", "accent": "#7fd8ff" },
+  { "id": "market", "name": "السوق", "need": { "done": 1 }, "jacket": "#7a3a1c", "pants": "#2e2620", "accent": "#ffc65a" },
+  { "id": "port", "name": "البحّار", "need": { "done": 3 }, "jacket": "#24445c", "pants": "#d0c8b4", "accent": "#ffffff" },
+  { "id": "guard", "name": "زيّ الحرّاس", "need": { "rank": 4 }, "jacket": "#2e343a", "pants": "#262b30", "accent": "#ff3b2f" },
+  { "id": "snow", "name": "الخزف", "need": { "day": 10 }, "jacket": "#d8d6cc", "pants": "#a8a8a2", "accent": "#ff5a2e" },
+  { "id": "free", "name": "بلا قواعد", "need": { "end": 1 }, "jacket": "#6a1a4a", "pants": "#201820", "accent": "#ff6a8a" },
+  { "id": "gold", "name": "ليلة الافتتاح", "need": { "rank": 7 }, "jacket": "#6a4e14", "pants": "#17140e", "accent": "#ffd87a" }
+ ]
+}

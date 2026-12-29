@@ -121,6 +121,24 @@ const R = {
   amb_port: () => { const x = bp(noise(4, 99, 0), 400, 0.4); for (let k = 0; k < 2; k++) mixIn(x, formant(0.5, 1400, 1700, [[1800, 1], [2600, 0.5]], 7, 0.1), 0.12, Math.floor((0.7 + k * 2) * SR)); return norm(x, 0.55); },
   amb_tower: () => { const x = lp(noise(4, 99, 0), 900); mixIn(x, sweep(4, 120, 120, 4), 0.12); mixIn(x, sweep(4, 240.5, 240.5, 4), 0.06); return norm(x, 0.4); },
   amb_core: () => { const x = buf(4); for (const f of [55, 82.4, 110.3]) mixIn(x, sweep(4, f, f * 1.01, 4), 0.25); mixIn(x, lp(noise(4, 99, 0), 300), 0.4); return norm(x, 0.5); },
+  // what the floor is made of
+  step_metal: () => norm(mixIn(mixIn(sweep(0.09, 160, 70, 0.02), bells(0.18, [[610, 0.6, 0.05], [1130, 0.35, 0.035], [1890, 0.2, 0.02]]), 0.7), hp(noise(0.03, 0.006), 2200), 0.3), 0.34),
+  step_wood: () => norm(mixIn(mixIn(sweep(0.12, 190, 85, 0.03), bells(0.1, [[240, 0.7, 0.03], [420, 0.4, 0.02]]), 0.7), lp(noise(0.05, 0.01), 1500), 0.4), 0.36),
+  step_tile: () => norm(mixIn(mixIn(sweep(0.06, 130, 60, 0.018), hp(noise(0.02, 0.004), 2600), 0.6), bells(0.05, [2100, 3300], 0.008), 0.2), 0.32),
+  step_dirt: () => { const x = lp(noise(0.14, 0.035, 0.012), 1800); mixIn(x, sweep(0.08, 95, 50, 0.025), 0.6); for (let k = 0; k < 5; k++) mixIn(x, hp(noise(0.015, 0.004), 2500), 0.12, Math.floor(Math.random() * 0.09 * SR)); return norm(x, 0.32); },
+  step_soft: () => norm(mixIn(lp(noise(0.1, 0.03, 0.01), 600), sweep(0.08, 80, 45, 0.025), 0.6), 0.24),
+  step_wet: () => { const x = sweep(0.2, 110, 50, 0.02); mixIn(x, bp(noise(0.16, 0.045, 0.01), 2600, 0.7), 0.7); for (let k = 0; k < 3; k++) mixIn(x, sweep(0.05, 900 + Math.random() * 500, 1900, 0.015), 0.1, Math.floor((0.03 + Math.random() * 0.1) * SR)); return norm(x, 0.34); },
+  // far away: only the low part arrives, smeared by the streets
+  far_shots: () => { const x = buf(3.4); let t = 0.05; for (let g = 0; g < 2 + Math.random() * 2; g++) { for (let k = 0; k < 3 + Math.random() * 5; k++) { mixIn(x, lp(noise(0.3, 0.05), 700), 0.6 + Math.random() * 0.4, Math.floor(t * SR)); t += 0.1; } t += 0.35 + Math.random() * 0.4; } const y = lp(x.slice(), 420); mixIn(x, y, 0.6, Math.floor(0.19 * SR)); mixIn(x, y, 0.4, Math.floor(0.42 * SR)); return norm(lp(x, 800), 0.6); },
+  far_boom: () => { const x = lp(noise(3, 0.7, 0.03), 160); mixIn(x, sweep(1.2, 60, 28, 0.4), 0.8); mixIn(x, x.slice(), 0.4, Math.floor(0.5 * SR)); return norm(lp(x, 260), 0.8); },
+  amb_hall: () => { const x = lp(noise(8, 99, 0), 220); for (let i = 0; i < x.length; i++) x[i] *= 1.2; for (let k = 0; k < 150; k++) mixIn(x, hp(noise(0.008, 0.002), 1800), 0.05, Math.floor(k * 0.0525 * SR)); for (let k = 0; k < 26; k++) mixIn(x, bp(noise(0.02, 0.005), 1400 + Math.random() * 1800, 1), 0.3, Math.floor(Math.random() * 7.8 * SR)); for (let k = 0; k < 9; k++) mixIn(x, lp(formant(0.25 + Math.random() * 0.3, 110 + Math.random() * 90, 100, [[500, 1], [900, 0.5]], 4, 0.05), 700), 0.07, Math.floor(Math.random() * 7.3 * SR)); return norm(loopify(x), 0.45); },
+  amb_street: () => { const x = bp(noise(8, 99, 0), 420, 0.4); for (let i = 0; i < x.length; i++) x[i] *= 0.55 + 0.45 * Math.sin(i / SR * 0.8) * Math.sin(i / SR * 0.31); for (let k = 0; k < 3; k++) mixIn(x, sweep(1.1, 330 + k * 70, 290, 0.4, 'sine', 0.3), 0.05, Math.floor(Math.random() * 6 * SR)); mixIn(x, sweep(8, 50, 50, 8), 0.06); return norm(loopify(x), 0.45); },
+  amb_square: () => { const x = lp(noise(8, 99, 0), 520); for (let i = 0; i < x.length; i++) x[i] *= 0.7 + 0.3 * Math.sin(i / SR * 0.6); for (let k = 0; k < 10; k++) mixIn(x, sweep(0.09, 2600 + Math.random() * 1200, 3400, 0.04, 'sine', 0.01), 0.06, Math.floor(Math.random() * 7.7 * SR)); return norm(loopify(x), 0.4); },
+  vox1: () => norm(formant(0.15, 150, 142, [[620, 1], [1150, 0.6], [2500, 0.2]], 4, 0.02), 0.6),
+  vox2: () => norm(formant(0.13, 158, 146, [[420, 1], [1900, 0.5], [2600, 0.2]], 4, 0.02), 0.6),
+  vox3: () => norm(formant(0.18, 146, 128, [[480, 1], [860, 0.7], [2400, 0.15]], 4, 0.02), 0.6),
+  sting_win: () => { const x = buf(3); [0, 4, 7, 12].forEach((s, i) => mixIn(x, bells(2.4, [[146.83 * 2 ** (s / 12), 1, 0.9], [293.66 * 2 ** (s / 12), 0.5, 0.6]]), 0.5, Math.floor(i * 0.16 * SR))); mixIn(x, sweep(0.5, 150, 60, 0.18), 0.8); return norm(x, 0.7); },
+  sting_lose: () => { const x = buf(3); [[0, 0], [-1, 0.45], [-4, 0.95]].forEach(([s, t]) => mixIn(x, bells(2, [[146.83 * 2 ** (s / 12), 1, 0.8], [73.4 * 2 ** (s / 12), 0.8, 1]]), 0.6, Math.floor(t * SR))); mixIn(x, sweep(1, 80, 30, 0.4), 0.7); return norm(x, 0.7); },
   // music hits
   m_doum: () => norm(mixIn(sweep(0.5, 150, 70, 0.18), lp(noise(0.05, 0.01), 500), 0.3), 0.9),
   m_tek: () => norm(mixIn(bp(noise(0.08, 0.02), 3500, 1.5), bells(0.08, [1900, 2700], 0.02), 0.6), 0.6),
@@ -145,9 +163,10 @@ export const STYLES = {
   d4: { name: 'البرج: إلكتروني، كرد', bpm: 122, mode: 'kurd', root: 138.59, n: 16, perc: { 0: 'm_ka', 4: 'm_ka', 8: 'm_ka', 12: 'm_ka', 14: 'm_tek' }, arp: 1, pluck: 'sine', kicks: [0, 4, 8, 12], snares: [4, 12], chords: [[0, 2], [5, 0], [3, 5], [4, 6]], pad: 0.05 },
   d5: { name: 'النظام: سباعي، صبا', bpm: 98, mode: 'saba', root: 123.47, n: 14, perc: { 0: 'm_doum', 4: 'm_tek', 7: 'm_doum', 10: 'm_tek', 12: 'm_tek' }, glitch: 1, arp: 1, pluck: 'sawtooth', kicks: [0, 7], snares: [4, 10], chords: [[0, 3], [1, 4], [2, 5], [0, 3]], pad: 0.08 },
   base: { name: 'المقر: هادئ، بياتي', bpm: 90, mode: 'bayati', root: 146.83, n: 16, perc: { 0: 'm_doum', 6: 'm_tek', 8: 'm_tek', 12: 'm_doum' }, pluck: 'triangle', kicks: [0, 8], snares: [4, 12], chords: [[0, 4], [3, 6], [2, 4], [0, 4]], pad: 0.07 },
+  scav: { name: 'المدينة ليلًا: بطيء، كرد', bpm: 72, mode: 'kurd', root: 123.47, n: 16, perc: { 0: 'm_doum', 10: 'm_ka' }, pluck: 'sine', kicks: [0, 6, 8], snares: [4, 12], chords: [[0, 4], [5, 2], [3, 0], [1, 5]], pad: 0.075, padType: 'triangle' },
   night: { name: 'الليل: حجاز سريع', bpm: 112, mode: 'hijaz', root: 138.59, n: 16, perc: { 0: 'm_doum', 3: 'm_tek', 6: 'm_doum', 8: 'm_doum', 11: 'm_tek', 14: 'm_tek' }, ka: 1, pluck: 'square', kicks: [0, 4, 8, 12], snares: [4, 12], chords: [[0, 4], [1, 5], [-1, 4], [0, 4]], pad: 0.06 },
 };
-const styleFor = (lv) => (STYLES[lv] ? lv : lv === 'arena' || lv === 'menu' || !lv ? 'd1' : 'd1');
+const styleFor = (lv) => (STYLES[lv] ? lv : lv === 'day' ? 'night' : 'd1');
 
 export class Audio {
   constructor(data) { this.D = data; this.buffers = {}; this.voices = {}; this.ready = false; this.intensity = 0; this.int = [0, 0, 0]; this.muted = false; this.vol = { master: 0.8, sfx: 1, music: 0.55 }; this.styleId = 'd1'; this.S = STYLES.d1; this.fileL = [null, null, null]; }

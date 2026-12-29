@@ -7,12 +7,18 @@ import { Bot } from './core/bot.js';
 import { WorldView } from './render/world.js';
 import { MissionView } from './render/missionview.js';
 import { SystemView, loadSystemModel } from './render/systemview.js';
+import { Lobby } from './ui/lobby.js';
+import { Screens } from './ui/screens.js';
+import { kept } from './ui/menu.js';
+import { LobbyStage, Prologue } from './render/stage.js';
+import { fitOpen } from './core/rank.js';
 import * as SAVE from './ui/save.js';
 import { Actors, loadActorModels } from './render/actors.js';
 import { FX } from './render/fx.js';
 import { View, loadHands } from './render/view.js';
 import { Hud } from './ui/hud.js';
 import { Input } from './input/input.js';
+import { Soundscape } from './audio/scape.js';
 import { Audio } from './audio/audio.js';
 import { Menu } from './ui/menu.js';
 import { Tree } from './ui/tree.js';
@@ -20,7 +26,7 @@ import { Coop } from './ui/coop.js';
 import { Casings } from './render/casings.js';
 import { ThirdCam, person, TP, setTP, swapShoulder } from './render/thirdcam.js';
 import { GuardView } from './render/guards.js';
-import { People, loadPeople } from './render/people.js';
+import { addFits, People, loadPeople } from './render/people.js';
 import { BaseLife } from './render/baselife.js';
 import { NightView } from './render/nightview.js';
 import { upPanel, setUp, upList, UP } from './render/upgrades.js';
@@ -43,7 +49,7 @@ const progress = (k) => { if (bootBar) bootBar.style.width = (k * 100).toFixed(0
 class Game {
   constructor(gfx, data, audio, input, o) {
     this.gfx = gfx; this.D = data; this.audio = audio; this.input = input; this.o = o;
-    audio.setStyle?.(o.attract ? 'd1' : o.level);
+    audio.setStyle?.(o.show === 'lobby' ? 'base' : o.show ? 'scav' : o.attract ? 'd1' : o.level);
     const sv = SAVE.load();
     // online co-op: the sim is a copy filled by the server; it is drawn here but never stepped here
     this.net = o.net || null;
@@ -52,7 +58,8 @@ class Game {
     this.pid = this.net ? this.net.pid : this.sim.addPlayer('p1', o.char || 'layla');
     if (o.kit && !this.net) equip(this.sim, this.sim.player(this.pid), o.kit, powersFor(sv.done));
     this.bots = [];
-    if (o.attract || o.bot) this.bots.push(new Bot(this.sim, this.pid, { skill: 0.75 }));
+    { const f = sv.fits?.[o.char || 'layla']; if (!this.net && !o.attract && fitOpen(data, { loop: SAVE.loop(data), done: sv.done, endings: sv.endings }, f) && f !== 'own') this.sim.player(this.pid).fit = f; }
+    if ((o.attract || o.bot) && !o.show) this.bots.push(new Bot(this.sim, this.pid, { skill: 0.75 }));
     const others = ['layla', 'salim', 'nour', 'yassin'].filter((c) => c !== (o.char || 'layla'));
     for (let i = 1; i < (o.players || 1); i++) { const id = this.sim.addPlayer('bot' + i, others[(i - 1) % 3]); this.bots.push(new Bot(this.sim, id, { skill: 0.7 })); }
     this.world = new WorldView(gfx, this.sim);
@@ -68,7 +75,9 @@ class Game {
     this.hud = o.attract ? null : new Hud(document.getElementById('hudroot'), this.sim, this.pid, data);
     if (o.level === 'base') this.base = new BaseLife(gfx, this.sim, data, this.pid, { stage: this.sim.opts.stage, char: o.char || 'layla', heard: sv.heard, onHeard: SAVE.heard, actions: o.baseActions || {}, label: o.baseLabel, wants: o.wants, onQuest: o.onQuest, hq: o.hq, people: o.people, day: o.day0, lost: o.lost });
     if (this.sim.night) this.nview = new NightView(gfx, this.sim, this.fx, audio, document.getElementById('hudroot'), this.pid);
-    if (this.sim.scav) this.scview = new ScavView(gfx, this.sim, this.fx, audio, document.getElementById('hudroot'), this.pid, this);
+    if (this.sim.scav && !o.show) this.scview = new ScavView(gfx, this.sim, this.fx, audio, document.getElementById('hudroot'), this.pid, this);
+    this.scape = new Soundscape(this);
+    if (o.show === 'lobby') this.show = new LobbyStage(gfx, this.sim); else if (o.show === 'film') { this.sim.enemies.length = 0; this.show = new Prologue(gfx, this.sim, this.fx, audio, o.film); }
     this.acc = 0; this.t = 0; this.hitstop = 0; this.slowmo = 0; this.pend = {}; this.hurt = 0; this.orbit = 0;
     const P = this.sim.player(this.pid); input.yaw = P.body.yaw; input.pitch = 0;
     this.fireLoop = null;
@@ -76,7 +85,7 @@ class Game {
   dispose() {
     const s = this.gfx.scene;
     for (const o of [...s.children]) if (o !== this.gfx.cam) s.remove(o);
-    this.base?.dispose(); this.nview?.dispose(); this.scview?.dispose(); this.allies?.dispose(); this.guards.dispose(); this.third?.dispose(); if (this.hud) this.hud.extPrompt = '';
+    this.show?.dispose(); this.base?.dispose(); this.nview?.dispose(); this.scview?.dispose(); this.allies?.dispose(); this.guards.dispose(); this.third?.dispose(); if (this.hud) this.hud.extPrompt = '';
     this.gfx.cam.remove(this.view.vm); this.fireLoop?.s.stop(); this.audio.stopBeds?.(); try { this.fwLoop?.s.stop(); } catch { }
   }
   // online: read the controls, predict, send; the server does the rest
@@ -95,7 +104,7 @@ class Game {
     this.hud?.onEvent(ev); this.world.onEvent(ev); this.mview?.onEvent(ev); this.sview?.onEvent(ev); if (ev.t === 'build' || ev.t === 'sbreak') this.nview?.onEvent(ev);
   }
   tick(dt) {
-    const sim = this.sim;
+    const sim = this.sim; if (this.show) return; // a staged scene: nothing in the world moves by itself
     if (this.net) { this.netTick(); return; }
     // inputs: local player (human) or bots
     for (const b of this.bots) sim.input(b.id, b.think(STEP));
@@ -122,7 +131,7 @@ class Game {
     const alpha = Math.min(1, this.acc / STEP);
     const P = this.sim.player(this.pid);
     let look = { yaw: this.input.yaw, pitch: this.input.pitch };
-    if (this.o.attract) { // orbit camera around the action
+    if (this.show) this.show.update(dt); else if (this.o.attract) { // orbit camera around the action
       this.orbit += dt * 0.07; const r = 16;
       this.gfx.cam.position.set(Math.cos(this.orbit) * r, 7 + Math.sin(this.t * 0.2) * 1.5, Math.sin(this.orbit) * r);
       this.gfx.cam.lookAt(P.body.p[0] * 0.5, 1.5, P.body.p[2] * 0.5);
@@ -159,7 +168,7 @@ class Game {
     PFX.flash.value = Math.max(0, PFX.flash.value - dt * 3);
     // music intensity: fight when aware enemies are near, tense when enemies exist
     if (this.audio.ready) {
-      this.audio.setListener(this.gfx.cam);
+      this.audio.setListener(this.gfx.cam); if (!this.o.attract && !this.paused || this.o.show === 'lobby') this.scape.update(dt);
       const act = this.sim.activity();
       this.audio.setIntensity(act === 'combat' ? 2 : this.sim.enemies.some((e) => e.alive) ? 1 : 0);
       const burning = this.sim.enemies.filter((e) => e.alive && e.st.burn > 0).length + this.sim.zones.filter((z) => z.kind === 'burn' || z.kind === 'fire').length;
@@ -224,7 +233,7 @@ class Game {
     switch (ev.t) {
       case 'space': { const amb = this.sim.mission?.def?.spaces?.[ev.i]?.amb; if (amb) A.amb(amb, 0.5); if (ev.i > 0) A.play('space_in', null, { vol: 0.5, rev: 0 }); break; }
       case 'goal': A.play('goal', null, { vol: 0.5, rev: 0 }); break;
-      case 'say': A.play('sub_blip', null, { vol: 0.4, rev: 0 }); break;
+      case 'say': this.scape.voice(ev.who, ev.text); break;
       case 'grp': if (ev.act === 'fall' || ev.act === 'blast') { const G = this.world.groups[ev.id]; const p = G ? [G.pivot.x, G.pivot.y, G.pivot.z] : null; A.play('crash', p, { vol: 1, ref: 8 }); if (p) { F.puff(p, 10, [0.5, 0.46, 0.42], 2.5, 1, 3); this.view.addTrauma(0.4); } } else if (ev.act === 'open') { const G = this.world.groups[ev.id]; A.play('motor', G ? [G.pivot.x, G.pivot.y, G.pivot.z] : null, { vol: 0.6 }); } break;
       case 'flood': A.play('water_rush', null, { vol: 0.8 }); break;
       case 'retreat': F.puff(ev.p, 8, [0.4, 0.4, 0.42], 1.2, 0.8, 2); break;
@@ -349,7 +358,7 @@ class Game {
       case 'rulekill': break;
       case 'power': { A.play('power_' + ev.id, ev.p, { vol: 1, ref: 8 }); const c = new THREE.Color(this.D.powers.list.find((p) => p.id === ev.id)?.color || '#fff'); F.ring.add({ p: [ev.p[0], ev.p[1] + 0.1, ev.p[2]], v: [0, 0, 0], life: 0.5, t: 0, s0: 0.5, s1: ev.r * 2.2, c: [c.r, c.g, c.b], a: 2, flat: 1 }); if (me) { PFX.power.value = 1; PFX.powerCol.value.copy(c); } break; }
       case 'combo': A.play('combo', null, { vol: 0.8 }); PFX.flash.value = 0.2; this.slowmo = 0.45; F.glow([ev.p[0], ev.p[1] + 1, ev.p[2]], [1, 0.9, 0.7], 3, 0.4); break;
-      case 'step': if (me) A.play('step', null, { vol: 0.22, var: 0.15, max: 2, rev: 0 }); break;
+      case 'step': if (me || this.sim.player(ev.who)) this.scape.step(ev.p || this.sim.player(ev.who).body.p, me); break;
       case 'jump': case 'djump': if (me) A.play('jump', null, { vol: 0.4, max: 2 }); break;
       case 'land': if (me) A.play('land', null, { vol: Math.min(0.9, ev.v / 12), max: 2 }); break;
       case 'slide': if (me) A.play('slide', null, { vol: 0.5, max: 1 }); break;
@@ -386,10 +395,13 @@ async function boot() {
   const gfx = G.gfx = await new Gfx().init(document.getElementById('c'), qs.get('q') || localStorage.getItem('q') || 'auto');
   progress(0.3);
   const data = G.data = await loadData(browserReader());
+  addFits(data.ranks.fits); gfx.fovBase = +kept('fov', gfx.fovBase); gfx.updateFov();
   if (!qs.has('nomodels')) await Promise.all([loadActorModels(), loadPeople(), loadHands(), (qs.get('level') === 'd5' || qs.get('level') === 'menu' || !qs.get('level')) ? loadSystemModel() : null]);
   progress(0.5);
   const input = G.input = new Input(gfx.r.domElement, { sens: +(localStorage.getItem('sens') || 1) });
   const audio = G.audio = new Audio(data);
+  for (const k of ['master', 'sfx', 'music']) audio.vol[k] = +kept('v_' + k, audio.vol[k]);
+  const screens = G.screens = new Screens(document.getElementById('ui'));
   const menu = G.menu = new Menu(document.getElementById('ui'), { gfx, audio, input });
   let game = null;
   let start = (o) => { if (game) game.dispose(); game = G.game = new Game(gfx, data, audio, input, o); return game; };
@@ -399,11 +411,28 @@ async function boot() {
   try { await gfx.r.compileAsync?.(gfx.scene, gfx.cam); } catch { }
   progress(1);
   document.getElementById('boot').classList.add('gone');
+  // the name, rule and mood on the loading card of a place
+  const card = (o) => { const d = SAVE.DISTRICTS[o.level]; if (d) return { over: d.n, name: d.name, rule: `«${d.rule}»` }; if (o.level === 'scav') { const p = placeOf(data, o.place); return { over: `الليلة ${o.day}`, name: p.name, rule: 'ابحث، ثم عُد قبل الفجر.' }; } if (o.level === 'day') return { over: `النهار ${o.day}`, name: 'سينما النصر', rule: 'لا تدع الباب يسقط.' }; if (o.level === 'night') return { over: `الليلة ${o.night}`, name: SAVE.NIGHTS[o.night].name, rule: 'احموا الباب.' }; if (o.level === 'base') return { over: 'المقر', name: 'سينما النصر', rule: 'لا أحد يُترك.' }; return { name: 'ساحة التدريب', rule: 'جرّب كل شيء.' }; };
+  // heavy steps happen behind the loading card: build the place, prepare its shaders, then show it
+  const open = async (o, c) => { menu.hideAll(); document.body.classList.add('inmenu'); if (game) game.paused = true; if (c) await screens.loading(c); start(o); game.paused = true; if (c) { try { await Promise.race([gfx.r.compileAsync?.(gfx.scene, gfx.cam), new Promise((r) => setTimeout(r, 15000))]); } catch { } await screens.loaded(); } game.paused = false; return game; };
+  let opening = 0;
   menu.onPlay = async (o) => {
+    const my = ++opening; if (!o.attract) input.lock(); // asked for now, while the click still counts
     try { await audio.init(); audio.resume(); } catch (e) { console.warn('audio', e); }
+    if (my !== opening) return; if (o.level === 'd5') await loadSystemModel();
     if (o.level === 'base' && !o.baseActions) o = { ...baseOpts(), ...o };
-    menu.inBase = false; start({ ...o }); menu.hideAll(); input.lock(); game.paused = false;
+    if (!o.char) o.char = SAVE.load().char || 'layla';
+    if (o.level === 'd1' && !SAVE.load().film && !Object.keys(SAVE.load().done).length) await film();
+    if (my !== opening) return; menu.inBase = false; await open({ ...o }, o.quick ? null : card(o)); document.body.classList.remove('inmenu'); if (!input.locked) input.lock();
   };
+  // the prologue: once before the first district, and whenever asked for from the lobby
+  const film = () => new Promise(async (done) => {
+    const end = () => { if (!screens.onSkip) return; screens.onSkip = null; screens.film(false); const s = SAVE.load(); s.film = 1; SAVE.save(s); done(); };
+    await open({ attract: true, show: 'film', level: 'scav', place: 'lab', day: 1, seed: 3, film: { say: (w, t, d) => screens.say(w, t, d), black: (b) => screens.black(b), title: () => screens.title(), done: end } }, { over: 'قبل كل شيء', name: 'المعمل B3', rule: '' }); screens.onSkip = end; screens.film(true); if (game.show.t > 60) end();
+  });
+  // the lobby
+  const lobby = G.lobby = new Lobby(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), onPlay: (o) => menu.onPlay(o), onBase: () => G.toBase(), onLoop: () => { G.from = 'lobby'; G.loop.show(); }, onCoop: () => menu.onCoop(), onGear: () => gearUI.show(mySave, () => { gearUI.hide(); lobby.show(); }), onSettings: () => menu.openSet('lobby'), onCredits: () => screens.credits(() => lobby.show()), onFilm: async () => { await film(); menu.onLobby(); }, onBack: () => { start({ attract: true, seed: 7 }); menu.title(); }, onNew: () => { if (G.newAsk && performance.now() - G.newAsk < 6000) { SAVE.newGame(); menu.refresh(); G.newAsk = 0; } else { G.newAsk = performance.now(); } lobby.show(); if (G.newAsk) lobby.ask('اضغط «لعبة جديدة» مرة ثانية للتأكيد.'); }, onReload: () => { menu.refresh(); lobby.show(); } });
+  menu.onLobby = async () => { const my = ++opening; try { await audio.init(); audio.resume(); } catch { } if (my !== opening) return; if (!(game?.show instanceof LobbyStage)) await open({ attract: true, show: 'lobby', level: 'base', stage: Math.max(1, SAVE.stage()), hq: baseOpts().hq, people: SAVE.loop(data).people, char: 'layla' }, { over: 'المقر', name: 'صالة التجهيز', rule: 'اختر من يدخل، وبأي سلاح.' }); if (my === opening) lobby.show(game.show); };
   menu.onResume = () => { input.lock(); game.paused = false; menu.hideAll(); };
   menu.onQuit = () => { if (game.net) { game.net.leave(); G.coop.end(); return; } start({ attract: true, seed: 7 }); menu.title(); };
   // a finished district: stats card, then again or back to the menu
@@ -415,8 +444,8 @@ async function boot() {
       menu.refresh?.();
       const close = () => { game.hud.e.end.className = 'end'; };
       SAVE.bankShards(game.sim.player(game.pid)?.shards || 0);
-      const night = SAVE.pendingNight();
-      game.hud?.endScreen(st, { again: () => { close(); menu.onPlay({ level: game.o.level }); }, menu: () => { close(); menu.onQuit(); },
+      const night = SAVE.pendingNight(); audio.play('sting_win', null, { vol: 0.8 });
+      game.hud?.endScreen(st, { credits: st.ending ? () => { close(); menu.onQuit(); menu.hideAll(); screens.credits(() => menu.title()); } : null, again: () => { close(); menu.onPlay({ level: game.o.level }); }, menu: () => { close(); menu.onQuit(); },
         base: game.o.level !== 'arena' ? () => { close(); G.toBase(); } : null, baseLabel: night ? `إلى المقر — الليلة ${night} تنتظر` : 'إلى المقر',
         next: nx && sv.open.includes(nx) ? () => { close(); menu.onPlay({ level: nx }); } : null });
     };
@@ -428,7 +457,8 @@ async function boot() {
       const close = () => { game.hud.e.end.className = 'end'; }, L = gainLines(data, q.gain), n = q.loop;
       const head = phase === 'night' ? `<small>الليلة ${day}</small><b>${r.won ? 'عدتم قبل الفجر' : 'أُغلق الباب'}</b>` : `<small>النهار ${day}</small><b>${r.won ? 'صمدت السينما' : 'سقط الباب'}</b>`;
       const why = phase === 'night' ? (r.won ? '' : 'ضاع ما في الحقيبة، وبقي ما وضعته في المخزن. ') : r.won ? `الباب صمد بـ ${Math.round(r.door * 100)}% من قوّته. ` : 'ليلة أخرى تجمع فيها ما ينقصك، ثم يعود النهار نفسه. ';
-      game.hud?.endScreen({ time: r.time, kills: game.stats?.kills || 0, deaths: game.stats?.deaths || 0, combos: game.stats?.combos || 0, head, nx: `${why}${L.length ? 'المخزن: ' + L.join(' · ') + '. ' : ''}رصيد الشظايا: <b>${bank.bank}</b>` },
+      audio.play(r.won ? 'sting_win' : 'sting_lose', null, { vol: 0.8 });
+      game.hud?.endScreen({ won: r.won, time: r.time, kills: game.stats?.kills || 0, deaths: game.stats?.deaths || 0, combos: game.stats?.combos || 0, head, nx: `${why}${L.length ? 'المخزن: ' + L.join(' · ') + '. ' : ''}رصيد الشظايا: <b>${bank.bank}</b>` },
         { next: () => { close(); game.ended = false; G.loop.show(); }, nextLabel: n.phase === 'day' ? `النهار ${n.day}: الدفاع` : `الليلة ${n.day}: البحث`, base: SAVE.stage() >= 1 ? () => { close(); G.toBase(); } : null, again: () => { close(); G.loop.show(); }, againLabel: 'المخزن', menu: () => { close(); menu.onQuit(); } });
     };
     game.onScavDone = (r) => loopEnd('night', r);
@@ -437,7 +467,8 @@ async function boot() {
       game.paused = true; game.ended = true; input.unlock?.(); document.exitPointerLock?.();
       const n = game.o.night || 1; SAVE.finishNight(n, { won: r.won, door: r.door }); const bank = SAVE.bankShards(r.won ? r.shards : Math.round(r.shards / 2));
       const close = () => { game.hud.e.end.className = 'end'; };
-      game.hud?.endScreen({ time: r.time, kills: game.stats?.kills || 0, deaths: game.stats?.deaths || 0, combos: game.stats?.combos || 0,
+      audio.play(r.won ? 'sting_win' : 'sting_lose', null, { vol: 0.8 });
+      game.hud?.endScreen({ won: r.won, time: r.time, kills: game.stats?.kills || 0, deaths: game.stats?.deaths || 0, combos: game.stats?.combos || 0,
         head: r.won ? `<small>الليلة ${n}: ${SAVE.NIGHTS[n].name}</small><b>صمدت السينما</b>` : `<small>الليلة ${n}: ${SAVE.NIGHTS[n].name}</small><b>سقط الباب</b>`,
         nx: (r.won ? `الباب صمد بـ ${Math.round(r.door * 100)}% من قوّته. ` : 'النسخ دخلت الصالة. أعيدوا البناء وحاولوا مجددًا. ') + `في رصيدكم الآن <b>${bank.bank}</b> شظية لشجرة التطوير.` },
         { base: () => { close(); G.toBase(); }, again: () => { close(); menu.onPlay({ level: 'night', night: n, stage: n }); }, againLabel: r.won ? 'العب الليلة مجددًا' : 'حاول مجددًا', menu: () => { close(); menu.onQuit(); } });
@@ -457,12 +488,12 @@ async function boot() {
     door: () => { const n = SAVE.pendingNight(); if (n) menu.onPlay({ level: 'night', night: n, stage: n }); },
   }, baseLabel: (m) => { if (m.id !== 'door') return m.label; const n = SAVE.pendingNight(); return n ? `الباب: الليلة ${n} — «${SAVE.NIGHTS[n].name}» تبدأ` : null; } });
   // a station's screen inside the base; when a station was built the hall is rebuilt around the player
-  const openGear = (tab) => { pauseFor(); const was = JSON.stringify(SAVE.loop(data).hq); gearUI.show(mySave, () => { gearUI.hide(); if (JSON.stringify(SAVE.loop(data).hq) === was) { resume(); return; } const b = game.sim.player(game.pid).body, p = [...b.p], yaw = input.yaw; G.toBase(); const n = game.sim.player(game.pid).body; n.p = p; n.yaw = input.yaw = yaw; }, tab); };
+  const openGear = (tab) => { pauseFor(); const was = JSON.stringify(SAVE.loop(data).hq); gearUI.show(mySave, async () => { gearUI.hide(); if (JSON.stringify(SAVE.loop(data).hq) === was) { resume(); return; } const b = game.sim.player(game.pid).body, p = [...b.p], yaw = input.yaw; await G.toBase(true); const n = game.sim.player(game.pid).body; n.p = p; n.yaw = input.yaw = yaw; }, tab); };
   const wants = (who) => { const l = SAVE.loop(data); return data.quests.quests.find((q) => q.who === who && ['new', 'back'].includes(questState(data, l, q))); };
-  G.toBase = () => menu.onPlay({ ...baseOpts(), wants, onQuest: () => openGear('tale') });
+  G.toBase = (quick) => menu.onPlay({ ...baseOpts(), wants, onQuest: () => openGear('tale'), quick });
   // the survival loop: the store screen, then the night or the day it leads to
   const playLoop = (place) => { const l = SAVE.loop(data), kit = kitFor(data, l), U = data.loot.use; menu.onPlay({ level: l.phase === 'night' ? 'scav' : 'day', day: l.day, place, kit, char: SAVE.load().char || 'layla', scrap: kit.scrap * U.scrapPer + (kit.people || 0) * 10, doorBonus: kit.parts * U.partDoor + (kit.door || 0), extraTime: kit.time || 0, quest: l.phase === 'night' ? tonight(data, l, placeOf(data, place).id) : null }); };
-  G.loop = new LoopUI(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), onGo: playLoop, onDistrict: (id) => menu.onPlay({ level: id }), onBack: () => { if (game && game.o.level === 'base' && !game.ended) resume(); else if (game.o.attract) menu.title(); else menu.onQuit(); } });
+  G.loop = new LoopUI(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), onGo: playLoop, onDistrict: (id) => menu.onPlay({ level: id }), onBack: () => { if (game?.show) lobby.show(); else if (game && game.o.level === 'base' && !game.ended) resume(); else if (game.o.attract) menu.title(); else menu.onQuit(); } });
   // the store screen, over the local save here and over the server's copy in co-op
   const gearUI = G.gear = new GearUI(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), done: (op) => audio.play?.({ buy: 'reward', craft: 'swing_hit', up: 'reward', mod: 'mode_click', unmod: 'mode_click', sell: 'shard' }[op] || 'mantle', null, { vol: 0.4 }) });
   const mySave = { get: () => ({ loop: SAVE.loop(data), bank: SAVE.load().bank }), act: (a) => SAVE.gearAct(data, a) };

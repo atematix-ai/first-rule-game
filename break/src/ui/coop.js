@@ -1,5 +1,6 @@
 // The co-op screens: connect, room lobby (code, characters, mission), the team panel during a match,
 // and the "connection lost" notice. Text from other players is only ever set as plain text.
+import { fitOpen, needText } from '../core/rank.js';
 import { NetClient } from '../net/client.js';
 import { cleanCode, cleanName } from '../net/protocol.js';
 import { DISTRICTS, NIGHTS, ORDER } from './save.js';
@@ -25,7 +26,7 @@ export class Coop {
         <div id="co-room" class="hidden">
           <div class="code"><span>رمز الغرفة</span><b id="co-c" dir="ltr"></b><button id="co-copy">انسخ رابط الدعوة</button></div>
           <div class="seats" id="co-seats"></div>
-          <div class="chars" id="co-chars"></div>
+          <div class="chars" id="co-chars"></div><div class="lobby cofits"><div class="fits" id="co-fits"></div></div>
           <div class="opts"><label>المهمة <select id="co-level"></select></label><label>الصعوبة <select id="co-diff"></select></label>
             <label>رفاق يديرهم الحاسوب <select id="co-bots"><option>0</option><option>1</option><option>2</option><option>3</option></select></label></div>
           <div class="btns row"><button class="main" id="co-go"></button><button id="co-gear">عتادك ومخزنك</button><button id="co-tree">شجرة التطوير الجماعية</button></div></div>
@@ -78,6 +79,7 @@ export class Coop {
       if (this.host && s.pid !== c.pid) { const k = mk('button', 'kick', 'أخرجه'); k.onclick = () => c.send({ t: 'kick', pid: s.pid }); d.append(k); }
     }
     for (const x of this.D.chars.slice(0, 4)) { const by = R.seats.find((s) => s.char === x.id), b = mk('button', 'chr' + (by?.pid === c.pid ? ' me' : ''), x.name); b.style.setProperty('--c', x.color); b.disabled = !!by; b.onclick = () => { this.o.click(); c.send({ t: 'char', char: x.id }); }; chars.append(b); }
+    const F0 = this.$('fits'), pr = c.profile, rec = pr && { loop: pr.loop, done: pr.done, endings: pr.endings }; F0.textContent = ''; if (rec) for (const f of this.D.ranks.fits) { const ok = fitOpen(this.D, rec, f.id), b = mk('button', ((this.mine?.fit || 'own') === f.id ? 'on' : '') + (ok ? '' : ' lock')), t = ok ? f.name : `${f.name}: ${needText(this.D, f.id)}`; b.title = t; b.setAttribute('aria-label', t); b.style.background = f.jacket ? `linear-gradient(135deg,${f.jacket} 50%,${f.pants} 50%)` : `linear-gradient(135deg,${CH[this.mine?.char]?.color || '#888'} 50%,#2a343b 50%)`; b.disabled = !ok; b.onclick = () => { this.o.click(); c.send({ t: 'fit', fit: f.id }); }; F0.append(b); }
     const L = this.$('level'), open = new Set(R.open); L.textContent = '';
     for (const id of ORDER) { const p = mk('option', '', DISTRICTS[id].name + (open.has(id) ? '' : ' — مغلق')); p.value = id; p.disabled = !open.has(id); L.append(p); }
     for (const n of [1, 2, 3, 4]) { const ok = R.nights.includes(n), p = mk('option', '', 'دفاع عن المقر: ' + NIGHTS[n].name + (ok ? '' : ' — مغلق')); p.value = 'night:' + n; p.disabled = !ok; L.append(p); }

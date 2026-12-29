@@ -42,5 +42,5 @@ const V2 = new THREE.Vector3();
 // a player as People draws one: which gun is in hand, where it points, crouching, down
 export function person(sim, q, alpha, pp = q.body._pp || q.body.p, o = {}) {
   const b = q.body, g = q.arsenal?.cur, W = g && sim.W[g];
-  return { id: q.id, who: q.char?.id || 'salim', p: [0, 1, 2].map((i) => pp[i] + (b.p[i] - pp[i]) * alpha), yaw: o.yaw ?? b.yaw, v: b.v, aim: q.down || sim.L.base ? null : (o.pitch ?? b.pitch) || 0, ready: o.ready, gun: q.down || !W || sim.L.base ? null : g, mods: q.gear?.w?.[g]?.m, pose: q.down ? 'down' : null, air: !b.onGround, crouch: b.sliding ? 0.75 : b.h < 1.5 ? 0.55 : 0, slide: b.sliding, fast: true };
+  return { id: q.id, who: (q.char?.id || 'salim') + (q.fit ? '+' + q.fit : ''), p: [0, 1, 2].map((i) => pp[i] + (b.p[i] - pp[i]) * alpha), yaw: o.yaw ?? b.yaw, v: b.v, aim: q.down || sim.L.base ? null : (o.pitch ?? b.pitch) || 0, ready: o.ready, gun: q.down || !W || sim.L.base ? null : g, mods: q.gear?.w?.[g]?.m, pose: q.down ? 'down' : null, air: !b.onGround, crouch: b.sliding ? 0.75 : b.h < 1.5 ? 0.55 : 0, slide: b.sliding, fast: true };
 }

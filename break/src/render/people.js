@@ -16,6 +16,7 @@ import { addSSS, U_SSS, SKIN, edgeThin } from './sss.js';
 const BASE = { kit: ['#3a4046', 0.62, 0.15, 0], kit2: ['#22262a', 0.7, 0, 0], strap: ['#1a1b1c', 0.9, 0, 0.3], pouch: ['#33372f', 0.92, 0, 0.5], visor: ['#0c1014', 0.08, 0.3, 0], chip: ['#ff5040', 0.3, 0, 0], white: ['#c8ccc8', 0.8, 0, 0.4], sclera: ['#e4ddd2', 0.12, 0, 0], iris: ['#4a2e1a', 0.08, 0, 0], mouth: ['#2a1210', 0.6, 0, 0], lash: ['#0e0a08', 0.7, 0, 0], seam: ['#000000', 0.8, 0, 0.3], skin: ['#b98a6a', 0.55, 0, 0], hair: ['#1c1410', 0.7, 0, 0.3], eye: ['#141010', 0.15, 0, 0], lip: ['#8a5048', 0.5, 0, 0], shirt: ['#d8d2c4', 0.85, 0, 0.6], pants: ['#2c3038', 0.85, 0, 0.6],
   shoes: ['#3a2a1e', 0.55, 0, 0], sole: ['#1a1716', 0.8, 0, 0], metal: ['#a0a4a8', 0.3, 1, 0], bag: ['#5a3e28', 0.6, 0, 0.2], scarf: ['#c8c0b0', 0.9, 0, 0.8], apron: ['#e6e2d8', 0.9, 0, 0.7], lens: ['#c8d8e0', 0.1, 0.6, 0] };
 export const LOOK = {
+  adam: { model: 'yassin', bare: 'pack', iris: '#3a2414', skin: '#b48a6a', jacket: ['#c8ccc4', 0.8, 0, 0.5], accent: '#7affe0', hair: '#1c120e', pants: '#34424e', shoes: '#2a2a2c', scale: 0.98 },
   layla: { iris: '#3a2414', skin: '#c09272', jacket: ['#4a5a36', 0.8, 0, 0.6], accent: '#7fe07a', hair: '#2a1812', pants: '#3a3a3e', shoes: '#5a3a22' },
   salim: { skin: '#9a6a4a', jacket: ['#c8701e', 0.75, 0, 0.5], accent: '#ffb02e', hair: '#141010', pants: '#2c3a54', shoes: '#3a2a1e', scale: 1.06, build: 1.12 },
   nour: { iris: '#5a5a2e', skin: '#c89a7a', jacket: ['#3a5a6a', 0.8, 0, 0.5], accent: '#7fd8ff', hair: '#3a2416', pants: '#3a5a6a', scarf: '#d8d0b8', scale: 0.97 },
@@ -112,12 +113,14 @@ function kitParts(k) {
   return out;
 }
 const GEO = {}, C = new THREE.Color();
+// outfits (data/ranks.json): the same person in other cloth, named "layla+night"
+export function addFits(list) { for (const w of ['layla', 'salim', 'nour', 'yassin']) for (const f of list) if (f.jacket) LOOK[w + '+' + f.id] = { ...LOOK[w], model: w, jacket: [f.jacket, LOOK[w].jacket[1], 0, LOOK[w].jacket[3]], pants: f.pants, accent: f.accent }; }
 function personGeo(who) {
   const two = v2(), key = who + (two ? '2' : '');
   if (GEO[key]) return GEO[key];
   const L = LOOK[who] || LOOK.layla, out = [];
   for (const P of [...((two ? PARTS2 : PARTS) || []), ...(L.wear ? kitParts(L.wear) : [])]) {
-    if (P.who !== 'all' && P.who !== (L.model || who)) continue;
+    if (P.who !== 'all' && P.who !== (L.model || who)) continue; if (L.bare && P.name.startsWith(L.bare)) continue;
     if (who === 'abu' && P.slot === 'apron' && false) continue;
     let g = P.geo.index ? P.geo.toNonIndexed() : P.geo.clone();
     const n = g.attributes.position.count, slot = P.slot;

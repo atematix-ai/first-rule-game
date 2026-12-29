@@ -91,7 +91,7 @@ export class Hud {
     this.cineC = on ? C : null; this.cineT = 0; this.e.cine.querySelector('.ct').className = 'ct';
   }
   endScreen(st, cb) {
-    const E = this.e.end; E.className = 'end on';
+    const E = this.e.end; E.className = 'end on ' + (st.won === false ? 'lose' : 'win');
     const mm = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
     const D = DISTRICTS[st.level] || DISTRICTS.d1, EN = st.ending && ENDINGS[st.ending];
     const head = st.head || (EN ? `<small>النهاية</small><b>${EN.t}</b>` : `<small>انتهى ${D.n}: ${D.name}</small><b>القاعدة انكسرت</b>`);
@@ -99,8 +99,9 @@ export class Hud {
     E.innerHTML = `<div class="in">${head}
       <div class="st"><div><i>${mm(st.time)}</i>الوقت</div><div><i>${st.kills}</i>نسخة محطّمة</div><div><i>${st.deaths}</i>سقطة</div><div><i>${st.combos}</i>تركيبة</div></div>
       ${nx}
-      <div class="btns">${cb.base ? `<button class="main" id="e-base">${cb.baseLabel || 'إلى المقر'}</button>` : ''}${cb.next ? `<button ${cb.base ? '' : 'class="main"'} id="e-next">${cb.nextLabel || 'الحيّ التالي'}</button>` : ''}<button ${cb.next || cb.base ? '' : 'class="main"'} id="e-again">${cb.againLabel || 'العب مجددًا'}</button><button id="e-menu">القائمة الرئيسية</button></div></div>`;
+      <div class="btns">${cb.base ? `<button class="main" id="e-base">${cb.baseLabel || 'إلى المقر'}</button>` : ''}${cb.next ? `<button ${cb.base ? '' : 'class="main"'} id="e-next">${cb.nextLabel || 'الحيّ التالي'}</button>` : ''}<button ${cb.next || cb.base ? '' : 'class="main"'} id="e-again">${cb.againLabel || 'العب مجددًا'}</button>${cb.credits ? '<button id="e-cr">الأسماء</button>' : ''}<button id="e-menu">القائمة الرئيسية</button></div></div>`;
     if (cb.next) E.querySelector('#e-next').onclick = cb.next; if (cb.base) E.querySelector('#e-base').onclick = cb.base;
+    if (cb.credits) E.querySelector('#e-cr').onclick = cb.credits;
     E.querySelector('#e-again').onclick = cb.again; E.querySelector('#e-menu').onclick = cb.menu;
   }
   feed(html, cls = '') { const d = el('div', 'f ' + cls, html); this.e.feed.prepend(d); setTimeout(() => d.classList.add('out'), 1800); setTimeout(() => d.remove(), 2400); while (this.e.feed.children.length > 4) this.e.feed.lastChild.remove(); }

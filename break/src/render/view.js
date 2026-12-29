@@ -208,7 +208,7 @@ export class View {
     cam.position.set(x, eyeY, z);
     // ---- rotation: look + recoil + shake + roll
     this.trauma = Math.max(0, this.trauma - dt * 1.6);
-    const sh = this.trauma * this.trauma, n = this.t * 30;
+    const sh = this.trauma * this.trauma * (this.g.shakeK ?? 1), n = this.t * 30;
     const shY = (Math.sin(n * 1.1) + Math.sin(n * 2.3)) * 0.5 * sh * 0.05, shP = (Math.sin(n * 1.3 + 1) + Math.sin(n * 2.9)) * 0.5 * sh * 0.05;
     const right = [Math.cos(look.yaw), -Math.sin(look.yaw)];
     const lat = b.v[0] * right[0] + b.v[2] * right[1];

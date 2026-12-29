@@ -117,7 +117,7 @@ export function volumeFrame(gfx) {
 let lamps = [], lampT = 0;
 const _c = new THREE.Vector3();
 function pickLamps(gfx) {
-  if (--lampT <= 0) { lampT = 30; lamps = []; gfx.scene.traverse((o) => { if (o.isPointLight || o.isSpotLight) lamps.push(o); }); }
+  if (--lampT <= 0) { lampT = 30; lamps = []; gfx.scene.traverse((o) => { if ((o.isPointLight || o.isSpotLight) && !o.userData.clear) lamps.push(o); }); }
   const cp = gfx.cam.position;
   const best = lamps.filter((l) => l.visible && l.intensity > 0 && l.parent).map((l) => { l.getWorldPosition(_c); const d2 = _c.distanceToSquared(cp); return { l, p: _c.clone(), s: l.intensity / (d2 + 4) }; })
     .sort((a, b) => b.s - a.s).slice(0, 4);

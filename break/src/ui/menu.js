@@ -2,6 +2,8 @@
 import { TP, setTP } from '../render/thirdcam.js';
 import * as SAVE from './save.js';
 const QN = { low: 'منخفضة', mid: 'متوسطة', high: 'عالية' };
+const keep = (k, v) => { try { localStorage.setItem('set_' + k, v); } catch { } };
+export const kept = (k, d) => { try { return localStorage.getItem('set_' + k) ?? d; } catch { return d; } };
 export class Menu {
   constructor(root, ctx) {
     this.ctx = ctx; this.root = root;
@@ -9,15 +11,19 @@ export class Menu {
       <div class="menu" id="m-title">
         <div class="logo"><div class="t">القاعدة الأولى</div><div class="s">اكسرها</div></div>
         <div class="tag">النظام وضع قاعدة لكل حيّ. اقتل صاحبها، واسرقها، واستعملها سلاحًا.</div>
-        <div class="btns"><button id="b-d1" class="main">ابدأ — الحيّ الأول: السوق</button><button id="b-loop">الليل والنهار</button><button id="b-tree" class="hidden">شجرة التطوير</button><div class="dist" id="b-dist"></div><button id="b-coop">العب مع الأصدقاء</button><button id="b-play">ساحة التدريب</button><button id="b-set">الإعدادات</button><button id="b-keys">التحكم</button></div>
+        <div class="btns"><button id="b-d1" class="main">ابدأ — الحيّ الأول: السوق</button><button id="b-lobby">صالة التجهيز</button><button id="b-loop">الليل والنهار</button><button id="b-tree" class="hidden">شجرة التطوير</button><div class="dist" id="b-dist"></div><button id="b-coop">العب مع الأصدقاء</button><button id="b-play">ساحة التدريب</button><button id="b-set">الإعدادات</button><button id="b-keys">التحكم</button></div>
         <div class="foot">الأحياء الخمسة وزعماؤها وثلاث نهايات، وحلقة الليل والنهار. التقدّم يُحفظ في هذا المتصفح.</div>
       </div>
       <div class="menu hidden" id="m-pause"><div class="h">متوقف</div><div class="btns"><button id="b-resume" class="main">تابع</button><button id="b-set2">الإعدادات</button><button id="b-keys2">التحكم</button><button id="b-quit">القائمة</button></div></div>
       <div class="menu hidden card" id="m-set"><div class="h">الإعدادات</div>
         <label>الجودة <select id="s-q"><option value="low">منخفضة</option><option value="mid">متوسطة</option><option value="high">عالية</option></select></label>
         <label>حساسية الفأرة <input id="s-sens" type="range" min="0.2" max="3" step="0.05"></label>
+        <label>مجال الرؤية <input id="s-fov" type="range" min="65" max="100" step="1"></label>
         <label>الصوت <input id="s-vol" type="range" min="0" max="1" step="0.05"></label>
         <label>الموسيقى <input id="s-mus" type="range" min="0" max="1" step="0.05"></label>
+        <label>المؤثرات <input id="s-sfx" type="range" min="0" max="1" step="0.05"></label>
+        <label>حجم الحوار <select id="s-sub"><option value="1">عادي</option><option value="1.3">كبير</option><option value="1.6">أكبر</option></select></label>
+        <label>اهتزاز الكاميرا <input id="s-shake" type="checkbox"></label>
         <label>اعكس الفأرة <input id="s-inv" type="checkbox"></label>
         <label>الكاميرا <select id="s-cam"><option value="1">من عين اللاعب</option><option value="3">من خلف الكتف</option></select></label>
         <div class="btns"><button id="b-back">رجوع</button></div></div>
@@ -48,6 +54,7 @@ export class Menu {
     const click = () => ctx.audio.play?.('ui_click', null, { vol: 0.4 });
     $('b-play').onclick = () => { click(); this.onPlay?.({ level: 'arena' }); };
     $('b-d1').onclick = () => { click(); this.onPlay?.({ level: this.cont || 'd1' }); };
+    $('b-lobby').onclick = () => { click(); this.onLobby?.(); };
     $('b-loop').onclick = () => { click(); this.onLoop?.(); };
     $('b-coop').onclick = () => { click(); this.onCoop?.(); };
     $('b-tree').onclick = () => { click(); this.onTree?.(); };
@@ -58,13 +65,18 @@ export class Menu {
     const openKeys = (from) => () => { click(); this.back = from; this.only('keys'); };
     $('b-set').onclick = openSet('title'); $('b-set2').onclick = openSet('pause');
     $('b-keys').onclick = openKeys('title'); $('b-keys2').onclick = openKeys('pause');
-    $('b-back').onclick = $('b-back2').onclick = () => { click(); this.only(this.back || 'title'); };
+    $('b-back').onclick = $('b-back2').onclick = () => { click(); if (this.back === 'lobby') { this.hideAll(); this.onLobby?.(); } else this.only(this.back || 'title'); };
+    this.openSet = (from) => openSet(from)();
     const q = $('s-q'); q.value = ctx.gfx.qName; q.onchange = () => { localStorage.setItem('q', q.value); ctx.gfx.setQuality(q.value); };
     const cs = $('s-cam'); cs.value = TP.on ? '3' : '1'; cs.onchange = () => setTP(cs.value === '3');
     const s = $('s-sens'); s.value = ctx.input.sens; s.oninput = () => { ctx.input.sens = +s.value; localStorage.setItem('sens', s.value); };
-    const v = $('s-vol'); v.value = ctx.audio.vol.master; v.oninput = () => ctx.audio.setVolume('master', +v.value);
-    const mu = $('s-mus'); mu.value = ctx.audio.vol.music; mu.oninput = () => ctx.audio.setVolume('music', +mu.value);
-    const inv = $('s-inv'); inv.onchange = () => { ctx.input.invert = inv.checked; };
+    const v = $('s-vol'); v.value = ctx.audio.vol.master; v.oninput = () => { ctx.audio.setVolume('master', +v.value); keep('v_master', v.value); };
+    const mu = $('s-mus'); mu.value = ctx.audio.vol.music; mu.oninput = () => { ctx.audio.setVolume('music', +mu.value); keep('v_music', mu.value); };
+    const sx = $('s-sfx'); sx.value = ctx.audio.vol.sfx; sx.oninput = () => { ctx.audio.setVolume('sfx', +sx.value); keep('v_sfx', sx.value); };
+    const fv = $('s-fov'); fv.value = ctx.gfx.fovBase; fv.oninput = () => { ctx.gfx.fovBase = +fv.value; ctx.gfx.updateFov(); keep('fov', fv.value); };
+    const sb = $('s-sub'), sub = () => document.documentElement.style.setProperty('--subk', sb.value); sb.value = kept('subk', '1'); if (!sb.value) sb.value = '1'; sub(); sb.onchange = () => { sub(); keep('subk', sb.value); };
+    const sk = $('s-shake'); sk.checked = kept('shake', '1') === '1'; ctx.gfx.shakeK = sk.checked ? 1 : 0; sk.onchange = () => { ctx.gfx.shakeK = sk.checked ? 1 : 0; keep('shake', sk.checked ? '1' : '0'); };
+    const inv = $('s-inv'); inv.checked = ctx.input.invert = kept('inv', '0') === '1'; inv.onchange = () => { ctx.input.invert = inv.checked; keep('inv', inv.checked ? '1' : '0'); };
     document.body.classList.add('inmenu');
   }
   // the continue button and the row of districts (closed ones are shown, locked)
