@@ -24,7 +24,7 @@ function encPlayer(P) {
 }
 // the owner's full record, precise enough to replay their unconfirmed inputs on top of it
 const BODY = ['onGround', 'coyote', 'jumpBuf', 'sliding', 'slideT', 'slideCd', 'dashT', 'dash', 'dashRech', 'dashMax', 'airJumps', 'maxAirJumps', 'stepDist', 'airTime', 'speed', 'h', 'wantH', 'eye', 'yaw', 'pitch', 'r', 'landed'];
-const ME = ['hp', 'maxHp', 'alive', 'down', 'downT', 'reviveP', 'respawnT', 'heat', 'invuln', 'shards', 'kills', 'wallT', 'slamming', 'hurtT'];
+const ME = ['hp', 'maxHp', 'alive', 'down', 'downT', 'reviveP', 'respawnT', 'heat', 'invuln', 'shards', 'kills', 'wallT', 'slamming', 'hurtT', 'armor', 'medCd', 'useP'];
 const ARS = ['cur', 'fireT', 'reloadT', 'reloading', 'pumpT', 'spin', 'heat', 'vent', 'charge', 'switchT', 'kickT', 'beamT', 'discOut', 'buffered'];
 const q5 = (x) => (typeof x === 'number' ? (x === Infinity ? 'inf' : Math.round(x * 1e5) / 1e5) : x ?? null);
 export function encMe(sim, P) {
@@ -32,6 +32,7 @@ export function encMe(sim, P) {
   for (const k of BODY) o['b_' + k] = q5(b[k]);
   for (const k of ME) o[k] = q5(P[k]);
   for (const k of ARS) o['a_' + k] = q5(A[k]);
+  if (P.bag) o.bag = { ...P.bag }; if (P.store) o.store = { ...P.store };
   for (const w of A.owned) o['w_' + w] = [q5(A.st[w].mag), q5(A.st[w].reserve)];
   for (const k in P.pw) o['p_' + k] = [P.pw[k].owned ? 1 : 0, q2(P.pw[k].cd)];
   return o;
@@ -45,6 +46,7 @@ export function decMe(sim, P, o) {
   for (const k of ME) if (o[k] !== null) P[k] = un(o[k]);
   for (const k of ARS) if (o['a_' + k] !== null) A[k] = un(o['a_' + k]);
   A.owned = o.own.split(','); for (const w of A.owned) { const s = o['w_' + w]; A.st[w].mag = un(s[0]); A.st[w].reserve = un(s[1]); }
+  if (o.bag) P.bag = { ...o.bag }; if (o.store) P.store = { ...o.store };
   P.ups = new Set(o.ups.split(',').filter(Boolean));
   for (const k in P.pw) { const s = o['p_' + k]; if (s) { P.pw[k].owned = !!s[0]; P.pw[k].cd = s[1]; } }
   P.zip = o.z ? { m: sim.mission.zips[o.z[0]], s: o.z[1] } : null;
@@ -82,6 +84,12 @@ export function encWorld(sim, base) {
   }
   const N = sim.night;
   if (N) T.nt = { phase: N.phase, t: Math.round(Math.max(0, N.t) * 10) / 10, wave: N.wave, q: N.queue.length, noise: q2(N.noise), scrap: N.scrap, result: N.result, shards: N.shards, dh: q2(N.door.hp), dm: q2(N.door.maxHp), ss: Object.fromEntries(N.structs.map((s) => [s.id, { k: s.kind, p: v2(s.p), hp: q2(s.hp), mh: q2(s.maxHp), al: s.alive ? 1 : 0, y: q2(s.yaw), a: q2(s.aim), l: s.liftT > 0 ? q2(s.liftT) : 0, pd: N.pads.findIndex((d) => d.built === s) }])) };
+  const V = sim.scav;
+  if (V) {
+    T.sc = { ph: V.phase, t: Math.round(Math.max(0, V.t) * 10) / 10, r: V.result, call: V.calling ? 1 : 0, out: q2(V.out), cs: {}, tk: V.task.done ? 1 : 0, ts: V.task.spots.map((s) => [...v2(s.p), s.done ? 1 : 0]), sec: V.secrets.map((s) => (s.open ? 1 : 0)), bg: {} };
+    for (const c of V.cs) if (c.state !== (c.kind === 'drop' ? 3 : 0)) T.sc.cs[c.i] = c.state;
+    for (const b of V.bags) T.sc.bg[b.id] = { p: v2(b.p), w: b.who };
+  }
   const D = sim.director;
   if (D) T.dr = { state: D.state, t: Math.round(Math.max(0, D.t) * 10) / 10, wave: D.wave, q: D.queue.length };
   return T;

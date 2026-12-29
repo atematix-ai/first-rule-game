@@ -12,7 +12,7 @@ export const armsRng = (seed, pid, n) => new Rng(hashStr(seed + ':' + pid + ':' 
 // zones, so nothing predicted can hurt, break or give anything. Only the server decides those.
 export function shadowSim(sim) {
   const none = () => { }, s = Object.create(sim);
-  Object.assign(s, { enemies: [], props: [], proj: [], zones: [], pickups: [], ev: [], stats: {}, shootables: new Map(), tick: 0, night: null, mission: null, director: null });
+  Object.assign(s, { enemies: [], props: [], proj: [], zones: [], pickups: [], ev: [], stats: {}, shootables: new Map(), tick: 0, night: null, scav: null, mission: null, director: null });
   s.emit = (e) => s.ev.push(e); s.noise = none; s.explode = none; s.damageProp = none; s.onHit = none; s.onKill = none;
   return s;
 }

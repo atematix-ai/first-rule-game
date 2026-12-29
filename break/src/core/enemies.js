@@ -1,4 +1,5 @@
 // Enemies ("clones"): physics body + per-type AI. The squad director assigns roles each second.
+import { idleGoal, loseTrail, noticeAtNight } from './scavenge.js';
 import { damagePlayer, alertEnemy, nearestPlayer, damageEnemy, dist2, dist2xz } from './combat.js';
 
 let EID = 1;
@@ -130,13 +131,14 @@ function think(sim, e, dt) {
       if (P) {
         const d2 = dist2(P.body.p, e.body.p), f = fwd(e.yaw), dl = Math.sqrt(d2);
         const facing = ((P.body.p[0] - e.body.p[0]) * f[0] + (P.body.p[2] - e.body.p[2]) * f[1]) / (dl || 1);
-        const range = 45 * (P.char?.passive?.silentRadius && P.body.speed < 4 ? 0.7 : 1);
+        if (sim.scav) { if (noticeAtNight(sim, e, P, dl, facing, dl < 32 && sim.world.los(e.body.p[0], e.body.p[1] + 1.6, e.body.p[2], P.body.p[0], P.body.p[1] + P.body.eye * 0.95, P.body.p[2]), 0.2)) alertEnemy(sim, e, P.id); }
+        const range = sim.scav ? 0 : 45 * (P.char?.passive?.silentRadius && P.body.speed < 4 ? 0.7 : 1);
         if (dl < range && (facing > 0.2 || dl < 7) && sim.world.los(e.body.p[0], e.body.p[1] + 1.6, e.body.p[2], P.body.p[0], P.body.p[1] + 1.5, P.body.p[2])) alertEnemy(sim, e, P.id);
       }
       // idle wander
-      if (!e.goal || dist2xz(e.goal, e.body.p) < 1) e.goal = sim.nav?.randomNear(e.home, 5, sim.rng) || e.home;
+      if (sim.scav) idleGoal(sim, e); else if (!e.goal || dist2xz(e.goal, e.body.p) < 1) e.goal = sim.nav?.randomNear(e.home, 5, sim.rng) || e.home;
     }
-    steerTo(sim, e, e.goal, 0.35);
+    steerTo(sim, e, e.goal, sim.scav && e.lookT > 0 ? 0.6 : 0.35);
     return;
   }
   if (e.alertT < 0) { e.want = [0, 0]; return; } // reaction delay
@@ -151,6 +153,7 @@ function think(sim, e, dt) {
   const tp = T.body.p, d = Math.sqrt(dist2(tp, e.body.p));
   const losT = e.losT = (sim.tick + e.id) % 6 === 0 ? sim.world.los(e.body.p[0], e.body.p[1] + e.body.h * 0.9, e.body.p[2], tp[0], tp[1] + 1.5, tp[2]) : e.losT;
   e.seeT = losT ? 0 : (e.seeT || 0) + dt;
+  if (sim.scav && loseTrail(sim, e)) return;
   const panic = e.st.panic > 0 && def.id !== 'brute';
   if (panic) { // run away from the fire / keep moving
     if (!e.panicGoal || dist2xz(e.panicGoal, e.body.p) < 2 || e.thinkT <= 0) { e.panicGoal = sim.nav?.randomNear(e.body.p, 8, sim.rng) || e.home; e.thinkT = 0.8; }
@@ -167,7 +170,8 @@ function steerTo(sim, e, goal, speedK = 1, faceMove = true) {
   if (!goal) { e.want = [0, 0]; return; }
   const b = e.body, sp = e.def.speed * speedK * (e.buff > 0 ? 1.3 : 1);
   let tx = goal[0], tz = goal[2];
-  const direct = Math.abs(goal[1] - b.p[1]) < 0.6 && dist2xz(goal, b.p) < 64;
+  let direct = Math.abs(goal[1] - b.p[1]) < 0.6 && dist2xz(goal, b.p) < 64;
+  if (direct && sim.scav && !e.def.fly) { if ((sim.tick + e.id) % 12 === 0 || e.dirT == null) e.dirT = sim.world.los(b.p[0], b.p[1] + 0.7, b.p[2], goal[0], goal[1] + 0.7, goal[2]); direct = e.dirT; } // indoors: a wall between means walk round it
   if (!direct && sim.nav && !e.def.fly) {
     e.pathT -= 1 / 60;
     if (!e.path || e.pathT <= 0 || (e.pathGoal && dist2xz(e.pathGoal, goal) > 4)) {

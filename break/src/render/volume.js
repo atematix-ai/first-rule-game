@@ -20,6 +20,8 @@ const LOOK = {
   night_rain: { d: 0.07, H: 10, g: 0.5, tint: [0.85, 0.9, 1.0], lamps: 3.5 },   // rain and low fog under a moon: thick, cool
   opera_night: { d: 0.035, H: 30, g: 0.6, tint: [1.0, 0.92, 0.8], lamps: 3.0 },  // dust in the halls
   port_day: { d: 0.006, H: 25, g: 0.62, tint: [0.92, 0.96, 1.0], lamps: 1.0 },  // clear day over the water: a light haze (more washed the sky and the cranes out)
+  dusty_day: { d: 0.012, H: 20, g: 0.65, tint: [1.0, 0.92, 0.78], lamps: 0.6 }, // dust hanging in the sun
+  grey_day: { d: 0.012, H: 25, g: 0.4, tint: [0.92, 0.96, 1.0], lamps: 1.2 },
   tower_dusk: { d: 0.026, H: 40, g: 0.72, tint: [1.0, 0.9, 0.82], lamps: 1.8 }, // sunset haze
   core: { d: 0.035, H: 40, g: 0.6, tint: [0.95, 0.9, 1.0], lamps: 3.0 },         // dust in the machine
 };
@@ -31,7 +33,7 @@ export const VOL = {
   // the four lamps that light the air around you the most: position + reach, colour x strength
   LP: uniformArray([0, 1, 2, 3].map(() => new THREE.Vector4(0, -1e4, 0, 1))), LC: uniformArray([0, 1, 2, 3].map(() => new THREE.Vector4())),
 };
-export function volumeLook(skyId) { const L = LOOK[skyId] || DEF; VOL.base = L; VOL.dens.value = L.d; VOL.H.value = L.H; VOL.g.value = L.g; VOL.tint.value.setRGB(...L.tint); VOL.lamps.value = L.lamps; }
+export function volumeLook(skyId, air = 1) { let L = LOOK[skyId] || DEF; if (air !== 1) L = { ...L, d: L.d * air }; VOL.base = L; VOL.dens.value = L.d; VOL.H.value = L.H; VOL.g.value = L.g; VOL.tint.value.setRGB(...L.tint); VOL.lamps.value = L.lamps; }
 
 // a 32³ tile of smooth value noise for the drifting density (one trilinear fetch per step)
 function noiseTex() {

@@ -80,6 +80,7 @@ export class Coop {
     const L = this.$('level'), open = new Set(R.open); L.textContent = '';
     for (const id of ORDER) { const p = mk('option', '', DISTRICTS[id].name + (open.has(id) ? '' : ' — مغلق')); p.value = id; p.disabled = !open.has(id); L.append(p); }
     for (const n of [1, 2, 3, 4]) { const ok = R.nights.includes(n), p = mk('option', '', 'دفاع عن المقر: ' + NIGHTS[n].name + (ok ? '' : ' — مغلق')); p.value = 'night:' + n; p.disabled = !ok; L.append(p); }
+    if (R.loop) for (const [id, ph, nm] of [['scav', 'night', 'ليل البحث'], ['day', 'day', 'نهار الدفاع']]) { const ok = R.loop.phase === ph, p = mk('option', '', `${nm} ${R.loop.day}` + (ok ? '' : ph === 'day' ? ' — بعد الليل' : ' — بعد النهار')); p.value = id; p.disabled = !ok; L.append(p); }
     { const p = mk('option', '', 'ساحة التدريب'); p.value = 'arena'; L.append(p); } L.value = R.opt.level === 'night' ? 'night:' + R.opt.night : R.opt.level;
     const F = this.$('diff'); F.textContent = ''; for (const d of Object.keys(this.D.balance.difficulty).filter((k) => !k.startsWith('_'))) { const p = mk('option', '', DIFF[d] || d); p.value = d; F.append(p); } F.value = R.opt.diff; this.$('bots').value = R.opt.bots;
     for (const k of [L, F, this.$('bots')]) k.disabled = !this.host;

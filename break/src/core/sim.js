@@ -12,6 +12,8 @@ import { ArenaDirector } from './director.js';
 import { Mission } from './mission.js';
 import { stepUps } from './upgrades.js';
 import { NightDirector } from './night.js';
+import { Scavenge } from './scavenge.js';
+import { dayPlan, nightPlan, stepKit } from './daynight.js';
 import * as C from './combat.js';
 
 export class Sim {
@@ -26,6 +28,9 @@ export class Sim {
     this.P_burn = data.powers.list.find((p) => p.id === 'burn');
     this.P_float = data.powers.list.find((p) => p.id === 'float');
     let L = data.levels[opts.level || 'arena'];
+    // the survival loop: the day number picks the weather, the event and the waves (core/daynight.js)
+    if (L.loop === 'day') { const pl = dayPlan(opts.day || 1); L = { ...data.levels.night, ...L, look: { ...L.look, ...pl.look }, plan: pl, nights: { 1: pl } }; }
+    if (L.loop === 'night') { const pl = nightPlan(opts.day || 1); L = { ...L, plan: pl, look: { ...L.look, ...pl.look } }; }
     // the base grows with progress (stage = districts done); a night picks its event and look
     if (L.base || L.nights) {
       const nt = L.nights?.[opts.night || 1];
@@ -44,7 +49,8 @@ export class Sim {
     this.setMods();
     this.director = L.arena ? new ArenaDirector(this, L.arena) : null;
     this.mission = L.spaces.some((s) => s.beats) ? new Mission(this, this.level) : null;
-    this.night = L.nights ? new NightDirector(this, L, opts.night || 1) : null;
+    this.night = L.nights ? new NightDirector(this, L, L.loop ? 1 : opts.night || 1) : null;
+    this.scav = L.loop === 'night' ? new Scavenge(this, L) : null;
   }
   setMods() {
     const B = this.D.balance, d = B.difficulty[this.opts.difficulty || 'normal'], n = Math.max(1, Math.min(4, this.players.length));
@@ -101,6 +107,8 @@ export class Sim {
     this.director?.step(dt);
     this.mission?.step(dt);
     this.night?.step(dt);
+    this.scav?.step(dt);
+    if (this.L.loop) for (const P of this.players) if (P.bag) stepKit(this, P, dt);
     for (const P of this.players) saveHeld(P.body, P.inp || {});
   }
   stepPlayer(P, dt) {

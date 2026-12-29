@@ -64,6 +64,8 @@ export class Hud {
       case 'revive': if (ev.who === this.pid) this.e.down.textContent = ''; break;
       case 'pdeath': if (ev.who === this.pid) { this.e.fade.className = 'fade on'; this.message('<b>انكسرت</b><small>تعود حالًا…</small>', 2.4, 'big dead'); } break;
       case 'prespawn': if (ev.who === this.pid) { this.e.fade.className = 'fade'; this.e.down.textContent = ''; } break;
+      case 'nomed': if (me) this.feed('لا ضمادات معك'); break;
+      case 'platebreak': if (me) this.feed('انكسر لوح الدرع'); break;
       case 'nopower': if (ev.who === this.pid) this.feed('لم تسرق هذه القاعدة بعد'); break;
       case 'checkpoint': this.feed('نقطة رجوع'); break;
       case 'say': if (ev.text) { this.subs.push({ who: ev.who, text: ev.text, t: 0, dur: Math.max(2.6, ev.text.length * 0.085) }); if (this.subs.length > 2) this.subs.shift(); this.drawSubs(); } break;
@@ -143,6 +145,7 @@ export class Hud {
     // wave objective
     const D = this.sim.director;
     if (D) { const alive = this.sim.enemies.filter((e) => e.alive).length; this.e.obj.textContent = D.state === 'fight' ? `بقيت ${alive + D.queue.length} نسخة` : `الموجة التالية بعد ${Math.ceil(D.t)}`; }
+    if (P.bag) { if (!this.kitEl) { this.kitEl = el('div', 'kitp'); $('#hud').appendChild(this.kitEl); } const h = `<span>ضمادات ${P.bag.med || 0} [H]</span>` + (P.armor > 0 || P.bag.armor > 0 ? `<span class="ar">درع ${Math.ceil(P.armor || 0)}${P.bag.armor > 0 ? ' +' + P.bag.armor : ''}</span>` : ''); if (h !== this.kitH) this.kitEl.innerHTML = this.kitH = h; }
     this.e.shards.textContent = P.shards;
     this.msgT -= dt; if (this.msgT <= 0 && this.e.msg.classList.contains('on')) this.e.msg.classList.remove('on');
     this.streakT -= dt; if (this.streakT <= 0) this.streak = 0;

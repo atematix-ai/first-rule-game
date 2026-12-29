@@ -11,7 +11,7 @@ import { damageEnemy, dist2xz, dist2 } from './combat.js';
 const MELEE = new Set(['runner', 'brute', 'crawler', 'shield', 'phantom']);
 export class NightDirector {
   constructor(sim, L, n) {
-    this.sim = sim; this.cfg = L; this.n = n; this.N = L.nights[n] || L.nights[1]; this.event = this.N.event;
+    this.sim = sim; this.cfg = L; this.day = L.loop ? sim.opts.day || 1 : 0; this.n = this.day ? Math.min(4, Math.ceil(this.day / 2)) : n; this.N = L.nights[n] || L.nights[1]; this.event = this.N.event;
     this.B = L.build; this.scrap = this.N.scrap + (sim.opts.scrap || 0);
     this.pads = sim.level.marks.filter((m) => m.t === 'pad').map((m) => ({ ...m, built: null }));
     this.structs = [];
@@ -24,7 +24,7 @@ export class NightDirector {
     sim.emit({ t: 'night', n, event: this.event, phase: 'build', t: this.t });
   }
   get alive() { return this.sim.enemies.filter((e) => e.alive).length; }
-  scaleHp() { const np = this.sim.players.length; this.door.maxHp = this.door.hp = this.cfg.door.hp * (1 + 0.25 * (np - 1)); }
+  scaleHp() { const np = this.sim.players.length; this.door.maxHp = this.door.hp = this.cfg.door.hp * (1 + 0.25 * (np - 1)) * (1 + (this.sim.opts.doorBonus || 0)); }
   // ---- building
   tryBuild(P) {
     if (this.result) return;
@@ -102,6 +102,7 @@ export class NightDirector {
     const sim = this.sim; let p = [m.p[0] + (sim.rng.next() - 0.5) * 3, m.p[1] + 0.05, m.p[2] + (sim.rng.next() - 0.5) * 3], drop = false;
     if (this.event === 'float' && type !== 'wasp' && sim.rng.chance(0.45)) { const d = sim.rng.pick(sim.level.marks.filter((q) => q.t === 'drop')); p = [d.p[0] + (sim.rng.next() - 0.5) * 4, d.p[1] + 14, d.p[2] + (sim.rng.next() - 0.5) * 4]; drop = true; }
     const e = spawnEnemy(sim, type, p, { aware: true, wave: this.wave });
+    if (this.N.hp > 1) e.hp = e.maxHp *= this.N.hp;
     e.night = true; e.tgtS = MELEE.has(type) && sim.rng.chance(type === 'brute' ? 0.9 : 0.6 + 0.05 * this.n) ? this.door : null;
     if (drop) { e.body.v[1] = -1; e.st.float = 1.2; e.floatY = p[1] - 6; }
     if (this.event === 'mirror' && (type === 'runner' || type === 'gunner') && sim.rng.chance(0.18)) e.shell = true;
@@ -114,8 +115,8 @@ export class NightDirector {
     if (last) { this.win(); return; }
     this.phase = 'build'; this.t = 20; sim.emit({ t: 'night', n: this.n, event: this.event, phase: 'build', t: this.t });
   }
-  win() { this.result = 'won'; this.shards += 60 + 20 * this.n; this.sim.emit({ t: 'nightend', won: true, n: this.n, door: this.door.hp / this.door.maxHp }); }
-  lose() { this.result = 'lost'; this.sim.emit({ t: 'nightend', won: false, n: this.n, door: 0 }); }
+  win() { this.result = 'won'; this.shards += 60 + 20 * this.n; this.sim.emit({ t: 'nightend', won: true, n: this.n, day: this.day, door: this.door.hp / this.door.maxHp }); }
+  lose() { this.result = 'lost'; this.sim.emit({ t: 'nightend', won: false, n: this.n, day: this.day, door: 0 }); }
   // ---- towers and traps
   stepStructs(dt) {
     const sim = this.sim;

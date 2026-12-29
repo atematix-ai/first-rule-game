@@ -168,6 +168,8 @@ function addDetail(m, kind) {
 export const ENV = { wet: uniform(0.0), dirt: uniform(1.0) };
 
 function std(o) { const m = new THREE.MeshStandardNodeMaterial(o); return m; }
+// a floor under a roof: the same material built with no rain on it (material name + '_in')
+let DRY = false; const WET = () => (DRY ? float(0) : ENV.wet);
 const VC = () => vertexColor().xyz;
 // Rain on the ground: puddles that gather where the noise is low, and on every wet horizontal
 // surface a field of ripple rings (one per 0.5 m cell, random phase) bent into the normal.
@@ -181,10 +183,10 @@ export const rainRipple = Fn(() => {
 });
 function wetten(m, baseCol, baseRough, bumpH, bumpS) {
   const pud = smoothstep(0.58, 0.66, mx_fractal_noise_float(N3(0.14), 3, 2, 0.5).mul(0.5).add(0.5)).mul(flat());
-  const w = clamp(ENV.wet.mul(flat()).mul(0.4).add(pud.mul(ENV.wet)), 0, 1);
+  const w = clamp(WET().mul(flat()).mul(0.4).add(pud.mul(WET())), 0, 1);
   m.colorNode = baseCol.mul(mix(float(1), float(0.5), w));
   m.roughnessNode = mix(baseRough, float(0.08), w);
-  m.normalNode = procBump(bumpH.mul(oneMinus(w.mul(0.85))).add(rainRipple().mul(0.6)), bumpS);
+  m.normalNode = procBump(bumpH.mul(oneMinus(w.mul(0.85))).add((DRY ? float(0) : rainRipple()).mul(0.6)), bumpS);
   return m;
 }
 
@@ -498,16 +500,17 @@ const BUILD = {
 const cache = {};
 // upgrade 7: the floor-type surfaces that can be flat and shiny (water reflects a little less straight on)
 const PLANAR_F0 = { asphalt: 0.04, tile: 0.04, stone: 0.04, roofslab: 0.04, rubble: 0.04, deck: 0.04, marble: 0.04, sterile: 0.04, panel: 0.04, subway: 0.04, glass: 0.04, water: 0.02 };
-export function mat(name) {
-  if (!cache[name]) {
-    const m = cache[name] = (BUILD[name] || BUILD.concrete)(), P = NOISE_P[NOISE_OF[name]];
+export function mat(full) {
+  if (!cache[full]) {
+    const name = full.replace(/_in$/, ''); DRY = name !== full;
+    const m = cache[full] = (BUILD[name] || BUILD.concrete)(), P = NOISE_P[NOISE_OF[name]]; DRY = false;
     if (P && m.colorNode) m.colorNode = mix(m.colorNode, surfaceNoise(m.colorNode, P), U_NOISE);
     if (BUMP_OF[name]) addDetail(m, BUMP_OF[name]);
     if (ROUGH_OF[name]) addRough(m, name, ROUGH_OF[name]);
     if (PLANAR_F0[name] != null) addPlanar(m, PLANAR_F0[name]);
     if (SSS_OF[name]) addSSS(m, SSS_OF[name]); // upgrade 9: soft surfaces let light in
   }
-  return cache[name];
+  return cache[full];
 }
 
 // Clone porcelain: glossy off-white shell with hairline cracks and a sub-surface warm tint.

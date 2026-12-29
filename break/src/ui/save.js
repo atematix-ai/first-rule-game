@@ -1,3 +1,4 @@
+import { cleanLoop, settle } from '../core/daynight.js';
 // Progress kept in the browser (localStorage): which districts are open, the best run of each, the ending
 // reached. Nothing personal is stored. ?unlock in the address opens every district (for testing).
 const KEY = 'firstrule2_save';
@@ -53,3 +54,7 @@ export function finishNight(n, st) { const s = load(); const won = !!st.won; if 
 export function heard(id) { const s = load(); if (!s.heard.includes(id)) { s.heard.push(id); save(s); } }
 export function stage(s = load()) { return ORDER.filter((d) => s.done[d]).length; }
 export function next(s = load()) { if (!Object.keys(s.done).length) return 'd1'; return s.last && s.open.includes(s.last) ? s.last : s.open[s.open.length - 1] || 'd1'; }
+// ---- the survival loop (day/night): kept beside the story, changed only when a run ends
+const guns = (D) => D.weapons.list.map((w) => w.id);
+export function loop(D) { return cleanLoop(load().loop, guns(D)); }
+export function settleLoop(D, kit, r) { const s = load(), q = settle(D, cleanLoop(s.loop, guns(D)), kit, r); s.loop = q.loop; save(s); return q; }

@@ -2,7 +2,7 @@
 // Mouse look is applied every frame (no tick lag); the sim gets yaw/pitch each tick.
 const KEYMAP = {
   KeyW: 'f', KeyS: 'b', KeyA: 'l', KeyD: 'r', ArrowUp: 'f', ArrowDown: 'b', ArrowLeft: 'l', ArrowRight: 'r',
-  Space: 'jump', ControlLeft: 'crouch', KeyC: 'crouch', ShiftLeft: 'dash', ShiftRight: 'dash', KeyR: 'reload', KeyV: 'melee', KeyF: 'use',
+  Space: 'jump', ControlLeft: 'crouch', KeyC: 'crouch', ShiftLeft: 'dash', ShiftRight: 'dash', KeyR: 'reload', KeyV: 'melee', KeyF: 'use', KeyH: 'heal',
   KeyQ: 'p1', KeyE: 'p2', KeyZ: 'p3', KeyX: 'p4',
 };
 export class Input {
@@ -32,7 +32,7 @@ export class Input {
   // read gamepad and produce the input object for this tick
   read(dt) {
     const k = this.k, m = this.mouse;
-    const inp = { mz: (k.f ? 1 : 0) - (k.b ? 1 : 0), mx: (k.r ? 1 : 0) - (k.l ? 1 : 0), jump: !!k.jump, crouch: !!k.crouch, dash: !!k.dash, fire: !!m[0], alt: !!m[2], melee: !!k.melee || !!m[3] || !!m[4], reload: !!k.reload, use: !!k.use, p1: !!k.p1, p2: !!k.p2, p3: !!k.p3, p4: !!k.p4 };
+    const inp = { mz: (k.f ? 1 : 0) - (k.b ? 1 : 0), mx: (k.r ? 1 : 0) - (k.l ? 1 : 0), jump: !!k.jump, crouch: !!k.crouch, dash: !!k.dash, fire: !!m[0], alt: !!m[2], melee: !!k.melee || !!m[3] || !!m[4], reload: !!k.reload, use: !!k.use, heal: !!k.heal, p1: !!k.p1, p2: !!k.p2, p3: !!k.p3, p4: !!k.p4 };
     if (this.wslot != null) { inp.wslot = this.wslot; this.wslot = null; }
     if (this.wheel) { inp[this.wheel > 0 ? 'next' : 'prev'] = true; this.wheel = 0; }
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -47,6 +47,7 @@ export class Input {
       inp.alt ||= (gp.buttons[6]?.value > 0.4); inp.fire ||= (gp.buttons[7]?.value > 0.4);
       inp.p1 ||= B(12); inp.p2 ||= B(14); inp.p3 ||= B(15); inp.p4 ||= B(13);
       if (B(3) && !this.gpPrev[3]) this.yTap = (this.yTap || 0) + 1;
+      inp.heal ||= B(11);
       if (B(9) && !this.gpPrev[9]) this.onPause?.();
       if (B(10) && !this.gpPrev[10]) inp.next = true;
       this.gpPrev = Object.fromEntries(gp.buttons.map((b, i) => [i, b.pressed]));

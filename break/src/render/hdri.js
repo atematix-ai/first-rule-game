@@ -18,6 +18,7 @@ export const HDRI = {
   night_rain: { file: 'moonless_golf_1k.hdr', why: 'a dark moonless night, sodium lamps low on the horizon: wet ground reflects dark sky and warm glints' },
   opera_night: { file: 'st_fagans_interior_1k.hdr', why: 'a lit historic interior: warm walls, ceiling lamps' },
   port_day: { file: 'quarry_01_1k.hdr', why: 'clear afternoon sky over open flat ground, low strong sun' },
+  dusty_day: { file: 'quarry_01_1k.hdr', why: 'a clear afternoon over dry open ground, the same dust-coloured bounce light' },
   tower_dusk: { file: 'venice_sunset_1k.hdr', why: 'a city at sunset, the sun on the horizon (the tower already sets it there)' },
   core: { file: 'empty_warehouse_01_1k.hdr', why: 'an industrial hall lit by long tube lamps' },
 };

@@ -104,7 +104,7 @@ class LitPool {
 
 // dust colour by what the floor is made of (and by district for the rest)
 const DUST = { brick: [0.5, 0.32, 0.26], crate: [0.5, 0.4, 0.3], wood: [0.5, 0.4, 0.3], marble: [0.78, 0.75, 0.7], carpet: [0.45, 0.2, 0.2], velvet: [0.45, 0.2, 0.2], sand: [0.7, 0.6, 0.45], rubble: [0.55, 0.52, 0.48], concrete: [0.6, 0.58, 0.55] };
-const SKYDUST = { night_rain: [0.42, 0.42, 0.44], opera_night: [0.66, 0.62, 0.55], port_day: [0.62, 0.6, 0.56], tower_dusk: [0.74, 0.72, 0.7], core: [0.5, 0.46, 0.56] };
+const SKYDUST = { night_rain: [0.42, 0.42, 0.44], opera_night: [0.66, 0.62, 0.55], port_day: [0.62, 0.6, 0.56], dusty_day: [0.72, 0.62, 0.46], grey_day: [0.5, 0.52, 0.54], tower_dusk: [0.74, 0.72, 0.7], core: [0.5, 0.46, 0.56] };
 const INDOOR = /^(lobby|back|stage|metro|tunnel|cistern|atrium|office|maze|servers|dome|factory|room|spine|heart)$/;
 const R = Math.random, J = (a) => (R() - 0.5) * a;
 

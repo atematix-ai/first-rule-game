@@ -19,7 +19,7 @@ export class NightView {
     const el = this.el = document.createElement('div'); el.className = 'nightp';
     el.innerHTML = `<div class="nt"><small></small><b></b></div><div class="ph"></div><div class="door"><span>الباب</span><i><u></u></i></div><div class="sc"></div><div class="noise"><span>الضجيج</span><i><u></u></i></div><div class="ev"></div>`;
     hudRoot.appendChild(el);
-    el.querySelector('.nt small').textContent = 'الليلة ' + this.N.n; el.querySelector('.nt b').textContent = this.N.N.name || ''; el.querySelector('.ev').textContent = EVENT[this.N.event] || '';
+    el.querySelector('.nt small').textContent = this.N.day ? 'النهار ' + this.N.day : 'الليلة ' + this.N.n; el.querySelector('.nt b').textContent = this.N.N.name || ''; el.querySelector('.ev').textContent = this.N.day ? this.N.N.d : EVENT[this.N.event] || '';
     el.querySelector('.noise').style.display = this.N.event === 'bell' ? '' : 'none';
   }
   padMesh(pd) {

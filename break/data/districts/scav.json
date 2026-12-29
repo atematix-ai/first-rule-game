@@ -1,0 +1,11 @@
+{
+ "id": "scav",
+ "name": "ليل البحث",
+ "_doc": "الليل: ابحث في مباني الحي المجاور للسينما وارجع قبل الفجر. time = ثواني الليل. late = ثواني بعد الفجر قبل أن يُغلق الباب. المباني ثابتة في core/gen/quarter.js، ومحتوى الأدراج يتغيّر كل ليلة.",
+ "loop": "night",
+ "time": 330,
+ "late": 60,
+ "look": { "sky": "night_rain", "backdrop": "ring", "wet": 1, "rain": true, "fogDensity": 0.022 },
+ "start": { "weapons": ["knock", "roar"] },
+ "spaces": [{ "id": "quarter", "gen": "c_quarter", "at": [0, 0, 0], "size": {} }]
+}

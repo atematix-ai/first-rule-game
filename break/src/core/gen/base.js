@@ -56,6 +56,9 @@ export function b_hall(A, sp, rng) {
   if (st >= 3) for (let i = 0; i < 5; i++) A.deco('pottedplant', -hw + 3 + i * 4.5, 4.4, -5.5, { seed: i });
   // the door to the night (shown only when a night is waiting: the base UI decides)
   A.mark('use', 0, 0, -1.6, { id: 'door', r: 2.4, label: 'الباب: اخرج إلى الساحة' });
+  // the table with the quarter's map: the survival loop starts here
+  A.block(5.4, 0, -1.1, 2.4, 0.9, 1.1, 'wood', { col: '#4a2f1c' }); A.box(5.4, 0.915, -1.1, 1.9, 0.02, 0.8, 'paint', { col: '#d8c8a0' }); A.box(5.0, 0.93, -1.0, 0.5, 0.01, 0.06, 'paint', { col: '#b03020' }); A.box(5.8, 0.93, -1.3, 0.06, 0.01, 0.4, 'paint', { col: '#b03020' });
+  A.mark('use', 5.4, 0, -2.4, { id: 'map', r: 1.9, label: 'خريطة الحي: الليل والنهار' });
   // warm practical lights
   A.light(0, h - 1, -d / 2, 0xffc890, st >= 2 ? 40 : 28, 30, { grp: 'roomwarm' }); A.light(0, 3, -14, 0xffa870, 10, 14);
   A.light(0, 6, -d + 4, 0xfff0d0, 18, 16);

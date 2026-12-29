@@ -77,6 +77,8 @@ export class Bot {
         else if (N.phase === 'build') { goal = N.door.p; if (Math.hypot(N.door.p[0] - b.p[0], N.door.p[2] - b.p[2]) < 4) inp.use = (this.t * 4 | 0) % 2 === 0; }
       } else if (!e) { if (!this.goal || Math.hypot(this.goal[0] - b.p[0], this.goal[2] - b.p[2]) < 2) this.goal = S.nav.randomNear([0, 0, 12], 9, S.rng) || [0, 0, 12]; goal = this.goal; }
     }
+    if (S.scav && !down) goal = this.scavGoal(S, P, b, inp, e) || goal;
+    if (P.bag?.med > 0 && P.hp < P.maxHp * 0.45) inp.heal = (this.t * 4 | 0) % 2 === 0;
     if (!goal) {
       // pickups first, then wander between marks
       const pk = S.pickups.find((k) => Math.hypot(k.p[0] - b.p[0], k.p[2] - b.p[2]) < 14);
@@ -91,7 +93,7 @@ export class Bot {
     const direct = this.onRoute && goal === this.routeP;
     const careful = direct && this.route?.[this.ri]?.stair; // narrow spiral: walk it, no jumps, slides or dashes
     this.onRoute = false;
-    if ((!direct || Math.abs(goal[1] - b.p[1]) > 1.2) && (Math.abs(goal[1] - b.p[1]) > 1 || Math.hypot(goal[0] - b.p[0], goal[2] - b.p[2]) > 10)) {
+    if ((!direct || Math.abs(goal[1] - b.p[1]) > 1.2) && (Math.abs(goal[1] - b.p[1]) > 1 || Math.hypot(goal[0] - b.p[0], goal[2] - b.p[2]) > (S.scav ? 1.2 : 10))) {
       this.pathT -= dt;
       if (!this.path || this.pathT <= 0) { this.path = S.nav.path(b.p, goal, { jumpUp: 2.2, maxIter: 9000 }); this.pi = 1; this.pathT = 0.8; }
       if (this.path && this.path.length > 1) {
@@ -183,5 +185,17 @@ Bot.prototype.routeGoal = function (S, P, b) {
   if (this.lostFix && this.ri < maxI) { /* walking back up a past space: route forward from here */ }
   while (this.ri < maxI) { const w = R[this.ri]; if (Math.hypot(w.p[0] - b.p[0], w.p[2] - b.p[2]) < (w.zip ? 1.2 : 1.8) && Math.abs(w.p[1] - b.p[1]) < 1.6) { if (w.lift && Math.abs(R[this.ri + 1].p[1] - b.p[1]) > 1.2 && Math.hypot(w.p[0] - b.p[0], w.p[2] - b.p[2]) < 1.8) { this.onLift = true; break; } this.ri++; } else break; }
   this.routeP = R[this.ri].p; return this.routeP;
+};
+// the night search: open the nearest thing worth opening, do tonight's job when it is close, be home in time
+Bot.prototype.scavGoal = function (S, P, b, inp, e) {
+  const V = S.scav; if (V.result) return null; const kg = P.bag ? Object.entries(P.bag).reduce((a, [k, n]) => a + n * (S.D.loot.items[k]?.kg || 0), 0) : 0, D = (p) => Math.hypot(p[0] - b.p[0], p[2] - b.p[2]) + Math.abs(p[1] - b.p[1]) * 6;
+  const h = V.home.p, need = 25 + D(h) / 4, go = V.phase === 'late' || V.t < need || kg > S.D.loot.bag - 3 || V.calling || V.cs.every((c) => c.state) || (P.store && Object.values(P.store).reduce((a, n) => a + n, 0) > 60);
+  this.skip ||= new Map(); for (const [k, t] of this.skip) if (this.t > t) this.skip.delete(k);
+  let o = null, bd = 1e9; if (!go) { for (const c of V.cs) if (c.state === 0 && !this.skip.has(c)) { const d = D(c.p); if (d < bd) { bd = d; o = c; } } if (!V.task.done) for (const s of V.task.spots) if (!s.done && !this.skip.has(s) && D(s.p) * 0.8 < bd) { bd = D(s.p) * 0.8; o = s; } }
+  const p = o ? o.p : h, d = Math.hypot(p[0] - b.p[0], p[2] - b.p[2]);
+  if (this.scO !== o) { this.scO = o; this.scT = 0; } this.scT += 1 / 60; if (o && this.scT > 25) this.skip.set(o, this.t + 60);
+  if (e && this.tgtD < 14 && !go && P.useP < 0.5) return null; // fight what is close
+  const near = d < 1.75 && Math.abs(p[1] - b.p[1]) < 1.6 || !o && d < 3; if (near) { inp.use = (o ? this.scT : this.scT % 1.4) > 0.15; if (o) inp.crouch = true; }
+  return near ? [...b.p] : p;
 };
 const ang = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };

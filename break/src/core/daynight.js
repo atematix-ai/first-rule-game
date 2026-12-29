@@ -1,0 +1,91 @@
+// The survival loop, shared by single player and co-op: night = search the quarter, day = defend the cinema.
+// A "loop" record is plain data {day, phase, stash, weapons, ...}. The browser keeps one in its save and the
+// server keeps one per player; both change it only through settle(), at the end of a run. Quitting in the
+// middle changes nothing, so a run can always be tried again and no crash can eat the stash.
+import { Rng } from './rng.js';
+
+export const GOODS = ['scrap', 'parts', 'food', 'med', 'armor'];
+export const newLoop = () => ({ v: 1, day: 1, phase: 'night', stash: { scrap: 6, parts: 0, food: 1, med: 1, armor: 0 }, weapons: [], people: 0, best: 0, runs: 0 });
+const int = (x, lo, hi, d) => (Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.floor(x))) : d);
+// an old, damaged or hand-edited record becomes a usable one
+export function cleanLoop(l, weapons = []) {
+  const n = newLoop(); if (!l || typeof l !== 'object') return n;
+  const o = { v: 1, day: int(l.day, 1, 9999, 1), phase: l.phase === 'day' ? 'day' : 'night', stash: {}, weapons: [], people: int(l.people, 0, 99, 0), best: int(l.best, 0, 9999, 0), runs: int(l.runs, 0, 1e9, 0) };
+  for (const k of GOODS) o.stash[k] = int(l.stash?.[k], 0, 9999, 0);
+  o.weapons = [...new Set(Array.isArray(l.weapons) ? l.weapons : [])].filter((w) => weapons.includes(w));
+  return o;
+}
+// what this player carries out of the store tonight / today (a preview: nothing is taken until settle)
+export function kitFor(D, loop, phase = loop.phase) {
+  const K = D.loot.kit, U = D.loot.use, s = loop.stash;
+  const kit = { bag: { med: Math.min(K.med, s.med), armor: Math.min(K.armor, s.armor) }, free: 0, meal: s.food >= U.mealFood, weapons: [...loop.weapons], scrap: 0, parts: 0 };
+  if (!kit.bag.med) { kit.free = K.freeMed; kit.bag.med = K.freeMed; }
+  if (phase === 'day') { kit.scrap = Math.min(s.scrap, Math.floor(U.scrapMax / U.scrapPer)); kit.parts = Math.min(s.parts, U.partMax); kit.people = loop.people; }
+  return kit;
+}
+// powers won in the story come along
+export const powersFor = (done = {}) => ['burn', 'silence', 'float', 'mirror'].filter((p, i) => done['d' + (i + 1)]);
+export function equip(sim, P, kit, powers = []) {
+  const L = sim.D.loot; P.bag = { ...kit.bag }; P.medCd = 0; P.armor = 0;
+  for (const w of kit.weapons) if (sim.W[w] && !P.arsenal.owned.includes(w)) P.arsenal.owned.push(w);
+  P.arsenal.owned.sort((a, b) => sim.W[a].slot - sim.W[b].slot);
+  for (const p of powers) if (P.pw[p]) P.pw[p].owned = true;
+  if (kit.meal) { P.maxHp += L.use.mealHp; P.hp = P.maxHp; }
+}
+export const bagKg = (D, bag) => { let kg = 0; for (const k in bag) kg += (D.loot.items[k]?.kg || 0) * bag[k]; return kg; };
+// the end of a run. r: {phase, won, bag, store: already at home, found: [weapon], people, guest: helping in someone else's loop}. Returns {loop, lines} where lines says what changed.
+export function settle(D, loop, kit, r) {
+  const o = JSON.parse(JSON.stringify(loop)), gain = {}; o.runs++;
+  const add = (k, n) => { if (!n) return; const b = o.stash[k]; o.stash[k] = Math.max(0, Math.min(9999, b + n)); if (o.stash[k] !== b) gain[k] = (gain[k] || 0) + o.stash[k] - b; };
+  add('med', -(kit.bag.med - kit.free)); add('armor', -(kit.bag.armor || 0)); if (kit.meal) add('food', -D.loot.use.mealFood);
+  if (r.phase === 'day') { add('scrap', -kit.scrap); add('parts', -kit.parts); }
+  const kept = {}; for (const k of GOODS) kept[k] = r.won || r.phase === 'day' ? int(r.bag?.[k], 0, 999, 0) : 0;
+  if (r.phase === 'night') for (const k of GOODS) kept[k] += int(r.store?.[k], 0, 999, 0);
+  if (r.phase === 'day' || kit.free) kept.med = Math.max(0, kept.med - kit.free); // the free bandage is not a way to make bandages
+  for (const k of GOODS) add(k, kept[k]);
+  if (r.won) for (const w of r.found || []) if (!o.weapons.includes(w)) { o.weapons.push(w); (gain.weapons ||= []).push(w); }
+  if (r.phase === 'night') { if (r.won && r.people) { o.people = Math.min(99, o.people + r.people); gain.people = r.people; } if (!r.guest) o.phase = 'day'; }
+  else if (r.guest) { /* the host's day, not this player's */ }
+  else if (r.won) { o.best = Math.max(o.best, o.day); o.day++; o.phase = 'night'; }
+  else o.phase = 'night'; // the day is lost: another night to gather more, then the same day again
+  return { loop: o, gain };
+}
+
+// ---- the plan of a day: weather, event and waves from the day number alone, so every client agrees
+const WX = [
+  { id: 'clear', event: 'none', name: 'شمس حارقة', d: 'لا مفاجآت. نسخ كثيرة تأتي من الشارع البعيد.', look: { sky: 'dusty_day', fogDensity: 0.007 } },
+  { id: 'dust', event: 'fog', name: 'عاصفة ترابية', d: 'الغبار يخفي النسخ حتى تقترب.', look: { sky: 'dusty_day', fogDensity: 0.034 } },
+  { id: 'storm', event: 'bell', name: 'مطر وأجراس', d: 'ضجيج الأبراج يستدعي المزيد.', look: { sky: 'grey_day', fogDensity: 0.014, rain: true, wet: 1 } },
+  { id: 'float', event: 'float', name: 'نهار بلا وزن', d: 'الجاذبية تضعف، والنسخ تهبط من السماء.', look: { sky: 'grey_day', fogDensity: 0.009 }, rule: { id: 'lowgrav', grav: 0.5 } },
+  { id: 'glare', event: 'mirror', name: 'وهج المرايا', d: 'بعض النسخ يردّ طلقات الأبراج.', look: { sky: 'dusty_day', fogDensity: 0.005 } },
+];
+export function dayPlan(day) {
+  const open = WX.slice(0, day < 2 ? 1 : day < 4 ? 2 : day < 6 ? 3 : 5), pick = (d) => (d < 2 ? 0 : new Rng('wx' + d).int(0, 99));
+  let i = pick(day) % open.length; if (day > 1 && open.length > 1 && open[i].id === dayPrev(day)) i = (i + 1) % open.length;
+  const W = open[i], k = Math.min(day, 24), r = new Rng('day' + day), n = Math.min(5, 3 + Math.floor((day - 1) / 4)), boss = day % 5 === 0, waves = [];
+  for (let w = 0; w < n; w++) {
+    const f = 0.75 + 0.25 * w, m = { runner: Math.round(Math.min(28, 13 + k) * f) }, put = (from, id, c) => { if (day >= from && r.chance(0.72)) m[id] = Math.max(1, Math.round(c * f)); };
+    put(1, 'gunner', Math.min(7, 2 + k * 0.4)); put(2, 'crawler', Math.min(8, 2 + k * 0.35)); put(3, 'shield', Math.min(4, 1 + k * 0.15)); put(4, 'wasp', Math.min(8, 2 + k * 0.3));
+    put(5, 'grenadier', Math.min(3, k * 0.18)); put(6, 'phantom', Math.min(4, k * 0.2)); put(7, 'caller', Math.min(2, k * 0.1)); put(8, 'twin', Math.min(3, k * 0.12));
+    if (w === n - 1 || (day > 6 && w > 1)) m.brute = Math.max(1, Math.round(Math.min(4, k * 0.2)));
+    waves.push(m);
+  }
+  if (boss) waves[n - 1].brute = (waves[n - 1].brute || 0) + 2;
+  return { ...W, day, boss, scrap: 70 + Math.min(day, 20) * 4, waves, hp: Math.min(3, 1 + 0.05 * Math.max(0, day - 5)) };
+}
+function dayPrev(day) { return dayPlan(day - 1).id; }
+// ---- the plan of a night: weather, how many clones walk the streets, tonight's extra
+export function nightPlan(day) {
+  const r = new Rng('night' + day), wet = r.chance(0.5), fog = r.chance(0.35);
+  return { day, name: fog ? (wet ? 'ضباب ومطر' : 'ليل ضبابي') : wet ? 'ليل ممطر' : 'ليل صافٍ', look: { rain: wet, wet: wet ? 0.45 : 0, air: fog ? 0.4 : 0.22, fogDensity: fog ? 0.032 : 0.017 }, sight: fog ? 0.65 : wet ? 0.85 : 1,
+    clones: Math.min(26, 11 + day), task: ['radio', 'cut', 'save'][(day - 1) % 3], extra: day < 2 ? null : r.pick(['drop', 'hunt', 'drop', null]), hp: Math.min(3, 1 + 0.05 * Math.max(0, day - 5)) };
+}
+// ---- bandage and armour, used by night and day alike (players without a bag are untouched)
+export function stepKit(sim, P, dt) {
+  const U = sim.D.loot.use, B = P.bag; P.medCd = Math.max(0, (P.medCd || 0) - dt); if (!P.alive || P.down) return;
+  if (P.inp?._p?.heal) {
+    if (P.hp >= P.maxHp - 1 || P.medCd > 0) { /* nothing to heal yet */ } else if (!(B.med > 0)) sim.emit({ t: 'nomed', who: P.id });
+    else { B.med--; P.medCd = U.medCd; P.hp = Math.min(P.maxHp, P.hp + U.medHeal); sim.emit({ t: 'heal', who: P.id, p: [...P.body.p] }); }
+  }
+  if (!(P.armor > 0) && B.armor > 0 && P.hurtT > U.armorDelay) { B.armor--; P.armor = U.armorHp; sim.emit({ t: 'plate', who: P.id }); }
+}

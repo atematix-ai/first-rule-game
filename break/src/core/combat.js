@@ -155,6 +155,7 @@ export function damagePlayer(sim, P, dmg, from, info = {}) {
   if (P.isStruct) return sim.night?.hitStruct(P.s, dmg, from);
   if (!P.alive || P.down || P.invuln > 0 || sim.opts.god) return;
   dmg *= sim.mods.enemyDmg * ((P.mercyT || 0) > 0 ? 0.5 : 1) * ((P.guardT || 0) > sim.time ? 0.4 : 1);
+  if (P.armor > 0) { const k = Math.min(P.armor, dmg * sim.D.loot.use.armorSoak); P.armor -= k; dmg -= k; if (P.armor <= 0) { P.armor = 0; sim.emit({ t: 'platebreak', who: P.id }); } }
   P.hp -= dmg; P.regenT = 0; P.hurtT = 0;
   sim.emit({ t: 'pdmg', who: P.id, dmg, from, how: info.how });
   if (P.hp <= 0) {

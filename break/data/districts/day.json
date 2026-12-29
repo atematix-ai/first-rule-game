@@ -1,0 +1,9 @@
+{
+ "id": "day",
+ "name": "نهار الدفاع",
+ "_doc": "النهار: نفس ساحة السينما في الشمس. الموجات والطقس والحدث من core/daynight.js حسب رقم اليوم. تكلفة الأبراج من night.json.",
+ "loop": "day",
+ "look": { "sky": "dusty_day", "backdrop": "ring", "wet": 0, "rain": false },
+ "start": { "weapons": ["knock", "roar"] },
+ "buildTime": 35
+}

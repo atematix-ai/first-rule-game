@@ -18,10 +18,11 @@ const NOW = new Set(['hit', 'kill', 'pdmg', 'pdown', 'pdeath', 'prespawn', 'revi
 export class Replica {
   constructor(data, S) {
     this.D = data; this.S = S; this.pid = S.pid; this.seed = S.seed;
-    const sim = this.sim = new Sim(data, { seed: S.seed, level: S.level, night: S.night, stage: S.stage, difficulty: S.diff });
+    const sim = this.sim = new Sim(data, { seed: S.seed, level: S.level, night: S.night, stage: S.stage, difficulty: S.diff, day: S.day });
     this.base = baseline(sim); sim.drainEvents(); sim.net = this;
     for (const p of S.players) sim.addPlayer(p.id, p.char);
     if (sim.night) sim.night.structs = [];
+    if (sim.scav) sim.enemies.length = 0; // the server says who walks the streets
     sim.drainEvents();
     this.shadow = shadowSim(sim);
     this.tree = {}; this.me = {}; this.snaps = []; this.evq = []; this.clock = null; this.n = 0; this.pend = []; this.out = [];
@@ -140,6 +141,7 @@ export class Replica {
     for (const id in A.pr) { const a = A.pr[id], b = B.pr[id] || a, p = this.propById.get(+id); if (!p) continue; p.p = lerp3(a.p, b.p, k); p.rot = lerp(a.r, b.r, k); p.float = a.f ? 1 : 0; if (a.d && !p.dead) { p.dead = true; p.box.dead = true; } if (!p.dead) sim.syncProp(p); }
     if (A.ms) this.viewMission(A.ms, B.ms || A.ms, k);
     if (A.nt && sim.night) this.viewNight(A.nt);
+    if (A.sc && sim.scav) this.viewScav(A.sc);
     if (A.dr && sim.director) Object.assign(sim.director, { state: A.dr.state, t: A.dr.t, wave: A.dr.wave, queue: new Array(A.dr.q).fill(0) });
   }
   viewMission(a, b, k) {
@@ -154,6 +156,12 @@ export class Replica {
     X.waves = O.waves.map((w, i) => ({ p: w.p, r: Q.waves[i] && Q.waves[i].r >= w.r ? lerp(w.r, Q.waves[i].r, k) : w.r }));
     X.sweep = O.sweep ? { len: O.sweep.len, a: Q.sweep ? lerpAng(O.sweep.a, Q.sweep.a, k) : O.sweep.a } : null;
     X.hands = O.hands ? O.hands.map((h, i) => ({ ...h, a: Q.hands?.[i] ? lerpAng(h.a, Q.hands[i].a, k) : h.a })) : null;
+  }
+  viewScav(a) {
+    const V = this.sim.scav; V.phase = a.ph; V.t = a.t; V.result = a.r; V.calling = !!a.call; V.out = a.out; V.task.done = !!a.tk;
+    V.task.spots = a.ts.map(([x, y, z, d], i) => Object.assign(V.task.spots[i] || {}, { p: [x, y, z], done: !!d }));
+    V.secrets.forEach((s, i) => { s.open = !!a.sec[i]; }); for (const c of V.cs) c.state = a.cs[c.i] ?? (c.kind === 'drop' ? 3 : 0);
+    V.bags = Object.keys(a.bg).map((id) => ({ id: +id, p: a.bg[id].p, who: a.bg[id].w }));
   }
   viewNight(a) {
     const N = this.sim.night; N.phase = a.phase; N.t = a.t; N.wave = a.wave; if (N.queue.length !== a.q) N.queue = new Array(a.q).fill(0); N.noise = a.noise; N.scrap = a.scrap; N.result = a.result; N.shards = a.shards; N.door.hp = a.dh; N.door.maxHp = a.dm;

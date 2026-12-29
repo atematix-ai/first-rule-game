@@ -6,6 +6,7 @@ const CELL = 0.5, LAYERS = 3, HEAD = 1.7, AGENT_R = 0.38;
 export class Nav {
   constructor(world, bounds) {
     this.w = world; this.c = CELL;
+    this.eps = 0; // costs are kept as 32-bit floats: with no slack, rounding makes long searches visit cells again and again and give up. The old levels keep 0 (their fights are tuned with it); the big open quarter sets it
     this.x0 = Math.floor(bounds.min[0]) - 1; this.z0 = Math.floor(bounds.min[2]) - 1;
     this.nx = Math.ceil((bounds.max[0] - this.x0) / CELL) + 2; this.nz = Math.ceil((bounds.max[2] - this.z0) / CELL) + 2;
     this.h = new Float32Array(this.nx * this.nz * LAYERS).fill(NaN);
@@ -92,7 +93,7 @@ export class Nav {
             if (this.layerAt(i + di, j, y, 0.6) < 0 || this.layerAt(i, j + dj, y, 0.6) < 0) continue;
           }
           const c = gs[k] + (di && dj ? 1.414 : 1) + (dy > 0.6 ? 2 : 0) + (-dy > 1 ? 1.5 : 0);
-          if (seen[nk] === gen && gs[nk] <= c) continue;
+          if (seen[nk] === gen && gs[nk] <= c + this.eps) continue;
           seen[nk] = gen; gs[nk] = c; came[nk] = k; heap.push(nk, c + hfn(ni, nj));
         }
       }

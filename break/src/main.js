@@ -24,6 +24,9 @@ import { upPanel, setUp, upList, UP } from './render/upgrades.js';
 import { hdriInfo } from './render/hdri.js';
 import { planarTrack } from './render/planar.js';
 import { AirFX } from './render/airfx.js';
+import { ScavView } from './render/scavview.js';
+import { gainLines, LoopUI } from './ui/loopui.js';
+import { equip, kitFor, powersFor } from './core/daynight.js';
 
 const qs = new URLSearchParams(location.search);
 const G = window.G = { ready: false, qs };
@@ -39,8 +42,9 @@ class Game {
     // online co-op: the sim is a copy filled by the server; it is drawn here but never stepped here
     this.net = o.net || null;
     this.sim = this.net ? this.net.makeReplica().sim : new Sim(data, { seed: o.seed ?? (Math.random() * 1e6 | 0), difficulty: o.diff || 'normal', level: o.level || 'arena', god: qs.has('god'), unlockAll: qs.has('all'), space: o.space || qs.get('space') || undefined,
-      ups: o.attract || o.bot ? (o.ups || []) : sv.ups, night: o.night, stage: o.stage ?? Math.max(1, SAVE.stage(sv)) });
+      ups: o.attract || o.bot ? (o.ups || []) : sv.ups, night: o.night, stage: o.stage ?? Math.max(1, SAVE.stage(sv)), day: o.day, scrap: o.scrap, doorBonus: o.doorBonus });
     this.pid = this.net ? this.net.pid : this.sim.addPlayer('p1', o.char || 'layla');
+    if (o.kit && !this.net) equip(this.sim, this.sim.player(this.pid), o.kit, powersFor(sv.done));
     this.bots = [];
     if (o.attract || o.bot) this.bots.push(new Bot(this.sim, this.pid, { skill: 0.75 }));
     const others = ['layla', 'salim', 'nour', 'yassin'].filter((c) => c !== (o.char || 'layla'));
@@ -58,6 +62,7 @@ class Game {
     this.hud = o.attract ? null : new Hud(document.getElementById('hudroot'), this.sim, this.pid, data);
     if (o.level === 'base') this.base = new BaseLife(gfx, this.sim, data, this.pid, { stage: this.sim.opts.stage, char: o.char || 'layla', heard: sv.heard, onHeard: SAVE.heard, actions: o.baseActions || {}, label: o.baseLabel });
     if (this.sim.night) this.nview = new NightView(gfx, this.sim, this.fx, audio, document.getElementById('hudroot'), this.pid);
+    if (this.sim.scav) this.scview = new ScavView(gfx, this.sim, this.fx, audio, document.getElementById('hudroot'), this.pid, this);
     this.acc = 0; this.t = 0; this.hitstop = 0; this.slowmo = 0; this.pend = {}; this.hurt = 0; this.orbit = 0;
     const P = this.sim.player(this.pid); input.yaw = P.body.yaw; input.pitch = 0;
     this.fireLoop = null;
@@ -65,7 +70,7 @@ class Game {
   dispose() {
     const s = this.gfx.scene;
     for (const o of [...s.children]) if (o !== this.gfx.cam) s.remove(o);
-    this.base?.dispose(); this.nview?.dispose(); this.allies?.dispose(); if (this.hud) this.hud.extPrompt = '';
+    this.base?.dispose(); this.nview?.dispose(); this.scview?.dispose(); this.allies?.dispose(); if (this.hud) this.hud.extPrompt = '';
     this.gfx.cam.remove(this.view.vm); this.fireLoop?.s.stop(); this.audio.stopBeds?.(); try { this.fwLoop?.s.stop(); } catch { }
   }
   // online: read the controls, predict, send; the server does the rest
@@ -126,9 +131,9 @@ class Game {
     this.projectiles();
     this.fx.update(dt, this.gfx.cam); this.air.update(dt, this.gfx.cam, this.mview?.water);
     this.world.update(dt, this.t, this.gfx.cam); planarTrack(this.sim.player(this.pid)?.body, this.mview?.water, dt); this.mview?.update(dt, this.t, this.gfx.cam); this.sview?.update(dt, this.t, this.gfx.cam);
-    this.base?.update(dt, this.hud, this.lastInp); this.nview?.update(dt, this.hud);
+    this.base?.update(dt, this.hud, this.lastInp); this.nview?.update(dt, this.hud); this.scview?.update(dt, this.hud);
     if (this.allies) this.allies.update(dt, this.sim.players.filter((q) => q.id !== this.pid && q.alive).map((q) => { const pp = q.body._pp || q.body.p; return { id: q.id, who: q.char?.id || 'salim', p: [pp[0] + (q.body.p[0] - pp[0]) * alpha, pp[1] + (q.body.p[1] - pp[1]) * alpha, pp[2] + (q.body.p[2] - pp[2]) * alpha], yaw: q.body.yaw, v: q.body.v, aim: q.down ? null : q.body.pitch || 0, pose: q.down ? 'down' : null, air: !q.body.onGround }; }));
-    if (this.net && G.coop) { G.coop.team(this, dt); if (this.hud && (!this.nview || G.coop.prompt)) this.hud.extPrompt = G.coop.prompt || ''; }
+    if (this.net && G.coop) { G.coop.team(this, dt); if (this.hud && ((!this.nview && !this.scview) || G.coop.prompt)) this.hud.extPrompt = G.coop.prompt || ''; }
     this.hud?.update(dt, this.gfx.cam);
     // under a roof: no rain drops, muffled rain
     if (this.world.rain && (this.roofT = (this.roofT || 0) - dt) <= 0) {
@@ -198,7 +203,8 @@ class Game {
   // sim events -> sound, effects, camera, HUD
   react(ev) {
     const A = this.audio, F = this.fx, me = ev.who === this.pid;
-    this.view.onEvent(ev); this.hud?.onEvent(ev); this.actors.onEvent(ev); this.nview?.onEvent(ev); this.air?.onEvent(ev);
+    this.view.onEvent(ev); this.hud?.onEvent(ev); this.actors.onEvent(ev); this.nview?.onEvent(ev); this.scview?.onEvent(ev, this.hud); this.air?.onEvent(ev);
+    if (ev.t === 'scavend' && !this.net && !this.o.bot && !this.o.attract) setTimeout(() => this.onScavDone?.({ ...ev, time: this.sim.time }), ev.won ? 900 : 1600);
     if (ev.t === 'nightend' && !this.net && !this.o.bot && !this.o.attract) setTimeout(() => this.onNightDone?.({ ...ev, shards: this.sim.night.shards + (this.sim.player(this.pid)?.shards || 0), time: this.sim.time }), ev.won ? 2200 : 1600); this.world.onEvent(ev); this.mview?.onEvent(ev); this.sview?.onEvent(ev);
     const W = ev.w ? this.sim.W[ev.w] : null;
     const ST = this.stats ||= { kills: 0, deaths: 0, combos: 0 };
@@ -336,6 +342,9 @@ class Game {
       case 'mantle': if (me) A.play('mantle', null, { vol: 0.5 }); break;
       case 'pdmg': if (me) { this.hurt = Math.min(1, this.hurt + ev.dmg / 30); A.play('hurt', null, { vol: Math.min(0.8, 0.3 + ev.dmg / 30), max: 2 }); } break;
       case 'pdeath': if (me) A.play('pdeath', null, { vol: 0.9 }); break;
+      case 'heal': if (me) A.play('revive', null, { vol: 0.4, rate: 1.3 }); break;
+      case 'plate': if (me) A.play('mantle', null, { vol: 0.5, rate: 1.4 }); break;
+      case 'platebreak': if (me) A.play('glass', null, { vol: 0.5, rate: 0.7 }); break;
       case 'revive': A.play('revive', null, { vol: 0.6 }); break;
       case 'reload': if (me) A.play(ev.w === 'roar' ? 'wpn_roar_reload' : 'wpn_knock_reload', null, { vol: 0.6, rev: 0 }); break;
       case 'shell': if (me) A.play('wpn_roar_reload', null, { vol: 0.55, rev: 0 }); break;
@@ -392,7 +401,20 @@ async function boot() {
         base: game.o.level !== 'arena' ? () => { close(); G.toBase(); } : null, baseLabel: night ? `إلى المقر — الليلة ${night} تنتظر` : 'إلى المقر',
         next: nx && sv.open.includes(nx) ? () => { close(); menu.onPlay({ level: nx }); } : null });
     };
+    // the survival loop: a run is written to the save only here, when it is over
+    const loopEnd = (phase, r) => {
+      game.paused = true; game.ended = true; input.unlock?.(); document.exitPointerLock?.();
+      const P = game.sim.player(game.pid), day = game.sim.opts.day, sh = phase === 'night' ? P.shards : r.won ? r.shards : Math.round(r.shards / 2), bank = SAVE.bankShards(sh);
+      const q = SAVE.settleLoop(data, game.o.kit || kitFor(data, SAVE.loop(data)), { phase, won: r.won, bag: P.bag, store: P.store, found: game.sim.scav?.found[game.pid], people: r.people }); menu.refresh();
+      const close = () => { game.hud.e.end.className = 'end'; }, L = gainLines(data, q.gain), n = q.loop;
+      const head = phase === 'night' ? `<small>الليلة ${day}</small><b>${r.won ? 'عدتم قبل الفجر' : 'أُغلق الباب'}</b>` : `<small>النهار ${day}</small><b>${r.won ? 'صمدت السينما' : 'سقط الباب'}</b>`;
+      const why = phase === 'night' ? (r.won ? '' : 'ضاع ما في الحقيبة، وبقي ما وضعته في المخزن. ') : r.won ? `الباب صمد بـ ${Math.round(r.door * 100)}% من قوّته. ` : 'ليلة أخرى تجمع فيها ما ينقصك، ثم يعود النهار نفسه. ';
+      game.hud?.endScreen({ time: r.time, kills: game.stats?.kills || 0, deaths: game.stats?.deaths || 0, combos: game.stats?.combos || 0, head, nx: `${why}${L.length ? 'المخزن: ' + L.join(' · ') + '. ' : ''}رصيد الشظايا: <b>${bank.bank}</b>` },
+        { next: () => { close(); game.ended = false; G.loop.show(); }, nextLabel: n.phase === 'day' ? `النهار ${n.day}: الدفاع` : `الليلة ${n.day}: البحث`, base: SAVE.stage() >= 1 ? () => { close(); G.toBase(); } : null, again: () => { close(); G.loop.show(); }, againLabel: 'المخزن', menu: () => { close(); menu.onQuit(); } });
+    };
+    game.onScavDone = (r) => loopEnd('night', r);
     game.onNightDone = (r) => {
+      if (r.day) { loopEnd('day', r); return; }
       game.paused = true; game.ended = true; input.unlock?.(); document.exitPointerLock?.();
       const n = game.o.night || 1; SAVE.finishNight(n, { won: r.won, door: r.door }); const bank = SAVE.bankShards(r.won ? r.shards : Math.round(r.shards / 2));
       const close = () => { game.hud.e.end.className = 'end'; };
@@ -411,9 +433,14 @@ async function boot() {
   const baseOpts = () => ({ level: 'base', char: SAVE.load().char || 'layla', baseActions: {
     screen: () => { pauseFor(); menu.inBase = true; menu.refresh(); menu.title(); },
     bench: () => { pauseFor(); tree.show(); },
+    map: () => { pauseFor(); G.loop.show(); },
     door: () => { const n = SAVE.pendingNight(); if (n) menu.onPlay({ level: 'night', night: n, stage: n }); },
   }, baseLabel: (m) => { if (m.id !== 'door') return m.label; const n = SAVE.pendingNight(); return n ? `الباب: الليلة ${n} — «${SAVE.NIGHTS[n].name}» تبدأ` : null; } });
   G.toBase = () => menu.onPlay(baseOpts());
+  // the survival loop: the store screen, then the night or the day it leads to
+  const playLoop = () => { const l = SAVE.loop(data), kit = kitFor(data, l), U = data.loot.use; menu.onPlay({ level: l.phase === 'night' ? 'scav' : 'day', day: l.day, kit, char: SAVE.load().char || 'layla', scrap: kit.scrap * U.scrapPer + (kit.people || 0) * 10, doorBonus: kit.parts * U.partDoor }); };
+  G.loop = new LoopUI(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), onGo: playLoop, onBack: () => { if (game && game.o.level === 'base' && !game.ended) resume(); else if (game.o.attract) menu.title(); else menu.onQuit(); } });
+  menu.onLoop = () => { menu.hideAll(); G.loop.show(); };
   menu.onTree = () => { menu.hideAll(); tree.show(); };
   // ---- co-op: rooms, and matches that run on the server
   const coop = G.coop = new Coop(document.getElementById('ui'), {
@@ -434,7 +461,8 @@ async function boot() {
       if (!game?.net) return; game.ended = true; document.exitPointerLock?.(); const close = () => { game.hud.e.end.className = 'end'; }, host = coop.host;
       const st = { time: r.time, kills: r.kills, deaths: r.deaths, combos: r.combos, level: r.level, ending: r.ending };
       if (r.night) st.head = `<small>الليلة ${r.night}: ${SAVE.NIGHTS[r.night].name}</small><b>${r.won ? 'صمدت السينما' : 'سقط الباب'}</b>`;
-      if (!r.ending) st.nx = `جمعتَ <b>${r.got}</b> شظية، وأنعشت رفاقك ${r.revives} مرة. تقدّم اللعب الجماعي يُحفظ على الخادم، منفصلًا عن قصتك الفردية.`;
+      if (r.day) { st.head = `<small>${r.level === 'scav' ? 'الليلة' : 'النهار'} ${r.day}</small><b>${r.level === 'scav' ? (r.won ? 'عدتم قبل الفجر' : 'أُغلق الباب') : r.won ? 'صمدت السينما' : 'سقط الباب'}</b>`; const L = gainLines(data, r.gain || {}); st.nx = `${L.length ? 'مخزنك: ' + L.join(' · ') + '. ' : ''}جمعتَ <b>${r.got}</b> شظية. يُحفظ على الخادم، منفصلًا عن اللعب الفردي.`; }
+      else if (!r.ending) st.nx = `جمعتَ <b>${r.got}</b> شظية، وأنعشت رفاقك ${r.revives} مرة. تقدّم اللعب الجماعي يُحفظ على الخادم، منفصلًا عن قصتك الفردية.`;
       game.hud?.endScreen(st, { again: () => { if (coop.host) { close(); coop.c.send({ t: 'again' }); } }, againLabel: host ? 'ارجعوا إلى الغرفة' : 'ننتظر صاحب الغرفة', menu: () => { close(); menu.onQuit(); } });
     }, 2500),
   });
@@ -452,7 +480,7 @@ async function boot() {
   input.onPause = input.onUnlock;
   if (qs.has('play') || qs.has('bot')) { // tools: start straight into the game (bot drives the player)
     if (!qs.has('nosound')) await audio.init().catch(() => { });
-    start({ bot: qs.has('bot'), seed: +(qs.get('seed') || 3), players: +(qs.get('players') || 1), level: qs.get('level') || 'arena', night: +(qs.get('night') || 1), stage: qs.has('stage') ? +qs.get('stage') : undefined, char: qs.get('char') || undefined }); menu.hideAll();
+    start({ bot: qs.has('bot'), seed: +(qs.get('seed') || 3), players: +(qs.get('players') || 1), level: qs.get('level') || 'arena', night: +(qs.get('night') || 1), stage: qs.has('stage') ? +qs.get('stage') : undefined, char: qs.get('char') || undefined, ...(['scav', 'day'].includes(qs.get('level')) ? { day: +(qs.get('day') || 1), kit: kitFor(data, SAVE.loop(data)) } : {}) }); menu.hideAll();
   } else { menu.title(); if (coop.invite) menu.onCoop(); coop.resume(); }
   G.ready = true;
   let last = performance.now();

@@ -33,8 +33,8 @@ export class WorldView {
   constructor(gfx, sim) {
     this.g = gfx; this.sim = sim; this.root = new THREE.Group(); gfx.scene.add(this.root);
     this.look = sim.level.data.look || {}; this.night = !!SKIES[this.look.sky]; this.skyId = this.look.sky;
-    volumeLook(this.skyId); // upgrade 10: how much air this place has
-    ENV.wet.value = this.look.wet ? 1 : 0;
+    volumeLook(this.skyId, this.look.air); // upgrade 10: how much air this place has
+    ENV.wet.value = +this.look.wet || 0;
     this.atlas = new NeonAtlas(); this.mcache = {}; this.groups = {}; this.anims = []; this.emitters = [];
     this.buildSky(); this.buildStatic(); this.buildDecos(); this.buildCity(); this.buildProps();
     if (this.look.rain) this.buildRain();
@@ -153,7 +153,7 @@ export class WorldView {
       push(d, K);
       if (d.kind === 'stallburn') this.emitters.push({ p: [d.x, d.y + 0.5, d.z], kind: 'fire', r: 1.2 });
       // street lamps throw a cone of light into the rain/fog at night (not by day)
-      if (d.kind === 'pole' && !['port_day'].includes(this.look?.sky)) { const S = new Kit(); DECO.lampshaft(S, { h: 6.0, r: 2.3, col: '#ffcf90' }); for (const p of S.parts) p.g.translate(1.3, 6.1, 0); push(d, S); }
+      if (d.kind === 'pole' && !['port_day', 'dusty_day', 'grey_day'].includes(this.look?.sky)) { const S = new Kit(); DECO.lampshaft(S, { h: 6.0, r: 2.3, col: '#ffcf90' }); for (const p of S.parts) p.g.translate(1.3, 6.1, 0); push(d, S); }
       if (d.kind === 'clockface') this.clockFace = d;
       if (d.far) this.farDeco = d;
     }
@@ -296,7 +296,7 @@ export class WorldView {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 });
     if (bd !== 'folded' && this.g.q.detail > 0) {
       // rooms behind every window (interior mapping): see mats.js interiorWindows
-      const DK = { night_rain: 0, opera_night: 0, port_day: 1, tower_dusk: 0.35, core: 0.2 };
+      const DK = { night_rain: 0, opera_night: 0, port_day: 1, dusty_day: 1, grey_day: 0.9, tower_dusk: 0.35, core: 0.2 };
       const I = interiorWindows({ dayK: DK[this.skyId] ?? 0.3, glow: this.night ? 2.4 : 1.6 });
       m.colorNode = I.color; m.emissiveNode = I.emissive; m.roughnessNode = I.rough; m.metalnessNode = I.metal;
     } else {

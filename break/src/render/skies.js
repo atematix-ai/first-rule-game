@@ -31,6 +31,21 @@ export const SKIES = {
     env: [[0.6, 0.66, 0.74], [0.3, 0.4, 0.6], [0.25, 0.22, 0.18]], envI: 0.5, abyss: 0.5,
     grade: { contrast: 1.18, sat: 1.12, shadow: [0.86, 0.95, 1.12], high: [1.06, 1.0, 0.92] },
   },
+  // the survival loop's days: a hot dusty noon, and a grey wet one
+  dusty_day: {
+    lo: [0.74, 0.64, 0.48], hi: [0.22, 0.38, 0.62], glow: [0.4, 0.3, 0.16], glowH: 0.2, clouds: 0.35, cloudCol: [0.95, 0.88, 0.76], cloudLift: 0.2,
+    sun: [0.45, 0.6, 0.62], sunCol: [1.0, 0.9, 0.7], sunPow: 420, sunGain: 14, halo: 0.55,
+    fog: [0.62, 0.53, 0.4], fogDensity: 0.007, hemi: [0xd8ccb4, 0x5a4a34, 0.85], light: [0xffe0ac, 3.9], lightOff: [22, 34, 30],
+    env: [[0.66, 0.58, 0.46], [0.34, 0.42, 0.56], [0.36, 0.3, 0.2]], envI: 0.5,
+    grade: { contrast: 1.18, sat: 1.06, shadow: [0.9, 0.95, 1.08], high: [1.08, 1.0, 0.9] },
+  },
+  grey_day: {
+    lo: [0.42, 0.45, 0.48], hi: [0.2, 0.23, 0.28], glow: [0.1, 0.1, 0.1], glowH: 0.2, clouds: 0.9, cloudCol: [0.5, 0.52, 0.56], cloudLift: 0.35,
+    sun: [0.45, 0.6, 0.62], sunCol: [0.8, 0.84, 0.9], sunPow: 200, sunGain: 2, halo: 0.3,
+    fog: [0.36, 0.39, 0.42], fogDensity: 0.012, hemi: [0xaab4c0, 0x3a3834, 1.0], light: [0xd0dae8, 1.7], lightOff: [22, 34, 30],
+    env: [[0.42, 0.45, 0.5], [0.26, 0.3, 0.36], [0.16, 0.16, 0.15]], envI: 0.55,
+    grade: { contrast: 1.16, sat: 0.96, shadow: [0.92, 0.98, 1.08], high: [1.02, 1.0, 0.97] },
+  },
   // D4 — the glass tower at sunset: cold white-blue above, a low orange sun on the horizon
   tower_dusk: {
     lo: [1.0, 0.46, 0.22], hi: [0.07, 0.12, 0.32], glow: [0.75, 0.3, 0.12], glowH: 0.22, clouds: 0.4, cloudCol: [0.95, 0.55, 0.4], cloudLift: 0.12,

@@ -1,0 +1,28 @@
+{
+ "_doc": "غنائم الليل. items = وزن كل غرض بالكيلو واسمه واستعماله. containers = زمن البحث بالثواني، وعدد السحبات، والضجيج بالمتر، وجدول الأوزان [غرض، وزن السحب، أقل، أكثر]. bag = سعة الشنطة. kit = أقصى ما يخرج معك من المخزن.",
+ "bag": 24,
+ "kit": { "med": 3, "armor": 2, "freeMed": 1 },
+ "use": { "medHeal": 55, "medCd": 4, "armorHp": 60, "armorSoak": 0.6, "armorDelay": 1.5, "mealHp": 20, "mealFood": 3, "partDoor": 0.06, "partMax": 5, "scrapPer": 6, "scrapMax": 160 },
+ "items": {
+  "scrap": { "name": "خردة", "kg": 0.6, "use": "تبني بها أبراج النهار وفخاخه" },
+  "parts": { "name": "قطع غيار", "kg": 1.2, "use": "تقوّي باب السينما في النهار" },
+  "food": { "name": "طعام", "kg": 0.6, "use": "كل 3 وجبةٌ قبل الخروج تزيد صحتك" },
+  "med": { "name": "ضمادة", "kg": 0.5, "use": "اضغط H لتداوي نفسك" },
+  "armor": { "name": "لوح درع", "kg": 3, "use": "تلبسه وحدك ويمتص الضربات" },
+  "ammo": { "name": "ذخيرة", "kg": 0, "use": "تدخل أسلحتك فورًا" },
+  "shard": { "name": "شظايا", "kg": 0, "use": "عملة شجرة التطوير" }
+ },
+ "containers": {
+  "crate": { "name": "صندوق", "time": 1.4, "rolls": 2, "noise": 7, "table": [["scrap", 6, 2, 4], ["parts", 2, 1, 1], ["ammo", 3, 1, 1], ["food", 2, 1, 2]] },
+  "drawer": { "name": "دُرج", "time": 1.0, "rolls": 1, "noise": 4, "table": [["scrap", 3, 1, 2], ["med", 2, 1, 1], ["ammo", 2, 1, 1], ["shard", 3, 6, 12]] },
+  "fridge": { "name": "ثلاجة", "time": 1.2, "rolls": 2, "noise": 5, "table": [["food", 8, 1, 2], ["med", 1, 1, 1]] },
+  "shelf": { "name": "رفّ", "time": 1.2, "rolls": 2, "noise": 5, "table": [["food", 5, 1, 2], ["scrap", 3, 1, 3], ["med", 1, 1, 1]] },
+  "cabinet": { "name": "خزانة أدوية", "time": 1.4, "rolls": 2, "noise": 5, "table": [["med", 8, 1, 2], ["shard", 2, 6, 14]] },
+  "register": { "name": "درج النقود", "time": 1.6, "rolls": 1, "noise": 9, "table": [["shard", 1, 14, 26]] },
+  "toolbox": { "name": "صندوق عدّة", "time": 1.4, "rolls": 2, "noise": 8, "table": [["parts", 6, 1, 2], ["scrap", 5, 2, 4]] },
+  "locker": { "name": "خزانة عسكرية", "time": 2.0, "rolls": 2, "noise": 9, "weapon": 0.18, "table": [["ammo", 5, 2, 2], ["armor", 4, 1, 1], ["med", 2, 1, 1]] },
+  "safe": { "name": "خزنة", "time": 5.0, "rolls": 3, "noise": 26, "weapon": 0.45, "table": [["shard", 5, 25, 45], ["armor", 2, 1, 1], ["parts", 2, 2, 3]] },
+  "drop": { "name": "إمداد النظام", "time": 3.0, "rolls": 4, "noise": 20, "weapon": 0.6, "table": [["armor", 3, 1, 1], ["parts", 3, 2, 3], ["med", 2, 1, 2], ["shard", 3, 20, 40]] }
+ },
+ "weapons": ["roar", "saw", "stake", "sticky", "disc", "arc", "rail"]
+}

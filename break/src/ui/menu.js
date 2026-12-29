@@ -8,8 +8,8 @@ export class Menu {
       <div class="menu" id="m-title">
         <div class="logo"><div class="t">القاعدة الأولى</div><div class="s">اكسرها</div></div>
         <div class="tag">النظام وضع قاعدة لكل حيّ. اقتل صاحبها، واسرقها، واستعملها سلاحًا.</div>
-        <div class="btns"><button id="b-d1" class="main">ابدأ — الحيّ الأول: السوق</button><button id="b-tree" class="hidden">شجرة التطوير</button><div class="dist" id="b-dist"></div><button id="b-coop">العب مع الأصدقاء</button><button id="b-play">ساحة التدريب</button><button id="b-set">الإعدادات</button><button id="b-keys">التحكم</button></div>
-        <div class="foot">نسخة المرحلة 5: الأحياء الخمسة، والزعماء الخمسة، وثلاث نهايات. التقدّم يُحفظ في هذا المتصفح.</div>
+        <div class="btns"><button id="b-d1" class="main">ابدأ — الحيّ الأول: السوق</button><button id="b-loop">الليل والنهار</button><button id="b-tree" class="hidden">شجرة التطوير</button><div class="dist" id="b-dist"></div><button id="b-coop">العب مع الأصدقاء</button><button id="b-play">ساحة التدريب</button><button id="b-set">الإعدادات</button><button id="b-keys">التحكم</button></div>
+        <div class="foot">الأحياء الخمسة وزعماؤها وثلاث نهايات، وحلقة الليل والنهار. التقدّم يُحفظ في هذا المتصفح.</div>
       </div>
       <div class="menu hidden" id="m-pause"><div class="h">متوقف</div><div class="btns"><button id="b-resume" class="main">تابع</button><button id="b-set2">الإعدادات</button><button id="b-keys2">التحكم</button><button id="b-quit">القائمة</button></div></div>
       <div class="menu hidden card" id="m-set"><div class="h">الإعدادات</div>
@@ -30,7 +30,8 @@ export class Menu {
           <tr><td>ركلة</td><td><kbd>V</kbd></td></tr>
           <tr><td>القواعد المسروقة</td><td><kbd>Q</kbd><kbd>E</kbd><kbd>Z</kbd><kbd>X</kbd></td></tr>
           <tr><td>تغيير السلاح</td><td><kbd>1</kbd>–<kbd>8</kbd> أو العجلة</td></tr>
-          <tr><td>إنعاش رفيقك</td><td><kbd>F</kbd></td></tr>
+          <tr><td>ضمادة</td><td><kbd>H</kbd></td></tr>
+          <tr><td>بحث (باستمرار)، بناء، إنعاش رفيقك</td><td><kbd>F</kbd></td></tr>
         </table>
         <div class="note">يد التحكم مدعومة أيضًا.</div>
         <div class="btns"><button id="b-back2">رجوع</button></div></div>`);
@@ -39,6 +40,7 @@ export class Menu {
     const click = () => ctx.audio.play?.('ui_click', null, { vol: 0.4 });
     $('b-play').onclick = () => { click(); this.onPlay?.({ level: 'arena' }); };
     $('b-d1').onclick = () => { click(); this.onPlay?.({ level: this.cont || 'd1' }); };
+    $('b-loop').onclick = () => { click(); this.onLoop?.(); };
     $('b-coop').onclick = () => { click(); this.onCoop?.(); };
     $('b-tree').onclick = () => { click(); this.onTree?.(); };
     this.click = click; this.refresh();
@@ -61,6 +63,7 @@ export class Menu {
     const s = SAVE.load(), nx = SAVE.next(s), D = SAVE.DISTRICTS[nx], started = Object.keys(s.done).length > 0;
     this.cont = nx; const b = document.getElementById('b-d1'); b.textContent = `${started ? 'تابع' : 'ابدأ'} — ${D.n}: ${D.name}`;
     if (SAVE.stage(s) >= 1 && !this.inBase) { this.cont = 'base'; const n = SAVE.pendingNight(s); b.textContent = `تابع — المقر: سينما النصر${n ? ' · الليلة ' + n + ' تنتظر' : ''}`; }
+    { const l = s.loop; document.getElementById('b-loop').textContent = l ? `الليل والنهار — ${l.phase === 'day' ? 'النهار' : 'الليلة'} ${l.day}` : 'الليل والنهار — ابحث ليلًا، ودافع نهارًا'; }
     document.getElementById('b-tree').classList.toggle('hidden', SAVE.stage(s) < 1 && !s.bank);
     const row = document.getElementById('b-dist'); row.innerHTML = '';
     for (const id of SAVE.ORDER) {
