@@ -36,3 +36,6 @@
   - quarry_01_1k.hdr — الحي 3 (الميناء، نهار)
   - venice_sunset_1k.hdr — الحي 4 (البرج، الغروب)
   - empty_warehouse_01_1k.hdr — الحي 5 (القلب)
+
+## سيرفر اللعب الجماعي
+- ws (github.com/websockets/ws) — مكتبة WebSocket لـ Node.js، رخصة MIT. بتتنزل بـ npm install ومش جوه ملفات اللعبة.

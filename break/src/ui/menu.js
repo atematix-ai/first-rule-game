@@ -8,7 +8,7 @@ export class Menu {
       <div class="menu" id="m-title">
         <div class="logo"><div class="t">القاعدة الأولى</div><div class="s">اكسرها</div></div>
         <div class="tag">النظام وضع قاعدة لكل حيّ. اقتل صاحبها، واسرقها، واستعملها سلاحًا.</div>
-        <div class="btns"><button id="b-d1" class="main">ابدأ — الحيّ الأول: السوق</button><button id="b-tree" class="hidden">شجرة التطوير</button><div class="dist" id="b-dist"></div><button id="b-play">ساحة التدريب</button><button id="b-set">الإعدادات</button><button id="b-keys">التحكم</button></div>
+        <div class="btns"><button id="b-d1" class="main">ابدأ — الحيّ الأول: السوق</button><button id="b-tree" class="hidden">شجرة التطوير</button><div class="dist" id="b-dist"></div><button id="b-coop">العب مع الأصدقاء</button><button id="b-play">ساحة التدريب</button><button id="b-set">الإعدادات</button><button id="b-keys">التحكم</button></div>
         <div class="foot">نسخة المرحلة 5: الأحياء الخمسة، والزعماء الخمسة، وثلاث نهايات. التقدّم يُحفظ في هذا المتصفح.</div>
       </div>
       <div class="menu hidden" id="m-pause"><div class="h">متوقف</div><div class="btns"><button id="b-resume" class="main">تابع</button><button id="b-set2">الإعدادات</button><button id="b-keys2">التحكم</button><button id="b-quit">القائمة</button></div></div>
@@ -39,6 +39,7 @@ export class Menu {
     const click = () => ctx.audio.play?.('ui_click', null, { vol: 0.4 });
     $('b-play').onclick = () => { click(); this.onPlay?.({ level: 'arena' }); };
     $('b-d1').onclick = () => { click(); this.onPlay?.({ level: this.cont || 'd1' }); };
+    $('b-coop').onclick = () => { click(); this.onCoop?.(); };
     $('b-tree').onclick = () => { click(); this.onTree?.(); };
     this.click = click; this.refresh();
     $('b-resume').onclick = () => { click(); this.onResume?.(); };
@@ -73,5 +74,7 @@ export class Menu {
   only(k) { for (const [n, e] of Object.entries(this.m)) e.classList.toggle('hidden', n !== k); document.body.classList.add('inmenu'); }
   title() { this.only('title'); }
   pause() { this.only('pause'); }
+  // a match with friends cannot be paused, only left
+  online(on) { this.m.pause.querySelector('.h').textContent = on ? 'المهمة مستمرة' : 'متوقف'; document.getElementById('b-quit').textContent = on ? 'غادر الغرفة' : 'القائمة'; }
   hideAll() { for (const e of Object.values(this.m)) e.classList.add('hidden'); document.body.classList.remove('inmenu'); }
 }

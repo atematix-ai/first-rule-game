@@ -11,11 +11,12 @@ export class Tree {
     this.e = document.getElementById('m-tree');
     document.getElementById('t-back').onclick = () => { this.click(); this.hide(); this.onClose?.(); };
   }
-  show() { this.draw(); this.e.classList.remove('hidden'); document.body.classList.add('inmenu'); }
+  // src: where shards and upgrades live. The browser save by default; the co-op server's profile in co-op.
+  show(src) { this.src = src || SAVE; this.draw(); this.e.classList.remove('hidden'); document.body.classList.add('inmenu'); }
   hide() { this.e.classList.add('hidden'); }
   get open() { return !this.e.classList.contains('hidden'); }
   draw() {
-    const s = SAVE.load(), cols = document.getElementById('t-cols'); cols.innerHTML = '';
+    const s = this.src.load(), cols = document.getElementById('t-cols'); cols.innerHTML = '';
     document.getElementById('t-bank').textContent = s.bank;
     for (const br of this.D.branches) {
       const c = document.createElement('div'); c.className = 'col'; c.innerHTML = `<div class="bh">${br.name}</div>`;
@@ -24,7 +25,7 @@ export class Tree {
         const k = document.createElement('button'); k.className = 'node' + (own ? ' own' : can ? ' can' : reqOk ? ' poor' : ' lock');
         k.innerHTML = `<span class="nm">${n.name}</span><span class="ct">${own ? '✓' : n.cost}</span>`;
         k.onmouseenter = k.onfocus = () => { document.getElementById('t-tip').textContent = n.desc + (reqOk || own ? '' : ' (تحتاج ما قبلها أولًا)'); };
-        k.onclick = () => { if (can && SAVE.buy(n)) { this.click(); this.onBuy?.(n); this.draw(); document.getElementById('t-tip').textContent = 'اشتريت: ' + n.name + ' — ' + n.desc; } };
+        k.onclick = () => { if (can && this.src.buy(n)) { this.click(); this.onBuy?.(n); this.draw(); document.getElementById('t-tip').textContent = 'اشتريت: ' + n.name + ' — ' + n.desc; } };
         c.appendChild(k);
       }
       cols.appendChild(c);

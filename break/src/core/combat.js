@@ -2,8 +2,8 @@
 import { raySphere, rayCapsuleY } from './physics.js';
 
 // Hit volumes of an enemy (feet at e.body.p): body capsule + head sphere.
-export function hitVolumes(e) {
-  const s = e.scale, p = e.body.p, r = 0.3 * s * (e.def.id === 'brute' ? 1.25 : 1);
+export function hitVolumes(e, at) {
+  const s = e.scale, p = at || e.body.p, r = 0.3 * s * (e.def.id === 'brute' ? 1.25 : 1);
   if (e.def.orb) return { body: [p[0], p[1] - e.def.orb * 0.55, p[1] + e.def.orb * 0.55, p[2], e.def.orb * 0.62], head: [p[0], p[1] - 99, p[2], 0.01] };
   if (e.def.fly) return { body: [p[0], p[1] + 0.15, p[1] + 0.45, p[2], 0.32 * s + 0.15], head: [p[0], p[1] + 0.3, p[2], 0.18] };
   const h = e.body.h;
@@ -15,13 +15,13 @@ export function rayEnemies(sim, o, d, maxT, skip) {
   let best = null;
   for (const e of sim.enemies) {
     if (!e.alive || e.spawnT > 0 || (skip && skip.has(e.id))) continue;
-    const p = e.body.p;
+    const p = sim.rewind?.get(e.id) || e.body.p; // sim.rewind: co-op server only (where the shooter saw this enemy)
     // quick reject: distance from ray to enemy centre
     const cx = p[0] - o[0], cy = p[1] + 1 - o[1], cz = p[2] - o[2];
     const along = cx * d[0] + cy * d[1] + cz * d[2]; if (along < -2 || along > maxT + 2) continue;
     const px = cx - d[0] * along, py = cy - d[1] * along, pz = cz - d[2] * along;
     if (px * px + py * py + pz * pz > 9 * e.scale * e.scale) continue;
-    const V = hitVolumes(e);
+    const V = hitVolumes(e, p);
     const th = raySphere(o[0], o[1], o[2], d[0], d[1], d[2], V.head[0], V.head[1], V.head[2], V.head[3]);
     const tb = rayCapsuleY(o[0], o[1], o[2], d[0], d[1], d[2], V.body[0], V.body[1], V.body[2], V.body[3], V.body[4]);
     let t = -1, head = false;

@@ -228,7 +228,7 @@ function fireBeam(sim, P, W, S, dt) {
   let best = null, bs = Math.cos(9 * DEG);
   for (const e of sim.enemies) {
     if (!e.alive || e.spawnT > 0) continue;
-    const c = [e.body.p[0], e.body.p[1] + e.body.h * 0.6, e.body.p[2]], dx = c[0] - eye[0], dy = c[1] - eye[1], dz = c[2] - eye[2], dl = Math.hypot(dx, dy, dz);
+    const ep = sim.rewind?.get(e.id) || e.body.p, c = [ep[0], ep[1] + e.body.h * 0.6, ep[2]], dx = c[0] - eye[0], dy = c[1] - eye[1], dz = c[2] - eye[2], dl = Math.hypot(dx, dy, dz);
     if (dl > W.range) continue; const s = (dx * d[0] + dy * d[1] + dz * d[2]) / dl;
     if (s > bs && sim.world.los(eye[0], eye[1], eye[2], c[0], c[1], c[2])) { bs = s; best = e; }
   }

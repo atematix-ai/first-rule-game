@@ -10,13 +10,13 @@ export class Input {
     this.c = canvas; this.k = {}; this.yaw = 0; this.pitch = 0; this.sens = opts.sens ?? 1; this.invert = false; this.locked = false; this.mouse = {}; this.wslot = null; this.wheel = 0; this.enabled = true;
     this.gpPrev = {}; this.onPause = null;
     addEventListener('keydown', (e) => {
-      if (e.code === 'Escape') return; if (!this.enabled) return;
+      if (e.code === 'Escape') return; if (!this.enabled) return; if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName)) return; // typing a name or a room code
       if (KEYMAP[e.code]) { this.k[KEYMAP[e.code]] = true; e.preventDefault(); }
       if (/^Digit[1-8]$/.test(e.code)) this.wslot = +e.code.slice(5) - 1;
     });
     addEventListener('keyup', (e) => { if (KEYMAP[e.code]) this.k[KEYMAP[e.code]] = false; });
     addEventListener('blur', () => { this.k = {}; this.mouse = {}; });
-    canvas.addEventListener('mousedown', (e) => { if (!this.locked) return; this.mouse[e.button] = true; e.preventDefault(); });
+    canvas.addEventListener('mousedown', (e) => { if (!this.locked) { this.onCanvasClick?.(); return; } this.mouse[e.button] = true; e.preventDefault(); });
     addEventListener('mouseup', (e) => { this.mouse[e.button] = false; });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('wheel', (e) => { if (this.locked) this.wheel += Math.sign(e.deltaY); }, { passive: true });
@@ -27,7 +27,8 @@ export class Input {
     });
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; if (!this.locked) { this.k = {}; this.mouse = {}; this.onUnlock?.(); } });
   }
-  lock() { try { const p = this.c.requestPointerLock({ unadjustedMovement: true }); p?.catch?.(() => this.c.requestPointerLock()); } catch { this.c.requestPointerLock(); } }
+  // the browser only allows this right after a click; when it says no, onNoLock can ask for one
+  lock() { const no = () => { if (!this.locked) this.onNoLock?.(); }, plain = () => { try { this.c.requestPointerLock()?.catch?.(no); } catch { no(); } }; try { const p = this.c.requestPointerLock({ unadjustedMovement: true }); p?.catch?.(plain); } catch { plain(); } }
   // read gamepad and produce the input object for this tick
   read(dt) {
     const k = this.k, m = this.mouse;

@@ -16,6 +16,7 @@ import { Input } from './input/input.js';
 import { Audio } from './audio/audio.js';
 import { Menu } from './ui/menu.js';
 import { Tree } from './ui/tree.js';
+import { Coop } from './ui/coop.js';
 import { People, loadPeople } from './render/people.js';
 import { BaseLife } from './render/baselife.js';
 import { NightView } from './render/nightview.js';
@@ -35,9 +36,11 @@ class Game {
     this.gfx = gfx; this.D = data; this.audio = audio; this.input = input; this.o = o;
     audio.setStyle?.(o.attract ? 'd1' : o.level);
     const sv = SAVE.load();
-    this.sim = new Sim(data, { seed: o.seed ?? (Math.random() * 1e6 | 0), difficulty: o.diff || 'normal', level: o.level || 'arena', god: qs.has('god'), unlockAll: qs.has('all'), space: o.space || qs.get('space') || undefined,
+    // online co-op: the sim is a copy filled by the server; it is drawn here but never stepped here
+    this.net = o.net || null;
+    this.sim = this.net ? this.net.makeReplica().sim : new Sim(data, { seed: o.seed ?? (Math.random() * 1e6 | 0), difficulty: o.diff || 'normal', level: o.level || 'arena', god: qs.has('god'), unlockAll: qs.has('all'), space: o.space || qs.get('space') || undefined,
       ups: o.attract || o.bot ? (o.ups || []) : sv.ups, night: o.night, stage: o.stage ?? Math.max(1, SAVE.stage(sv)) });
-    this.pid = this.sim.addPlayer('p1', o.char || 'layla');
+    this.pid = this.net ? this.net.pid : this.sim.addPlayer('p1', o.char || 'layla');
     this.bots = [];
     if (o.attract || o.bot) this.bots.push(new Bot(this.sim, this.pid, { skill: 0.75 }));
     const others = ['layla', 'salim', 'nour', 'yassin'].filter((c) => c !== (o.char || 'layla'));
@@ -49,7 +52,7 @@ class Game {
     this.sview = this.o.level === 'd5' ? new SystemView(gfx, this.sim, this.fx) : null;
     if (!o.attract) { audio.rain(!!this.world.look.rain); this.world.onFlash = () => setTimeout(() => audio.play('thunder', null, { vol: 0.7 + Math.random() * 0.3, rate: 0.85 + Math.random() * 0.3, rev: 0.3 }), 300 + Math.random() * 1500); }
     // the friends: other players (co-op) drawn as people; the base's residents; the night's towers
-    this.allies = this.sim.players.length > 1 ? new People(gfx) : null;
+    this.allies = this.net || this.sim.players.length > 1 ? new People(gfx) : null;
     this.view = new View(gfx, this.sim, this.pid, data);
     this.view.vm.visible = !o.attract;
     this.hud = o.attract ? null : new Hud(document.getElementById('hudroot'), this.sim, this.pid, data);
@@ -65,8 +68,24 @@ class Game {
     this.base?.dispose(); this.nview?.dispose(); this.allies?.dispose(); if (this.hud) this.hud.extPrompt = '';
     this.gfx.cam.remove(this.view.vm); this.fireLoop?.s.stop(); this.audio.stopBeds?.(); try { this.fwLoop?.s.stop(); } catch { }
   }
+  // online: read the controls, predict, send; the server does the rest
+  netTick() {
+    const sim = this.sim; let inp = this.netbot && this.net.rep.clock != null ? this.netbot.think(STEP) : this.forced ? { ...this.forced } : this.paused ? {} : this.input.read(STEP);
+    if (this.netbot) { this.input.yaw = inp.yaw ?? this.input.yaw; this.input.pitch = inp.pitch ?? this.input.pitch; }
+    if (inp.jump && sim.mission?.cine) this.skipCine();
+    for (const k of ['wslot', 'next', 'prev']) if (this.pend[k] != null) { inp[k] = this.pend[k]; delete this.pend[k]; }
+    inp = { ...inp, yaw: this.input.yaw, pitch: this.input.pitch }; this.lastInp = inp;
+    for (const ev of this.net.tick(inp, STEP)) if (ev.quiet) this.reactQuiet(ev); else this.react(ev);
+  }
+  // things that happened before this player (re)joined: put the scenery and the HUD right, without the noise
+  reactQuiet(ev) {
+    if (ev.t === 'space') { const amb = this.sim.mission?.def?.spaces?.[ev.i]?.amb; if (amb) this.audio.amb(amb, 0.5); return; }
+    if (ev.t === 'cine' && this.sim.mission?.cine?.id !== ev.id) return;
+    this.hud?.onEvent(ev); this.world.onEvent(ev); this.mview?.onEvent(ev); this.sview?.onEvent(ev); if (ev.t === 'build' || ev.t === 'sbreak') this.nview?.onEvent(ev);
+  }
   tick(dt) {
     const sim = this.sim;
+    if (this.net) { this.netTick(); return; }
     // inputs: local player (human) or bots
     for (const b of this.bots) sim.input(b.id, b.think(STEP));
     if (!this.o.attract && !this.o.bot) {
@@ -82,12 +101,12 @@ class Game {
   }
   frame(dt) {
     this.t += dt;
-    const scale = this.hitstop > 0 ? 0.06 : this.slowmo > 0 ? 0.35 : 1;
+    const scale = this.net ? 1 : this.hitstop > 0 ? 0.06 : this.slowmo > 0 ? 0.35 : 1;
     this.hitstop -= dt; this.slowmo -= dt;
-    if (!this.paused) {
+    if (!this.paused || this.net) {
       this.acc += dt * scale; let n = 0;
-      while (this.acc >= STEP && n < 5) { this.tick(STEP); this.acc -= STEP; n++; }
-      if (n === 5) this.acc = 0;
+      while (this.acc >= STEP && n < (this.net ? 12 : 5)) { this.tick(STEP); this.acc -= STEP; n++; }
+      if (n === (this.net ? 12 : 5)) this.acc = 0;
     }
     const alpha = Math.min(1, this.acc / STEP);
     const P = this.sim.player(this.pid);
@@ -109,6 +128,7 @@ class Game {
     this.world.update(dt, this.t, this.gfx.cam); planarTrack(this.sim.player(this.pid)?.body, this.mview?.water, dt); this.mview?.update(dt, this.t, this.gfx.cam); this.sview?.update(dt, this.t, this.gfx.cam);
     this.base?.update(dt, this.hud, this.lastInp); this.nview?.update(dt, this.hud);
     if (this.allies) this.allies.update(dt, this.sim.players.filter((q) => q.id !== this.pid && q.alive).map((q) => { const pp = q.body._pp || q.body.p; return { id: q.id, who: q.char?.id || 'salim', p: [pp[0] + (q.body.p[0] - pp[0]) * alpha, pp[1] + (q.body.p[1] - pp[1]) * alpha, pp[2] + (q.body.p[2] - pp[2]) * alpha], yaw: q.body.yaw, v: q.body.v, aim: q.down ? null : q.body.pitch || 0, pose: q.down ? 'down' : null, air: !q.body.onGround }; }));
+    if (this.net && G.coop) { G.coop.team(this, dt); if (this.hud && (!this.nview || G.coop.prompt)) this.hud.extPrompt = G.coop.prompt || ''; }
     this.hud?.update(dt, this.gfx.cam);
     // under a roof: no rain drops, muffled rain
     if (this.world.rain && (this.roofT = (this.roofT || 0) - dt) <= 0) {
@@ -174,18 +194,18 @@ class Game {
     if (C.shake > 0.001) { const k = C.shake; cam.position.x += (Math.random() - 0.5) * 0.12 * k; cam.position.y += (Math.random() - 0.5) * 0.12 * k; cam.rotation.z += (Math.random() - 0.5) * 0.05 * k; C.shake *= 0.9; }
     for (const [at, key] of def.lines || []) if (C.t >= at && !(C.said ||= {})[key]) { C.said[key] = 1; const l = this.D.story?.lines?.[key]; this.hud?.onEvent({ t: 'say', who: l?.who, text: l?.ar }); }
   }
-  skipCine() { const C = this.sim.mission?.cine; if (C && C.t > 0.6) C.skip = true; }
+  skipCine() { const C = this.sim.mission?.cine; if (!C || C.t <= 0.6) return; if (!this.net) C.skip = true; else if (this.t - (this.skipT || -9) > 1) { this.skipT = this.t; this.net.send({ t: 'skip' }); } }
   // sim events -> sound, effects, camera, HUD
   react(ev) {
     const A = this.audio, F = this.fx, me = ev.who === this.pid;
     this.view.onEvent(ev); this.hud?.onEvent(ev); this.actors.onEvent(ev); this.nview?.onEvent(ev); this.air?.onEvent(ev);
-    if (ev.t === 'nightend' && !this.o.bot && !this.o.attract) setTimeout(() => this.onNightDone?.({ ...ev, shards: this.sim.night.shards + (this.sim.player(this.pid)?.shards || 0), time: this.sim.time }), ev.won ? 2200 : 1600); this.world.onEvent(ev); this.mview?.onEvent(ev); this.sview?.onEvent(ev);
+    if (ev.t === 'nightend' && !this.net && !this.o.bot && !this.o.attract) setTimeout(() => this.onNightDone?.({ ...ev, shards: this.sim.night.shards + (this.sim.player(this.pid)?.shards || 0), time: this.sim.time }), ev.won ? 2200 : 1600); this.world.onEvent(ev); this.mview?.onEvent(ev); this.sview?.onEvent(ev);
     const W = ev.w ? this.sim.W[ev.w] : null;
     const ST = this.stats ||= { kills: 0, deaths: 0, combos: 0 };
     if (ev.t === 'kill' && ev.by === this.pid) ST.kills++;
     if (ev.t === 'pdeath' && me) ST.deaths++;
     if (ev.t === 'combo' && me) ST.combos++;
-    if (ev.t === 'mission' && ev.what === 'done' && !this.o.bot && !this.o.attract) setTimeout(() => this.onMissionDone?.({ ...ST, time: this.sim.time, level: this.o.level, ending: this.sim.stats.ending }), 600);
+    if (ev.t === 'mission' && ev.what === 'done' && !this.net && !this.o.bot && !this.o.attract) setTimeout(() => this.onMissionDone?.({ ...ST, time: this.sim.time, level: this.o.level, ending: this.sim.stats.ending }), 600);
     switch (ev.t) {
       case 'space': { const amb = this.sim.mission?.def?.spaces?.[ev.i]?.amb; if (amb) A.amb(amb, 0.5); if (ev.i > 0) A.play('space_in', null, { vol: 0.5, rev: 0 }); break; }
       case 'goal': A.play('goal', null, { vol: 0.5, rev: 0 }); break;
@@ -357,7 +377,7 @@ async function boot() {
     menu.inBase = false; start({ ...o }); menu.hideAll(); input.lock(); game.paused = false;
   };
   menu.onResume = () => { input.lock(); game.paused = false; menu.hideAll(); };
-  menu.onQuit = () => { start({ attract: true, seed: 7 }); menu.title(); };
+  menu.onQuit = () => { if (game.net) { game.net.leave(); G.coop.end(); return; } start({ attract: true, seed: 7 }); menu.title(); };
   // a finished district: stats card, then again or back to the menu
   const hookEnd = () => {
     if (!game || game.o.attract) return;
@@ -386,7 +406,7 @@ async function boot() {
   const tree = G.tree = new Tree(document.getElementById('ui'), data, () => audio.play('ui_click', null, { vol: 0.4 }));
   const pauseFor = () => { game.paused = true; input.unlock?.(); document.exitPointerLock?.(); };
   const resume = () => { menu.hideAll(); input.lock(); game.paused = false; };
-  tree.onClose = () => { if (game && !game.o.attract && !game.ended) resume(); else menu.title(); };
+  tree.onClose = () => { if (tree.src !== SAVE && G.coop) { G.coop.show(' '); return; } if (game && !game.o.attract && !game.ended) resume(); else menu.title(); };
   tree.onBuy = () => audio.play('reward', null, { vol: 0.5 });
   const baseOpts = () => ({ level: 'base', char: SAVE.load().char || 'layla', baseActions: {
     screen: () => { pauseFor(); menu.inBase = true; menu.refresh(); menu.title(); },
@@ -395,18 +415,45 @@ async function boot() {
   }, baseLabel: (m) => { if (m.id !== 'door') return m.label; const n = SAVE.pendingNight(); return n ? `الباب: الليلة ${n} — «${SAVE.NIGHTS[n].name}» تبدأ` : null; } });
   G.toBase = () => menu.onPlay(baseOpts());
   menu.onTree = () => { menu.hideAll(); tree.show(); };
+  // ---- co-op: rooms, and matches that run on the server
+  const coop = G.coop = new Coop(document.getElementById('ui'), {
+    data, click: () => audio.play?.('ui_click', null, { vol: 0.4 }), onBack: () => menu.title(), tree: (src) => tree.show(src), onProfile: () => { if (tree.open && tree.src !== SAVE) tree.draw(); },
+    onStart: async (S) => {
+      try { await audio.init(); audio.resume(); } catch (e) { console.warn('audio', e); }
+      if (S.level === 'd5') await loadSystemModel(); if (coop.c.S !== S) return;
+      start({ net: coop.c, level: S.level, night: S.night, stage: S.stage, char: S.players.find((p) => p.id === S.pid)?.char });
+      menu.hideAll(); menu.online(true); document.body.classList.remove('inmenu'); input.lock(); game.paused = false;
+      if (qs.has('netbot')) game.netbot = new Bot(game.sim, game.pid, { skill: 0.8 }); // tests: a bot's hands on this client's controls
+      // tell the server only once this page has really drawn the place: the first pictures can take seconds on a slow
+      // graphics card, and the world must not run while a player cannot see it yet
+      const g = game; for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+      if (game === g && coop.c.S === S) coop.c.loaded();
+    },
+    onLobby: () => { menu.online(false); document.exitPointerLock?.(); start({ attract: true, seed: 7 }); menu.hideAll(); document.body.classList.add('inmenu'); },
+    onEnd: (r) => setTimeout(() => {
+      if (!game?.net) return; game.ended = true; document.exitPointerLock?.(); const close = () => { game.hud.e.end.className = 'end'; }, host = coop.host;
+      const st = { time: r.time, kills: r.kills, deaths: r.deaths, combos: r.combos, level: r.level, ending: r.ending };
+      if (r.night) st.head = `<small>الليلة ${r.night}: ${SAVE.NIGHTS[r.night].name}</small><b>${r.won ? 'صمدت السينما' : 'سقط الباب'}</b>`;
+      if (!r.ending) st.nx = `جمعتَ <b>${r.got}</b> شظية، وأنعشت رفاقك ${r.revives} مرة. تقدّم اللعب الجماعي يُحفظ على الخادم، منفصلًا عن قصتك الفردية.`;
+      game.hud?.endScreen(st, { again: () => { if (coop.host) { close(); coop.c.send({ t: 'again' }); } }, againLabel: host ? 'ارجعوا إلى الغرفة' : 'ننتظر صاحب الغرفة', menu: () => { close(); menu.onQuit(); } });
+    }, 2500),
+  });
+  menu.onCoop = () => { menu.hideAll(); coop.show(); };
   const start0 = start; start = (o) => { const g = start0(o); hookEnd(); return g; };
   addEventListener('keydown', (e) => { if (['Space', 'Enter', 'Escape'].includes(e.code)) game?.skipCine(); });
   // F2: the visual-upgrades panel (each upgrade on/off to compare); the game holds still while it is open
   upPanel(() => { G.upOpen = true; if (game && !game.o.attract) game.paused = true; input.unlock?.(); document.exitPointerLock?.(); },
     () => { G.upOpen = false; if (game && !game.o.attract && !game.ended) { menu.hideAll(); input.lock(); game.paused = false; } });
   G.up = { set: setUp, list: upList, u: UP, hdri: hdriInfo };
+  // co-op: a match can start long after this player's last click, so the mouse may need one more
+  input.onNoLock = () => { if (game?.net && !game.paused) G.coop.net('اضغط على الشاشة لتتحكم'); };
+  input.onCanvasClick = () => { if (game?.net && !game.paused && !game.ended) { G.coop.net(''); input.lock(); } };
   input.onUnlock = () => { if (G.upOpen) return; if (game && !game.o.attract && !game.o.bot && !game.ended) { game.paused = true; menu.pause(); } };
   input.onPause = input.onUnlock;
   if (qs.has('play') || qs.has('bot')) { // tools: start straight into the game (bot drives the player)
     if (!qs.has('nosound')) await audio.init().catch(() => { });
     start({ bot: qs.has('bot'), seed: +(qs.get('seed') || 3), players: +(qs.get('players') || 1), level: qs.get('level') || 'arena', night: +(qs.get('night') || 1), stage: qs.has('stage') ? +qs.get('stage') : undefined, char: qs.get('char') || undefined }); menu.hideAll();
-  } else menu.title();
+  } else { menu.title(); if (coop.invite) menu.onCoop(); coop.resume(); }
   G.ready = true;
   let last = performance.now();
   const loop = () => {

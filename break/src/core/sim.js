@@ -121,7 +121,7 @@ export class Sim {
     if (!P.zip) stepMover(P.body, inp, this.M, this.world, dt, this.ev, P.id);
     if (P.body.fellOut) { P.body.fellOut = false; C.damagePlayer(this, P, 25, P.body.p); this.placeAt(P, this.checkpoint); }
     stepUps(this, P, inp, dt);
-    stepWeapons(this, P, inp, dt);
+    this.stepArms(P, inp, dt);
     stepPowers(this, P, inp, dt);
     // regen
     P.regenT += dt; if (P.mercyT > 0) P.mercyT -= dt;
@@ -130,6 +130,8 @@ export class Sim {
     // checkpoints
     for (const m of this.level.marks) if (m.t === 'checkpoint' && m !== this.checkpoint && !m.off && (this.mission?.spaceOk?.(m) ?? true) && C.dist2xz(m.p, P.body.p) < (m.r || 4) ** 2 && Math.abs(m.p[1] - P.body.p[1]) < 3) { this.checkpoint = m; this.emit({ t: 'checkpoint', id: m.id }); }
   }
+  // the co-op server wraps this one call (lag compensation, per-input dice); single player uses it as is
+  stepArms(P, inp, dt) { stepWeapons(this, P, inp, dt); }
   placeAt(P, m) { P.body.p = [...m.p]; P.body.v = [0, 0, 0]; P.body.yaw = m.yaw ?? P.body.yaw; P.body.mantle = null; }
   respawn(P) {
     P.alive = true; P.down = false; P.hp = P.maxHp; P.invuln = 2; P.safeT = 2.5; P.heat = 0;
