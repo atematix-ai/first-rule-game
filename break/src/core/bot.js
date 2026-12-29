@@ -22,6 +22,7 @@ export class Bot {
     if (adam && Math.hypot(adam.p[0] - b.p[0], adam.p[2] - b.p[2]) < 2) inp.use = true;
     // ---- pick a target: nearest visible enemy
     this.react -= dt;
+    if (this.noProg > 3) this.levelT = this.t + 30;
     if (this.react <= 0) {
       this.react = 0.25 + (1 - this.skill) * 0.35;
       let best = null, bd = 1e9;
@@ -31,6 +32,7 @@ export class Bot {
         if (e.boss && SB?.adam && this.ending !== 'mine') continue;
         const d = Math.hypot(e.body.p[0] - b.p[0], e.body.p[1] - b.p[1], e.body.p[2] - b.p[2]) + (e.shell && this.skill > 0.5 ? 12 : 0);
         if (d > 60 || d > bd) continue;
+        if (Math.abs(e.body.p[1] - b.p[1]) > 6 && this.t < (this.levelT || 0)) continue; // someone far above or below must not hold us here
         if (!S.world.los(b.p[0], b.p[1] + b.eye, b.p[2], e.body.p[0], e.body.p[1] + e.body.h * 0.6, e.body.p[2])) continue;
         bd = d; best = e;
       }

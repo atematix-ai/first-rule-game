@@ -18,6 +18,7 @@ import { FX } from './render/fx.js';
 import { View, loadHands } from './render/view.js';
 import { Hud } from './ui/hud.js';
 import { Input } from './input/input.js';
+import { Touch } from './input/touch.js';
 import { Soundscape } from './audio/scape.js';
 import { Audio } from './audio/audio.js';
 import { Menu } from './ui/menu.js';
@@ -443,7 +444,7 @@ async function boot() {
     if (!game || game.o.attract) return;
     game.onMissionDone = (st) => {
       if (game.o.contract) return; // a ruler's echo ends through the contract
-      game.paused = true; game.ended = true; input.unlock?.(); document.exitPointerLock?.();
+      game.paused = true; game.ended = true; menu.hideAll(); document.body.classList.remove('inmenu'); input.unlock?.(); document.exitPointerLock?.();
       const sv = SAVE.finish(game.o.level, st), nx = SAVE.ORDER[SAVE.ORDER.indexOf(game.o.level) + 1];
       menu.refresh?.();
       const close = () => { game.hud.e.end.className = 'end'; };
@@ -456,7 +457,7 @@ async function boot() {
     // the survival loop: a run is written to the save only here, when it is over
     const loopEnd = (phase, r) => {
       if (game.o.contract) { dealEnd(phase, r); return; }
-      game.paused = true; game.ended = true; input.unlock?.(); document.exitPointerLock?.();
+      game.paused = true; game.ended = true; menu.hideAll(); document.body.classList.remove('inmenu'); input.unlock?.(); document.exitPointerLock?.();
       const P = game.sim.player(game.pid), day = game.sim.opts.day, sh = phase === 'night' ? P.shards : r.won ? r.shards : Math.round(r.shards / 2), bank = SAVE.bankShards(sh);
       SAVE.setLost(!r.won); const q = SAVE.settleLoop(data, game.o.kit || kitFor(data, SAVE.loop(data)), { phase, won: r.won, bag: P.bag, store: P.store, found: game.sim.scav?.haul(P, r.won), people: r.people, tally: closeTally(game.sim, game.pid), story: game.sim.scav?.tale.result() }); if (q.pay) bank.bank = SAVE.bankShards(q.pay).bank; menu.refresh();
       const close = () => { game.hud.e.end.className = 'end'; }, L = gainLines(data, q.gain), n = q.loop;
@@ -468,7 +469,7 @@ async function boot() {
     };
     // a contract over: paid here, and the next three are on the board
     const dealEnd = (phase, r) => {
-      if (game.ended) return; game.paused = true; game.ended = true; input.unlock?.(); document.exitPointerLock?.();
+      if (game.ended) return; game.paused = true; game.ended = true; menu.hideAll(); document.body.classList.remove('inmenu'); input.unlock?.(); document.exitPointerLock?.();
       const c = game.o.contract, X = game.sim.cx, P = game.sim.player(game.pid), won = phase === 'boss' ? r.won : c.type === 'stand' ? X.met() : r.won && X.met(), sh = phase === 'day' ? r.shards : P.shards; SAVE.bankShards(won ? sh : Math.round(sh / 2));
       const q = SAVE.settleLoop(data, game.o.kit, { phase, won, bag: P.bag, store: P.store, contract: c, k: X.k, found: [...(game.sim.scav?.haul(P, r.won) || []), ...(won ? [c.pay.gear] : [])], people: 0, tally: closeTally(game.sim, game.pid) }), bank = SAVE.bankShards(q.pay); menu.refresh();
       const close = () => { game.hud.e.end.className = 'end'; }, G1 = gainLines(data, q.gain); audio.play(won ? 'sting_win' : 'sting_lose', null, { vol: 0.8 });
@@ -479,7 +480,7 @@ async function boot() {
     game.onScavDone = (r) => loopEnd('night', r);
     game.onNightDone = (r) => {
       if (r.day) { loopEnd('day', r); return; }
-      game.paused = true; game.ended = true; input.unlock?.(); document.exitPointerLock?.();
+      game.paused = true; game.ended = true; menu.hideAll(); document.body.classList.remove('inmenu'); input.unlock?.(); document.exitPointerLock?.();
       const n = game.o.night || 1; SAVE.finishNight(n, { won: r.won, door: r.door }); const bank = SAVE.bankShards(r.won ? r.shards : Math.round(r.shards / 2));
       const close = () => { game.hud.e.end.className = 'end'; };
       audio.play(r.won ? 'sting_win' : 'sting_lose', null, { vol: 0.8 });
@@ -520,6 +521,7 @@ async function boot() {
   // Tab at night: the bag. Alone, the world waits; with friends it does not
   const bag = (on) => { const v = game?.scview; if (!v || on === !!G.bagOpen) return; G.bagOpen = on; if (on) { document.exitPointerLock?.(); if (!game.net) game.paused = true; v.bag(true, (k) => { if (game.net) game.net.send({ t: 'drop', k }); else { game.sim.scav.drop(game.sim.player(game.pid), k); v.drawBag(game.sim.player(game.pid)); } }); } else { v.bag(false); game.paused = false; input.lock(); } };
   addEventListener('keydown', (e) => { if (e.code === 'Tab' && game?.scview && !game.o.attract && !game.ended && (!game.paused || G.bagOpen)) { e.preventDefault(); if (!e.repeat) bag(!G.bagOpen); } else if (e.code === 'Escape' && G.bagOpen) { e.preventDefault(); bag(false); } });
+  addEventListener('bagclose', () => bag(false));
   menu.onLoop = () => { menu.hideAll(); G.loop.show(); };
   menu.onTree = () => { menu.hideAll(); tree.show(); };
   // ---- co-op: rooms, and matches that run on the server
@@ -559,6 +561,8 @@ async function boot() {
   input.onCanvasClick = () => { if (game?.net && !game.paused && !game.ended) { G.coop.net(''); input.lock(); } };
   input.onUnlock = () => { if (G.upOpen || G.bagOpen) return; if (game && !game.o.attract && !game.o.bot && !game.ended) { game.paused = true; menu.pause(); } };
   input.onPause = input.onUnlock;
+  const touch = G.touch = new Touch(input, { force: qs.get('touch') === '1', playing: () => game && !game.o.attract && !game.ended && !G.upOpen && !G.bagOpen && !document.body.classList.contains('inmenu') && (!game.paused || (game.net && document.querySelector('#m-pause.hidden'))) && !game.forced, bag: () => game?.scview, act: { pause: () => input.onUnlock(), bag: () => bag(!G.bagOpen), cam: () => input.onCam() } });
+  input.onTouchLock = () => touch.full(); addEventListener('blur', () => touch.clear()); document.addEventListener('visibilitychange', () => { if (document.hidden && touch.on && game && !game.paused) input.onUnlock(); }); (function tf() { touch.frame(); requestAnimationFrame(tf); })();
   input.onCam = () => { if (!game || game.o.attract) return; setTP(!TP.on); game.hud?.feed(TP.on ? 'الكاميرا: خلف الكتف' : 'الكاميرا: من عين اللاعب'); }; input.onShoulder = () => { if (TP.on) swapShoulder(); }; input.onInspect = () => { if (game?.view && !game.o.attract) game.view.showcase = 1.2; }; G.TP = TP;
   if (qs.has('play') || qs.has('bot')) { // tools: start straight into the game (bot drives the player)
     if (!qs.has('nosound')) await audio.init().catch(() => { });

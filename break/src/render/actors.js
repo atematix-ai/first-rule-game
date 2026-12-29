@@ -4,6 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U_NORMALS, procBumpOn, lod } from './mats.js';
+import { lod as swap } from './lite.js';
 import { shadowRecv } from './shadows.js';
 import { addSSS } from './sss.js';
 import { attribute, uniform, vec3, vec4, float, mix, smoothstep, color, mx_worley_noise_float, mx_noise_float, oneMinus, positionWorld, step, time, sin, max, hash, screenCoordinate, normalView, positionView } from 'three/tsl';
@@ -291,7 +292,7 @@ export class Actors {
     BONES.forEach(([, p], i) => { if (p >= 0) bones[p].add(bones[i]); });
     const mesh = new THREE.SkinnedMesh(GEO[t], MAT[t]);
     mesh.add(bones[0]); mesh.bind(new THREE.Skeleton(bones));
-    mesh.castShadow = true; mesh.frustumCulled = false; shadowRecv(mesh);
+    mesh.castShadow = true; shadowRecv(mesh); if (!GEO[t].boundingSphere) GEO[t].computeBoundingSphere(); mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), Math.max(3, GEO[t].boundingSphere.radius * 2)); // out of view = not drawn
     mesh.userData.u = new THREE.Vector4(0, 0, -100, 0); mesh.userData.u2 = new THREE.Vector4(0, 0, 0, 0);
     const holder = new THREE.Group(); holder.add(mesh); holder.scale.setScalar(e.scale);
     this.root.add(holder);
@@ -314,7 +315,7 @@ export class Actors {
       if (e.def.noModel || e.def.human) continue;
       if (!A) { if (!e.alive) continue; A = this.make(e); }
       if (!e.alive) { if (A.holder.visible) { A.holder.visible = false; } continue; }
-      this.animate(A, e, dt, alpha, camPos);
+      this.animate(A, e, dt, alpha, camPos); if (!e.boss && camPos) swap(A.mesh, camPos.distanceTo(A.holder.position), [9, 15, 22][this.g.q?.detail ?? 2], 0.022);
     }
     // remove actors for enemies that left the list
     if (this.map.size > sim.enemies.length) { const ids = new Set(sim.enemies.map((e) => e.id)); for (const [id, A] of this.map) if (!ids.has(id)) { this.root.remove(A.holder); this.map.delete(id); } }

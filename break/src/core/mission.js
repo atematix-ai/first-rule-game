@@ -54,7 +54,7 @@ export class Mission {
   enterSpace(i) {
     this.si = i; this.bi = 0; this.wait = null; this.beatT = 0;
     if (i >= this.spaces.length) { this.done = true; this.emit({ t: 'mission', what: 'done' }); return; }
-    this.log('enter'); this.emit({ t: 'space', id: this.space.id, name: this.space.name, i });
+    this.keepUp(i); this.log('enter'); this.emit({ t: 'space', id: this.space.id, name: this.space.name, i });
   }
 
   // the opera's rule: the bell rang, a wave comes from the doors of this space that are out of sight
@@ -335,8 +335,16 @@ export class Mission {
     for (const P of this.sim.players) if (P.alive && !P.down && (!W.space || P.space === W.space || true)) push(P.body, W.k * (P.body.onGround ? 1 : 0.6));
     for (const e of this.sim.enemies) if (e.alive && !e.boss) { push(e.body, W.k * 1.4); if (W.kill && W.kill(e)) damageEnemy(this.sim, e, 999, { how: W.how || 'fall' }); }
   }
+  // reaching a new space means the one before is behind you: a fall or a death never sends anyone further back
+  // than its last checkpoint, even when the way through missed the marks on the floor
+  keepUp(i) {
+    if (i < 1 || (this.startCp && this.startCp.space === this.spaces[i].id)) return; const o = this.spaces.map((s) => s.id), C = this.marks.filter((m) => m.t === 'checkpoint'), at = (m) => (m && m.space ? o.indexOf(m.space) : -1);
+    const last = C.filter((m) => m.space === o[i - 1] && !m.off).pop(), now = this.sim.checkpoint; if (!last || at(now) >= i || (at(now) === i - 1 && C.indexOf(now) >= C.indexOf(last))) return; this.sim.checkpoint = last;
+  }
   // a checkpoint counts only in the current space or one ahead (walking back never moves the respawn back)
   spaceOk(m) { const o = this.def.spaces.map((s) => s.id); return !this.space || o.indexOf(m.space) >= o.indexOf(this.space.id); }
+  // solid ground close below: hopping off a lift near the bottom is not a fall into the void
+  ground(b) { const f = this.sim.world.floorAt(b.p[0], b.p[2], b.r, b.p[1] + 0.3); return f != null && b.p[1] - f < 5; }
   onLift(P) { const p = P.body.p; return this.elevs.some((E) => Math.abs(p[0] - E.m.p[0]) < E.box.hx + 0.5 && Math.abs(p[2] - E.m.p[2]) < E.box.hz + 0.5 && p[1] > E.y - 1.5 && p[1] < E.y + 4); }
   // ---------------------------------------------------------------- falling off roofs
   stepPits() {
@@ -345,7 +353,7 @@ export class Mission {
       const yv = m.y, x0 = Math.min(m.x0, m.x1), x1 = Math.max(m.x0, m.x1), z0 = Math.min(m.z0, m.z1), z1 = Math.max(m.z0, m.z1);
       const sp = sim.level.spaces.find((s) => s.id === m.space), o = sp.at;
       const inside = (p) => p[0] > x0 + o[0] && p[0] < x1 + o[0] && p[2] > z0 + o[2] && p[2] < z1 + o[2];
-      for (const P of sim.players) if (P.alive && !P.down && P.body.p[1] < yv + o[1] && !P.body.onGround && inside(P.body.p) && !P.zip && !this.onLift(P)) { damagePlayer(sim, P, 15, P.body.p, { how: 'fall' }); sim.placeAt(P, sim.checkpoint); sim.emit({ t: 'pitfall', who: P.id }); }
+      for (const P of sim.players) if (P.alive && !P.down && P.body.p[1] < yv + o[1] && !P.body.onGround && inside(P.body.p) && !P.zip && !this.onLift(P) && !this.ground(P.body)) { damagePlayer(sim, P, 15, P.body.p, { how: 'fall' }); sim.placeAt(P, sim.checkpoint); sim.emit({ t: 'pitfall', who: P.id }); }
       for (const e of sim.enemies) if (e.alive && e.body.p[1] < yv + o[1] - 2 && !e.body.onGround && inside(e.body.p)) damageEnemy(sim, e, 999, { how: 'fall' });
     }
   }

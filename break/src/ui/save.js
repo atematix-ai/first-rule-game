@@ -17,19 +17,28 @@ export const ENDINGS = {
   together: { t: 'معًا', d: 'تمسّكتم بآدم حتى عاد. النظام انطفأ، والقاعدة الأولى صارت: لا أحد يُترك.' },
 };
 
+const BAK = KEY + '_bak', isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const read = (k) => { try { const s = JSON.parse(localStorage.getItem(k) || 'null'); return isObj(s) ? s : null; } catch { return null; } };
+// a record from an older version, or one damaged by hand, never stops the game: every field gets back its right shape
+export function cleanSave(s) {
+  s = isObj(s) ? s : {}; const num = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0), list = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string'))] : []), recs = (o, ok) => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([k, v]) => ok(k) && isObj(v)));
+  s.done = recs(s.done, (k) => ORDER.includes(k)); for (const d of Object.values(s.done)) { d.time = num(d.time); d.deaths = num(d.deaths); } s.nights = recs(s.nights, (k) => /^[1-4]$/.test(k));
+  s.open = ORDER.filter((d, i) => i === 0 || list(s.open).includes(d) || !!s.done[ORDER[i - 1]]); s.endings = list(s.endings).filter((e) => ENDINGS[e]); s.ups = list(s.ups); s.heard = list(s.heard); s.bank = num(s.bank); s.scrap = num(s.scrap);
+  if (s.last != null && !ORDER.includes(s.last)) delete s.last; if (s.char != null && typeof s.char !== 'string') delete s.char; return s;
+}
 export function load() {
-  let s = null; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { }
-  s ||= { open: ['d1'], done: {}, endings: [] };
-  s.bank ??= 0; s.ups ??= []; s.nights ??= {}; s.scrap ??= 0; s.heard ??= [];
+  let s = read(KEY); if (!s) { s = read(BAK); if (s && typeof localStorage !== 'undefined') try { const bad = localStorage.getItem(KEY); if (bad) localStorage.setItem(KEY + '_bad', bad); } catch { } } // a broken record: the last good copy
+  s = cleanSave(s);
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('unlock')) s.open = [...ORDER];
   return s;
 }
 // a new game: the old record is set aside, never erased; the two can be swapped back
 const OLD = KEY + '_old';
 export function hasOld() { try { return !!localStorage.getItem(OLD); } catch { return false; } }
-export function newGame() { try { localStorage.setItem(OLD, localStorage.getItem(KEY) || '{}'); localStorage.removeItem(KEY); } catch { } }
+export function newGame() { try { localStorage.setItem(OLD, localStorage.getItem(KEY) || '{}'); localStorage.removeItem(KEY); localStorage.removeItem(BAK); } catch { } }
 export function swapOld() { try { const a = localStorage.getItem(KEY), b = localStorage.getItem(OLD); if (!b) return; localStorage.setItem(KEY, b); if (a) localStorage.setItem(OLD, a); else localStorage.removeItem(OLD); } catch { } }
-export function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { } }
+// the record it replaces is kept as the good copy
+export function save(s) { try { const was = localStorage.getItem(KEY); if (read(KEY)) localStorage.setItem(BAK, was); localStorage.setItem(KEY, JSON.stringify(s)); } catch { } }
 // a district finished: open the next one, keep the best time
 export function finish(level, st) {
   const s = load(); if (!ORDER.includes(level)) return s;

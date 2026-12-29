@@ -584,7 +584,7 @@
     {
      "wait": "trig",
      "id": "dk_in"
-    },
+    }, { "do": "checkpoint", "at": "dk0" },
     {
      "do": "say",
      "line": "d3_dock_salim",
@@ -646,7 +646,7 @@
      "wait": "trig",
      "id": "dk_far",
      "or": "clear"
-    },
+    }, { "do": "checkpoint", "at": "dk1" },
     {
      "do": "say",
      "line": "d3_gate_nour",

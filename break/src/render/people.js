@@ -10,6 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BONES, BI, bindPos } from './actors.js';
 import { defineUp, upOn } from './upgrades.js';
 import { U_NORMALS, procBumpOn, lod } from './mats.js';
+import { lod as swap } from './lite.js';
 import { addSSS, U_SSS, SKIN, edgeThin } from './sss.js';
 
 // colour, roughness, metalness, sheen (cloth) per slot; the jacket and accent follow the person
@@ -182,7 +183,7 @@ export class People {
     const two = v2();
     if (two) { const hp = bindPos[BI.head]; for (const f of FACE) { const b = new THREE.Bone(); b.name = f; b.position.set(PIV[f][0] - hp[0], PIV[f][1] - hp[1], PIV[f][2] - hp[2]); bones[BI.head].add(b); bones.push(b); } }
     const mesh = new THREE.SkinnedMesh(personGeo(who), peopleMat());
-    mesh.add(bones[0]); mesh.bind(new THREE.Skeleton(bones)); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+    mesh.add(bones[0]); mesh.bind(new THREE.Skeleton(bones)); mesh.castShadow = true; mesh.receiveShadow = true; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.7); // out of view = not drawn
     const holder = new THREE.Group(); holder.add(mesh); holder.scale.setScalar((LOOK[who]?.scale) || 1); this.root.add(holder);
     const A = { id, who, holder, mesh, two, B: Object.fromEntries(bones.map((b) => [b.name, b])), phase: Math.random() * 6, yaw: 0, pos: new THREE.Vector3(), seen: 0, t: Math.random() * 10, gest: 0, gestT: 0 };
     A.lens = [Math.abs(bindPos[BI.foreR][1] - bindPos[BI.armR][1]), Math.abs(bindPos[BI.handR][1] - bindPos[BI.foreR][1])];
@@ -219,7 +220,7 @@ export class People {
     ha.quaternion.identity(); ha.rotation.set(0.1, 0, 0); void k;
   }
   animate(A, o, dt) {
-    const H = A.holder, B = A.B; A.t += dt;
+    const H = A.holder, B = A.B; A.t += dt; const far = this.g.cam ? this.g.cam.position.distanceTo(A.pos) : 0, near = [5, 9, 14][this.g.q?.detail ?? 2]; swap(A.mesh, far, near, 0.024); if (A.gun) A.gun.root.traverse((m) => { if (m.isMesh) swap(m, far, near, 0.011); });
     const k = Math.min(1, dt * 12);
     if (o.fast) A.pos.set(...o.p); else A.pos.lerp(TMP.set(...o.p), Math.min(1, dt * 20)); H.position.copy(A.pos);
     let dy = (o.yaw ?? A.yaw) - A.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; A.yaw += dy * Math.min(1, dt * (o.fast ? 24 : 8));

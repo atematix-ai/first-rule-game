@@ -1,4 +1,4 @@
-// Input: keyboard + mouse (pointer lock) + gamepad -> the same input object the sim reads.
+// Input: keyboard + mouse (pointer lock) + gamepad + touch (touch.js) -> the same input object the sim reads.
 // Mouse look is applied every frame (no tick lag); the sim gets yaw/pitch each tick.
 const KEYMAP = {
   KeyW: 'f', KeyS: 'b', KeyA: 'l', KeyD: 'r', ArrowUp: 'f', ArrowDown: 'b', ArrowLeft: 'l', ArrowRight: 'r',
@@ -29,11 +29,13 @@ export class Input {
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; if (!this.locked) { this.k = {}; this.mouse = {}; this.onUnlock?.(); } });
   }
   // the browser only allows this right after a click; when it says no, onNoLock can ask for one
-  lock() { const no = () => { if (!this.locked) this.onNoLock?.(); }, plain = () => { try { this.c.requestPointerLock()?.catch?.(no); } catch { no(); } }; try { const p = this.c.requestPointerLock({ unadjustedMovement: true }); p?.catch?.(plain); } catch { plain(); } }
+  lock() { if (this.touch) { this.locked = true; this.onTouchLock?.(); return; } const no = () => { if (!this.locked) this.onNoLock?.(); }, plain = () => { try { this.c.requestPointerLock()?.catch?.(no); } catch { no(); } }; try { const p = this.c.requestPointerLock({ unadjustedMovement: true }); p?.catch?.(plain); } catch { plain(); } }
+  look(x, y) { this.yaw -= x; this.pitch = Math.max(-1.52, Math.min(1.52, this.pitch - y * (this.invert ? -1 : 1))); }
   // read gamepad and produce the input object for this tick
   read(dt) {
     const k = this.k, m = this.mouse;
     const inp = { mz: (k.f ? 1 : 0) - (k.b ? 1 : 0), mx: (k.r ? 1 : 0) - (k.l ? 1 : 0), jump: !!k.jump, crouch: !!k.crouch, dash: !!k.dash, fire: !!m[0], alt: !!m[2], melee: !!k.melee || !!m[3] || !!m[4], reload: !!k.reload, use: !!k.use, mode: !!k.mode, heal: !!k.heal, p1: !!k.p1, p2: !!k.p2, p3: !!k.p3, p4: !!k.p4 };
+    if (this.touch) { const t = this.t; if (t.mx || t.mz) { inp.mx = t.mx; inp.mz = t.mz; } for (const n of ['jump', 'crouch', 'dash', 'fire', 'alt', 'melee', 'reload', 'use', 'heal', 'p1', 'p2', 'p3', 'p4']) if (t[n]) inp[n] = true; }
     if (this.wslot != null) { inp.wslot = this.wslot; this.wslot = null; }
     if (this.wheel) { inp[this.wheel > 0 ? 'next' : 'prev'] = true; this.wheel = 0; }
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];

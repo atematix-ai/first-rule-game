@@ -47,7 +47,7 @@ export class Menu {
           <tr><td>الحقيبة (في الليل)</td><td><kbd>Tab</kbd></td></tr>
           <tr><td>بحث (باستمرار)، بناء، إنعاش رفيقك</td><td><kbd>F</kbd></td></tr>
         </table>
-        <div class="note">يد التحكم مدعومة أيضًا.</div>
+        <div class="note">يد التحكم مدعومة أيضًا.<br>على الهاتف: النصف الأيسر للحركة، والأيمن للنظر، والأزرار على الشاشة للباقي. اضغط على اسم السلاح لتغييره، وعلى أيقونة القوة لاستعمالها.</div>
         <div class="btns"><button id="b-back2">رجوع</button></div></div>`);
     const $ = (id) => document.getElementById(id);
     this.m = { title: $('m-title'), pause: $('m-pause'), set: $('m-set'), keys: $('m-keys') };

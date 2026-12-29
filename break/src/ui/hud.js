@@ -149,7 +149,7 @@ export class Hud {
     // wave objective
     const D = this.sim.director;
     if (D) { const alive = this.sim.enemies.filter((e) => e.alive).length; this.e.obj.textContent = D.state === 'fight' ? `بقيت ${alive + D.queue.length} نسخة` : `الموجة التالية بعد ${Math.ceil(D.t)}`; }
-    if (P.bag) { if (!this.kitEl) { this.kitEl = el('div', 'kitp'); $('#hud').appendChild(this.kitEl); } const h = `<span>ضمادات ${P.bag.med || 0} [H]</span>` + (P.armor > 0 || P.bag.armor > 0 ? `<span class="ar">درع ${Math.ceil(P.armor || 0)}${P.bag.armor > 0 ? ' +' + P.bag.armor : ''}</span>` : ''); if (h !== this.kitH) this.kitEl.innerHTML = this.kitH = h; }
+    if (P.bag) { if (!this.kitEl) { this.kitEl = el('div', 'kitp'); $('#hud').appendChild(this.kitEl); } const h = `<span>ضمادات ${P.bag.med || 0}${document.body.classList.contains('touch') ? '' : ' [H]'}</span>` + (P.armor > 0 || P.bag.armor > 0 ? `<span class="ar">درع ${Math.ceil(P.armor || 0)}${P.bag.armor > 0 ? ' +' + P.bag.armor : ''}</span>` : ''); if (h !== this.kitH) this.kitEl.innerHTML = this.kitH = h; }
     this.e.shards.textContent = P.shards;
     this.msgT -= dt; if (this.msgT <= 0 && this.e.msg.classList.contains('on')) this.e.msg.classList.remove('on');
     this.streakT -= dt; if (this.streakT <= 0) this.streak = 0;
@@ -160,7 +160,7 @@ Hud.prototype.updateMission = function (dt, P, cam) {
   const M = this.sim.mission;
   // subtitles fade out one by one
   let ch = false; for (const s of this.subs) s.t += dt; while (this.subs.length && this.subs[0].t > this.subs[0].dur) { this.subs.shift(); ch = true; } if (ch) this.drawSubs();
-  if (!M) { const pr = this.extPrompt || ''; if (pr !== this.lastPr) { this.e.prompt.textContent = pr; this.e.prompt.className = 'prompt' + (pr ? ' on' : ''); this.lastPr = pr; } return; }
+  if (!M) { const pr = this.extPrompt || ''; if (pr !== this.lastPr) { this.e.prompt.textContent = keyless(pr); this.e.prompt.className = 'prompt' + (pr ? ' on' : ''); this.lastPr = pr; } return; }
   this.cardT -= dt; if (this.cardT <= 0 && this.e.card.classList.contains('on')) this.e.card.className = 'card';
   // cine title card
   if (this.cineC) { this.cineT += dt; const c = (this.cineC.cards || []).find((q) => this.cineT > q.at && this.cineT < q.at + q.dur) || this.cineC.card, ct = this.e.cine.querySelector('.ct'); if (c) { ct.querySelector('b').textContent = c.title; ct.querySelector('small').textContent = c.sub || ''; ct.className = 'ct' + (c.pos === 'top' ? ' top' : '') + (c.cls ? ' ' + c.cls : '') + (this.cineT > c.at && this.cineT < c.at + c.dur ? ' on' : ''); } }
@@ -191,7 +191,7 @@ Hud.prototype.updateMission = function (dt, P, cam) {
   else if (M.zips?.some((m) => (m.p[0] - P.body.p[0]) ** 2 + (m.p[2] - P.body.p[2]) ** 2 < 9 && Math.abs(P.body.p[1] - m.p[1]) < 2.5)) pr = 'اقترب من الحبل لتنزلق';
   else if (M.elevs?.some((E) => !E.v && (E.m.p[0] - P.body.p[0]) ** 2 + (E.m.p[2] - P.body.p[2]) ** 2 < 4 && Math.abs(P.body.p[1] - E.y) < 1)) pr = 'المصعد يتحرك حين تقف عليه';
   if (!pr && this.extPrompt) pr = this.extPrompt;
-  if (pr !== this.lastPr) { this.e.prompt.textContent = pr; this.e.prompt.className = 'prompt' + (pr ? ' on' : ''); this.lastPr = pr; }
+  if (pr !== this.lastPr) { this.e.prompt.textContent = keyless(pr); this.e.prompt.className = 'prompt' + (pr ? ' on' : ''); this.lastPr = pr; }
 };
 function iconFor(id) {
   return { burn: '<svg viewBox="0 0 24 24"><path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-4 1-6 1-9z"/></svg>',
@@ -199,3 +199,6 @@ function iconFor(id) {
     float: '<svg viewBox="0 0 24 24"><path d="M12 3l6 6h-4v6h-4V9H6zM5 19h14v2H5z"/></svg>',
     mirror: '<svg viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-4 9-8 10-4-1-8-5-8-10V6z"/></svg>' }[id];
 }
+
+// on a phone the hints lose their key names: there is a button for it on the screen
+const keyless = (t) => (document.body.classList.contains('touch') ? t.replace(/\s*\[[A-Z]\]\s*/g, ' ').replace(/اضغط باستمرار F|اضغط F/g, 'اضغط الزر').trim() : t);
