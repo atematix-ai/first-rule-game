@@ -50,3 +50,8 @@
 - assets/models/arms.glb وguns.glb وassets/view — الإيدين والأسلحة وخاماتها، متعملين بـ tools/blender (kit.py وarms.py وguns.py). الناتج ملكنا.
 - assets/ui/gear/*.webp — صور الأسلحة والدروع، متصورة من موديلات اللعبة نفسها بـ tools/gearshots.mjs.
 - الحراس والأثاث وتفاصيل المباني — هندسة بالكود في src/render.
+
+## الناس (assets/people)
+متعملين بـ tools/people من بيانات MakeHuman، رخصة CC0 1.0: الجسم والملامح والعضم والبشرة والعيون والحواجب والشعر والهدوم (Data Collection AB, Joel Palmius, Jonas Hauquier).
+وفيه هدوم وشعر من مجموعات المجتمع suits01 وdress01 وhair01، برضه CC0 (Margaret Toigo, Elvaerwyn, culturalibre, RehmanPolanski, aethelraed, mindfront, wdg).
+نزلت من حزمة npm: ara3d-data 1.4.0. عتاد الحراس والكوفية والدقون متعملين بالكود.
