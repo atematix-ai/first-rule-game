@@ -29,6 +29,7 @@ import { Coop } from './ui/coop.js';
 import { Casings } from './render/casings.js';
 import { ThirdCam, person, TP, setTP, swapShoulder } from './render/thirdcam.js';
 import { GuardView } from './render/guards.js';
+import { FAST, fastFrame } from './render/fast.js';
 import { addFits, People, loadPeople } from './render/people.js';
 import { BaseLife } from './render/baselife.js';
 import { NightView } from './render/nightview.js';
@@ -396,14 +397,23 @@ class Game {
   }
 }
 
+// shaders made ready before a place is shown, but never waited for past ms
+const prepare = async (gfx, ms) => { try { if (FAST.on) fastFrame(gfx.scene, gfx.cam); await Promise.race([gfx.r.compileAsync?.(gfx.scene, gfx.cam), new Promise((r) => setTimeout(r, ms))]); } catch { } };
+const kept0 = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 async function boot() {
   progress(0.1);
-  const gfx = G.gfx = await new Gfx().init(document.getElementById('c'), qs.get('q') || localStorage.getItem('q') || 'auto');
-  setPhotoQuality(gfx.qName === 'low');
+  // a page that never got as far as drawing (a card too weak for the quality it was given) opens on the fast path next time
+  const hung = !qs.has('q') && kept('opening', ''), note = (v) => { try { v ? (localStorage.setItem('set_opening', v), t0 = performance.now()) : localStorage.removeItem('set_opening'); } catch { } };
+  let t0 = 0; addEventListener('pagehide', () => { if (performance.now() - t0 < 8000) note(''); }); // closed at once by choice, not stuck
+  if (hung) { try { localStorage.setItem('q', 'low'); } catch { } }
+  const q0 = qs.get('q') || kept0('q');
+  const gfx = G.gfx = await new Gfx().init(document.getElementById('c'), q0 || 'auto'); note(gfx.qName);
+  setPhotoQuality(gfx.small);
   progress(0.3);
   const data = G.data = await loadData(browserReader());
   addFits(data.ranks.fits); gfx.fovBase = +kept('fov', gfx.fovBase); gfx.updateFov();
-  if (!qs.has('nomodels')) await Promise.all([loadActorModels(), loadPeople(undefined, gfx.qName === 'low'), loadHands(), loadBaked(gfx.qName === 'low'), (qs.get('level') === 'd5' || qs.get('level') === 'menu' || !qs.get('level')) ? loadSystemModel() : null]);
+  if (!qs.has('nomodels')) { G.people = loadPeople(undefined, gfx.small); if (qs.has('play') || qs.has('bot')) await G.people; }
+  if (!qs.has('nomodels')) await Promise.all([loadActorModels(), loadHands(), loadBaked(gfx.small), (qs.get('level') === 'd5' || qs.get('level') === 'menu' || !qs.get('level')) ? loadSystemModel() : null]);
   progress(0.5);
   const input = G.input = new Input(gfx.r.domElement, { sens: +(localStorage.getItem('sens') || 1) });
   const audio = G.audio = new Audio(data);
@@ -415,13 +425,13 @@ async function boot() {
   start({ attract: true, seed: 7 });
   progress(0.9);
   // compile shaders before showing anything
-  try { await gfx.r.compileAsync?.(gfx.scene, gfx.cam); } catch { }
+  await prepare(gfx, 12000);
   progress(1);
   document.getElementById('boot').classList.add('gone');
   // the name, rule and mood on the loading card of a place
   const card = (o) => { const d = SAVE.DISTRICTS[o.level]; if (d) return { over: d.n, name: d.name, rule: `«${d.rule}»` }; if (o.level === 'scav') { const p = placeOf(data, o.place); return { over: `الليلة ${o.day}`, name: p.name, rule: 'ابحث، ثم عُد قبل الفجر.' }; } if (o.level === 'day') return { over: `النهار ${o.day}`, name: 'سينما النصر', rule: 'لا تدع الباب يسقط.' }; if (o.level === 'night') return { over: `الليلة ${o.night}`, name: SAVE.NIGHTS[o.night].name, rule: 'احموا الباب.' }; if (o.level === 'base') return { over: 'المقر', name: 'سينما النصر', rule: 'لا أحد يُترك.' }; return { name: 'ساحة التدريب', rule: 'جرّب كل شيء.' }; };
   // heavy steps happen behind the loading card: build the place, prepare its shaders, then show it
-  const open = async (o, c) => { menu.hideAll(); document.body.classList.add('inmenu'); if (game) game.paused = true; if (c) await screens.loading(c); start(o); game.paused = true; if (c) { try { await Promise.race([gfx.r.compileAsync?.(gfx.scene, gfx.cam), new Promise((r) => setTimeout(r, 15000))]); } catch { } await screens.loaded(); } game.paused = false; return game; };
+  const open = async (o, c) => { menu.hideAll(); document.body.classList.add('inmenu'); if (game) game.paused = true; if (c) await screens.loading(c); await G.people; note(gfx.qName); G.restartDrawn?.(); start(o); game.paused = true; if (c) { await prepare(gfx, 15000); await screens.loaded(); } game.paused = false; return game; };
   let opening = 0;
   menu.onPlay = async (o) => {
     const my = ++opening; if (!o.attract) input.lock(); // asked for now, while the click still counts
@@ -572,10 +582,11 @@ async function boot() {
     start({ bot: qs.has('bot'), seed: +(qs.get('seed') || 3), players: +(qs.get('players') || 1), level: qs.get('level') || 'arena', night: +(qs.get('night') || 1), stage: qs.has('stage') ? +qs.get('stage') : undefined, char: qs.get('char') || undefined, ...(['scav', 'day'].includes(qs.get('level')) ? { day: +(qs.get('day') || 1), place: qs.get('place') || undefined, kit: kitFor(data, SAVE.loop(data)) } : {}) }); menu.hideAll();
   } else { menu.title(); if (coop.invite) menu.onCoop(); coop.resume(); }
   G.ready = true;
-  let last = performance.now();
+  let last = performance.now(), drawn = 0, told = 0; G.restartDrawn = () => { drawn = 0; };
   const loop = () => {
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
-    game.frame(dt); gfx.frameDt = dt; gfx.render();
+    game.frame(dt); gfx.frameDt = dt; gfx.render(); gfx.gov.frame(dt * 1000); if (++drawn === 6) note('');
+    if (gfx.gov.slow === 3 && !FAST.on && !told) { told = 1; game.hud?.feed?.('اللعبة ثقيلة على هذا الجهاز. اختر الجودة «منخفضة» من الإعدادات.'); try { if (!qs.has('q')) localStorage.setItem('q', 'low'); } catch { } }
     if (G.statsCb) G.statsCb(gfx.stats());
   };
   if (!qs.has('still')) gfx.r.setAnimationLoop(loop);
@@ -617,4 +628,4 @@ async function boot() {
     },
   };
 }
-boot().catch((e) => { console.error(e); G.error = e.message + '\n' + e.stack; document.getElementById('boot').innerHTML = '<div class="s" style="font:14px monospace;direction:ltr;white-space:pre-wrap;max-width:90vw">' + e.message + '\n' + e.stack + '</div>'; });
+boot().catch((e) => { console.error(e); if (e.message === 'no-webgl2') { document.getElementById('boot').innerHTML = '<div class="t">تعذّر تشغيل الرسوم</div><div class="s" style="font:18px/1.8 system-ui;max-width:34em">المتصفح لا يستطيع استعمال بطاقة الشاشة (WebGL2 غير متاح). فعّل «تسريع الأجهزة» من إعدادات المتصفح، أو حدّث المتصفح وتعريف بطاقة الشاشة، ثم أعد فتح الصفحة.</div>'; return; } G.error = e.message + '\n' + e.stack; document.getElementById('boot').innerHTML = '<div class="s" style="font:14px monospace;direction:ltr;white-space:pre-wrap;max-width:90vw">' + e.message + '\n' + e.stack + '</div>'; });

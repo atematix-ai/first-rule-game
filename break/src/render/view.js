@@ -45,6 +45,7 @@ export function gunMats() {
   leather.roughnessNode = mix(grain.mul(0.15).add(0.62), grain.mul(0.1).add(0.32), wear);
   const shell = new THREE.MeshStandardNodeMaterial({ color: 0xb3261e, roughness: 0.5 });
   const brass = new THREE.MeshPhysicalNodeMaterial({ color: 0xc8a050, metalness: 1, roughness: 0.25 });
+  for (const m of [metal, poly, sleeve, skin, leather]) m.userData.fast = { flat: true, shine: m === metal ? 0.3 : 0 };
   return { metal, poly, worn, accent, glove, sleeve, skin, shell, brass, leather };
 }
 export const RB = (w, h, d, r = 0.008) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.2, h / 2.2, d / 2.2));

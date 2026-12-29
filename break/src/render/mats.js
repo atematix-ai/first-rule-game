@@ -37,7 +37,8 @@ export const wuv = Fn(() => {
 
 const N3 = (s) => positionWorld.mul(s);
 import { defineUp } from './upgrades.js';
-import { addPhoto, PHOTO_NAMES } from './photo.js';
+import { addPhoto, photoFast, PHOTO_NAMES } from './photo.js';
+import { FAST, fastWindows } from './fast.js';
 import { realFacade, facadeTint, paneLight, addMatter, addWetLights, U_FACADE, U_MATTER } from './real.js';
 
 // ---- Upgrade 1: procedural noise at three sizes (switch 'noise') -----------------------------------------
@@ -502,9 +503,19 @@ const BUILD = {
 for (const n of PHOTO_NAMES) { const f = BUILD[n]; BUILD[n] = () => addPhoto(f(), n); }
 
 const cache = {};
+// the fast path (fast.js): each surface as one colour or photo. c: its own colour (none: the vertex colour), s: shine, o: material options
+const D2 = { side: THREE.DoubleSide }, QUICK = { metal: { c: [0.36, 0.34, 0.33], s: 0.25 }, container: { c: [0.13, 0.22, 0.24] }, rail: { c: [0.3, 0.31, 0.33], s: 0.3 }, rubble: { t: [0.32, 0.29, 0.25] }, roofwood: { t: [0.13, 0.085, 0.055] }, fabric: { o: D2 }, awning: { o: D2 }, dialface: { o: D2 },
+  glass: { s: 1 }, water: { s: 1, o: { transparent: true, opacity: 0.85 } }, glasswall: { s: 1, o: { transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide } }, marble: { t: [0.84, 0.8, 0.73], s: 0.5 }, gold: { t: [0.75, 0.53, 0.22], s: 0.5 }, mirror: { t: [0.6, 0.65, 0.72], s: 1 }, sterile: { s: 0.5 }, panel: { s: 0.25 }, subway: { s: 0.5 }, tile: { s: 0.3 }, stone: { s: 0.12 }, asphalt: { s: 0.25 }, paintm: { s: 0.2 } };
+function quick(name) {
+  const Q = QUICK[name] || {}, base = name.replace('win', ''), own = Q.c ? vec3(...Q.c) : Q.t ? vec3(...Q.t).mul(VC()) : VC(), m = std(Q.o || {}); let F = { color: photoFast(base, name.startsWith('plaster') ? own.mul(vec3(0.6, 0.57, 0.52)) : own) || own, shine: Q.s || 0 };
+  if (name === 'facade' || name.endsWith('win')) F = { ...fastWindows(name === 'facade' ? vec3(0.2, 0.18, 0.165) : F.color, { W: 2.6, H: 3.3 }), shine: 0 };
+  if (name === 'sterile') { const u = wuv(), f = fract(u), l = step(min(min(f.x, oneMinus(f.x)), min(f.y, oneMinus(f.y))), 0.01); F.emissive = vec3(0.6, 0.07, 0.05).mul(l); }
+  m.userData.fast = F; m.name = name; return m;
+}
 // upgrade 7: the floor-type surfaces that can be flat and shiny (water reflects a little less straight on)
 const PLANAR_F0 = { asphalt: 0.04, tile: 0.04, stone: 0.04, roofslab: 0.04, rubble: 0.04, deck: 0.04, marble: 0.04, sterile: 0.04, panel: 0.04, subway: 0.04, glass: 0.04, water: 0.02 };
 export function mat(full) {
+  if (!cache[full] && FAST.on) return (cache[full] = quick(full.replace(/_in$/, '')));
   if (!cache[full]) {
     const name = full.replace(/_in$/, ''); DRY = name !== full; const DRY0 = DRY;
     const m = cache[full] = (BUILD[name] || BUILD.concrete)(), P = NOISE_P[NOISE_OF[name]]; DRY = false;
@@ -519,12 +530,13 @@ export function mat(full) {
 }
 
 // Clone porcelain: glossy off-white shell with hairline cracks and a sub-surface warm tint.
+export const nameOf = (m) => Object.keys(cache).find((k) => cache[k] === m); // tools: a material's name
 export function porcelain(glow = 0xff3b2f) {
   const m = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.22, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08 });
   const crack = oneMinus(smoothstep(0.0, 0.03, mx_worley_noise_float(positionLocal.mul(6)).sub(0.06).abs())).mul(0.7);
   const n = mx_noise_float(positionLocal.mul(4)).mul(0.5).add(0.5);
   m.colorNode = mix(vec3(0.86, 0.84, 0.8), vec3(0.95, 0.93, 0.9), n).mul(oneMinus(crack.mul(0.6)));
-  m.emissiveNode = color(glow).mul(crack.mul(0.0));
+  m.emissiveNode = color(glow).mul(crack.mul(0.0)); m.userData.fast = { color: vec3(0.9, 0.88, 0.84), emissive: vec3(0), shine: 0.4 };
   return m;
 }
 // self-lit (windows, lamps, neon tubes): vertex colour x strength, with a faint mains flicker
@@ -594,6 +606,7 @@ export function interiorWindows(o = {}) {
 // a whole wall of such windows as a material: the plain one, with upgrade 23 (depth, frames, photographed wall) and
 // upgrade 24 (panes that mirror the city) on their switches
 export function facadeMat(m, I) {
+  if (FAST.on) { m.userData.fast = fastWindows(vec3(0.2, 0.18, 0.165), { W: 2.6, H: 3.3, glow: I.day > 0.5 ? 0.5 : 2 }); return m; }
   m.colorNode = facadeTint(I); m.roughnessNode = float(0.92); m.normalNode = null; addPhoto(m, 'facade', U_FACADE);
   const R = realFacade(I, m.colorNode, m.roughnessNode), nPhoto = m.normalNode;
   const up3 = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz;

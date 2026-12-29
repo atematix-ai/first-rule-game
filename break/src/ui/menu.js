@@ -16,7 +16,7 @@ export class Menu {
       </div>
       <div class="menu hidden" id="m-pause"><div class="h">متوقف</div><div class="btns"><button id="b-resume" class="main">تابع</button><button id="b-set2">الإعدادات</button><button id="b-keys2">التحكم</button><button id="b-quit">القائمة</button></div></div>
       <div class="menu hidden card" id="m-set"><div class="h">الإعدادات</div>
-        <label>الجودة <select id="s-q"><option value="low">منخفضة</option><option value="mid">متوسطة</option><option value="high">عالية</option></select></label>
+        <label>الجودة <select id="s-q"><option value="low">منخفضة (الأسرع)</option><option value="lite">خفيفة</option><option value="mid">متوسطة</option><option value="high">عالية</option></select> <small id="s-qn"></small></label>
         <label>حساسية الفأرة <input id="s-sens" type="range" min="0.2" max="3" step="0.05"></label>
         <label>مجال الرؤية <input id="s-fov" type="range" min="65" max="100" step="1"></label>
         <label>الصوت <input id="s-vol" type="range" min="0" max="1" step="0.05"></label>
@@ -67,7 +67,7 @@ export class Menu {
     $('b-keys').onclick = openKeys('title'); $('b-keys2').onclick = openKeys('pause');
     $('b-back').onclick = $('b-back2').onclick = () => { click(); if (this.back === 'lobby') { this.hideAll(); this.onLobby?.(); } else this.only(this.back || 'title'); };
     this.openSet = (from) => openSet(from)();
-    const q = $('s-q'); q.value = ctx.gfx.qName; q.onchange = () => { localStorage.setItem('q', q.value); ctx.gfx.setQuality(q.value); };
+    const q = $('s-q'); q.value = ctx.gfx.qName; q.onchange = () => { localStorage.setItem('q', q.value); if (ctx.gfx.setQuality(q.value) === false) { const u = new URL(location.href), idle = !window.G?.game || G.game.o.attract; u.searchParams.delete('q'); if (idle) location.replace(u); else { history.replaceState(null, '', u); $('s-qn').textContent = 'تُطبَّق حين تعيد فتح اللعبة.'; } } };
     const cs = $('s-cam'); cs.value = TP.on ? '3' : '1'; cs.onchange = () => setTP(cs.value === '3');
     const s = $('s-sens'); s.value = ctx.input.sens; s.oninput = () => { ctx.input.sens = +s.value; localStorage.setItem('sens', s.value); };
     const v = $('s-vol'); v.value = ctx.audio.vol.master; v.oninput = () => { ctx.audio.setVolume('master', +v.value); keep('v_master', v.value); };

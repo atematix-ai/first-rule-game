@@ -230,6 +230,7 @@ function peopleMat(v = ver() === 3 ? 3 : 2, R = null) {
   m.colorNode = vc.mul(mix(weave, float(1), M.w));
   m.roughnessNode = T ? select(on, M.x.mul(0.4).add(orm.g.mul(0.6)), M.x) : M.x; m.metalnessNode = M.y; if (T) m.aoNode = select(on, orm.r, float(1));
   if (R) { m.side = THREE.DoubleSide; m.shadowSide = THREE.DoubleSide; m.colorNode = vec4(vc, px.a); m.alphaTest = 0.34; m.roughnessNode = M.x.mul(0.35).add(orm.g.mul(0.65)); m.aoNode = attribute('color', 'vec4').a; }
+  m.userData.fast = R ? { color: vec4(vc.mul(attribute('color', 'vec4').a).mul(1.25).add(0.035), px.a), alpha: true, emissive: vc.mul(0.25) } : { color: vc.mul(1.25).add(0.035), emissive: vc.mul(0.25) };
   m.sheenNode = vc.mul(M.z).mul(0.8);
   const rim = oneMinus(normalView.dot(positionView.normalize().negate()).abs()).pow(3);
   // upgrade 18: a figure at night stays readable: a cool edge from the sky above and a little of the light bounced off the street

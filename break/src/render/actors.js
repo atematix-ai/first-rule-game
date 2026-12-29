@@ -278,6 +278,8 @@ function material(def) {
   const peel = mx_noise_float(rest.mul(90)).mul(0.5).add(0.5).mul(lod(90));
   m.normalNode = mix(normalView, procBumpOn(peel.mul(mix(float(0.0004), float(0.001), tone)).sub(groove.mul(oneMinus(tone)).mul(0.005)), float(1), normalView), U_NORMALS);
   m.alphaTest = 0.5;
+  m.userData.fast = { shine: 0.35, color: mix(mix(mix(vec3(0.88, 0.86, 0.82).mul(oneMinus(dmg.mul(0.35))), vec3(0.05, 0.055, 0.065), tone), pc, has), vec3(0.6, 0.66, 0.74), chrome),
+    emissive: glowN.mul(glow.mul(6)).add(glowN.mul(dmg.mul(0.25).add(elite.mul(0.3)))).add(vec3(1, 0.9, 0.85).mul(U.x.mul(0.9))).add(burnC.mul(U.y.mul(0.4))).add(color(glowC).mul(smoothstep(-0.12, 0, edge).mul(8))).add(vec3(0.6, 0.85, 1).mul(U2.y.mul(0.3))) };
   return m;
 }
 

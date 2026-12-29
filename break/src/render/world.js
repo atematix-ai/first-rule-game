@@ -1,5 +1,6 @@
 // Static level visuals built from the sim's level boxes (merged per material = few draw calls),
 // plus sky, sun, city backdrop and dynamic props (barrels). Reads sim state only.
+import { FAST, fastWindows } from './fast.js';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -63,7 +64,8 @@ export class WorldView {
     S.background = null;
     S.fog = new THREE.FogExp2(0x3a2a30, 0.009); S.fogNode = null; setGrade();
     // environment for PBR reflections
-    try {
+    S.userData.amb = { sky: [0.35, 0.24, 0.24], gnd: [0.4, 0.2, 0.12], I: 0.6 };
+    if (!FAST.on) try {
       const envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), skyMat));
       const pm = new THREE.PMREMGenerator(g.r); S.environment = pm.fromScene(envScene, 0.02).texture; S.environmentIntensity = 0.6;
     } catch (e) { console.warn('env', e); }
@@ -302,7 +304,8 @@ export class WorldView {
       list.push(geo);
     }
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 });
-    if (bd !== 'folded' && this.g.q.detail > 0) {
+    if (FAST.on) { const F = fastWindows(vec3(0.16, 0.15, 0.15), { glow: this.night ? 2 : 0.5 }); m.userData.fast = F; }
+      else if (bd !== 'folded' && this.g.q.detail > 0) {
       // rooms behind every window (interior mapping): see mats.js interiorWindows
       const DK = { night_rain: 0, opera_night: 0, port_day: 1, dusty_day: 1, grey_day: 0.9, tower_dusk: 0.35, core: 0.2 };
       const I = interiorWindows({ dayK: DK[this.skyId] ?? 0.3, glow: this.night ? 2.4 : 1.6 });

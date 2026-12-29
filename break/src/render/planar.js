@@ -72,7 +72,7 @@ function cullFor(scene, h) {
 }
 // before the frame: draw the mirrored view (same construction as three's ReflectorNode, oblique near plane)
 export function planarRender(gfx, sun) {
-  const on = gfx.q.post !== 'low' && gfx.qName !== 'low' && U_PLANAR.value > 0.5, cam = gfx.cam, r = gfx.r;
+  const on = !gfx.small && U_PLANAR.value > 0.5, cam = gfx.cam, r = gfx.r;
   const h = PL.h.value;
   cam.updateMatrixWorld(); _c.setFromMatrixPosition(cam.matrixWorld);
   if (!on || _c.y < h + 0.05) { PL.on.value = 0; return; }

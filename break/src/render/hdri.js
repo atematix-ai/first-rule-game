@@ -11,6 +11,7 @@
 // overall exposure where it was (the brightness of level ground under sky + sun), so only the light's
 // character changes: its colour, softness and the sun-to-sky balance of a real place.
 import * as THREE from 'three/webgpu';
+import { FAST } from './fast.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { defineUp, upOn } from './upgrades.js';
 import { balance } from './real.js';
@@ -85,6 +86,7 @@ export function loadHdri(id) {
 
 // called by the sky builder: remember the district's own light, then put the HDRI in when it is ready
 export function hdriSky(c) {
+  if (FAST.on) return; // the fast path lights from the preset's own colours
   const S = c.S, sun = c.sun;
   c.old = { env: S.environment, envI: S.environmentIntensity, rot: S.environmentRotation.y, col: sun.color.clone(), I: sun.intensity,
     hemi: c.hemi.intensity, sunDir: c.sunU.value.clone(), sunCol: c.sunColU.value.clone() };

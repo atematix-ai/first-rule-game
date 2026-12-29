@@ -31,12 +31,12 @@ const PHOTO = {
 };
 let LOW = false; export const setPhotoQuality = (low) => { LOW = low; };
 const files = {}, loader = new THREE.TextureLoader();
-function photo(t) {
+function photo(t, colourOnly) {
   if (files[t]) return files[t];
-  const F = files[t] = { ready: uniform(0) }; let left = 2;
+  const F = files[t] = { ready: uniform(0) }; let left = colourOnly ? 1 : 2;
   const get = (f, srgb) => { const x = loader.load(new URL(`../../assets/photo/${LOW ? 's/' : ''}${t}_${f}`, import.meta.url).href, () => { if (!--left) F.ready.value = 1; });
     x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = LOW ? 2 : 6; if (srgb) x.colorSpace = THREE.SRGBColorSpace; return x; };
-  F.c = get('c.webp', true); F.n = get('n.jpg', false); return F;
+  F.c = get('c.webp', true); if (colourOnly) return F; F.n = get('n.jpg', false); return F;
 }
 export const photosReady = () => Object.values(files).every((f) => f.ready.value > 0);
 
@@ -61,5 +61,12 @@ export function addPhoto(m, name, sw = U_PHOTO) {
   const d = s.xy.mul(2).sub(1).mul(P.n), w = cameraViewMatrix.mul(vec4(T.mul(d.x).add(B.mul(d.y)), 0)).xyz;
   m.normalNode = mix(n0, normalize((P.over ? n0 : normalView).add(w.mul(dry))), on);
   return m;
+}
+// the fast path's surface: the photo's colour at its real size over the surface's own colour, one texture read
+export function photoFast(name, own) {
+  const P = PHOTO[name]; if (!P) return null;
+  const F = photo(P.t, true), a = normalWorld.abs(), p = positionWorld, q = select(a.y.greaterThan(max(a.x, a.z)), p.xz, select(a.x.greaterThan(a.z), p.zy, p.xy)), u = (P.rot ? vec2(q.y, q.x.negate()) : q).div(P.m);
+  const rel = mix(vec3(1), texture(F.c, u).rgb.div(vec3(...MEAN[P.t])).min(3), P.k).max(0.05), base = P.over ? own : P.tint ? vec3(...P.base).mul(vertexColor().xyz) : vec3(...P.base);
+  return base.mul(mix(vec3(1), rel, F.ready));
 }
 export const PHOTO_NAMES = Object.keys(PHOTO).filter((n) => n !== 'facade'); // facades take theirs with upgrade 23

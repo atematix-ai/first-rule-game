@@ -14,6 +14,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { sharpen } from 'three/addons/tsl/display/SharpenNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import { FAST, fastFrame, cardName, startQuality, Governor } from './fast.js';
 export { THREE };
 
 // Global post uniforms other modules animate (damage flash, power tint, slow-mo, etc.)
@@ -46,7 +47,8 @@ function aoApply(c, A) {
 }
 
 export const QUALITY = {
-  low: { scale: 0.75, shadows: false, shadowMap: 0, post: 'min', maxLights: 4, particles: 0.4, drawDist: 70, detail: 0 },
+  low: { fast: true, scale: 0.7, shadows: false, shadowMap: 0, post: 'min', maxLights: 8, particles: 0.25, drawDist: 70, detail: 0 }, // the fast path: fast.js
+  lite: { scale: 0.75, shadows: false, shadowMap: 0, post: 'min', maxLights: 4, particles: 0.4, drawDist: 70, detail: 0 },
   mid: { scale: 1.0, shadows: true, shadowMap: 1024, post: 'mid', maxLights: 8, particles: 0.7, drawDist: 110, detail: 1 },
   high: { scale: 1.25, shadows: true, shadowMap: 2048, post: 'high', maxLights: 12, particles: 1, drawDist: 160, detail: 2 },
 };
@@ -54,13 +56,15 @@ export const QUALITY = {
 export class Gfx {
   async init(canvas, qName = 'auto') {
     const qs = new URLSearchParams(location.search);
+    const card = this.card = cardName(); if (card === null) throw new Error('no-webgl2');
     const opts = { canvas, antialias: false, powerPreference: 'high-performance' };
     if (qs.has('gl') || !navigator.gpu) opts.forceWebGL = true;
     this.r = new THREE.WebGPURenderer(opts);
     try { await this.r.init(); } catch (e) { console.warn('WebGPU init failed, using WebGL', e); this.r = new THREE.WebGPURenderer({ ...opts, forceWebGL: true }); await this.r.init(); }
     this.gpu = !!this.r.backend.isWebGPUBackend;
-    if (qName === 'auto') qName = this.gpu ? 'high' : (matchMedia('(pointer:coarse)').matches ? 'low' : 'mid');
-    if (!QUALITY[qName]) qName = 'mid'; this.qName = qName; this.q = QUALITY[qName];
+    if (qName === 'auto') qName = startQuality(card, this.gpu, matchMedia('(pointer:coarse)').matches);
+    if (!QUALITY[qName]) qName = 'mid'; this.qName = qName; this.q = QUALITY[qName]; FAST.on = !!this.q.fast; this.small = this.q.post === 'min';
+    this.gov = new Governor(() => this.resize());
     const r = this.r;
     r.toneMapping = THREE.AgXToneMapping; r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = this.q.shadows; r.shadowMap.type = THREE.PCFShadowMap;
@@ -75,10 +79,12 @@ export class Gfx {
     this.resize(); addEventListener('resize', () => this.resize());
     return this;
   }
-  setQuality(qName) { this.qName = qName; this.q = QUALITY[qName]; this.r.shadowMap.enabled = this.q.shadows; this.buildPost(); this.resize(); }
+  // the fast path is chosen when the page opens: crossing into or out of it needs a fresh page (false = not applied yet)
+  setQuality(qName) { if (!!QUALITY[qName].fast !== FAST.on) return false; this.qName = qName; this.q = QUALITY[qName]; this.r.shadowMap.enabled = this.q.shadows; this.small = this.q.post === 'min'; this.buildPost(); this.resize(); return true; }
   resize() {
     const w = innerWidth, h = innerHeight;
-    this.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2) * this.q.scale > 2 ? 2 : Math.min(devicePixelRatio || 1, 2) * this.q.scale);
+    const dpr = Math.min(devicePixelRatio || 1, this.q.fast ? 1.5 : 2), room = this.q.fast ? Math.min(1, Math.sqrt(9e5 / (w * h * dpr * dpr * this.q.scale ** 2))) : 1; // fast: never above 0.9 Mpx, however big the screen
+    this.r.setPixelRatio(Math.min(2, dpr * this.q.scale * room * (this.gov?.k ?? 1)));
     this.r.setSize(w, h, false);
     this.cam.aspect = w / h; this.updateFov();
   }
@@ -162,6 +168,7 @@ export class Gfx {
     // without the animation loop (the screenshot tool's ?still) three never starts a new frame, so per-frame data
     // such as the velocity buffer's previous camera would stay stuck at the first frame: start one here instead
     if (this.still) this.r._nodes?.nodeFrame?.update?.();
+    if (FAST.on) { fastFrame(this.scene, this.cam); this.pipe.render(); return; }
     planarRender(this, this.sun); volumeFrame(this); motionFrame(this); this.pipe.render();
   }
   stats() { const i = this.r.info; return { calls: i.render.drawCalls, tris: i.render.triangles, gpu: this.gpu, q: this.qName }; }

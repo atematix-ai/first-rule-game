@@ -4,6 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { vec3, mix, smoothstep, positionWorld, positionView, cameraPosition, mx_fractal_noise_float, uniform, time, oneMinus, max, fog, reference, exp } from 'three/tsl';
 import { setGrade } from './gfx.js';
+import { FAST } from './fast.js';
 import { hdriSky, reapplySky } from './hdri.js';
 import { setMirrorSky, balance, onRelight } from './real.js';
 
@@ -73,7 +74,7 @@ export function buildSkyPreset(W, id) {
   const lightning = uniform(0), tint = uniform(new THREE.Color(0, 0, 0));
   const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
   const d = positionWorld.normalize(), y = d.y;
-  const cloud = mx_fractal_noise_float(vec3(d.x.mul(3).add(time.mul(0.01)), d.y.mul(6), d.z.mul(3)), 4, 2, 0.5).mul(0.5).add(0.5);
+  const cloud = FAST.on ? d.x.mul(5).add(d.y.mul(9)).sin().mul(d.z.mul(6).sub(d.y.mul(4)).sin()).mul(0.22).add(0.5) : mx_fractal_noise_float(vec3(d.x.mul(3).add(time.mul(0.01)), d.y.mul(6), d.z.mul(3)), 4, 2, 0.5).mul(0.5).add(0.5);
   const glowH = oneMinus(smoothstep(-0.05, K.glowH, y)).pow(2);
   let col = mix(v3(K.lo), v3(K.hi), smoothstep(0.0, 0.6, y));
   col = col.add(v3(K.glow).mul(glowH).mul(cloud.mul(0.8).add(0.4)));
@@ -83,7 +84,7 @@ export function buildSkyPreset(W, id) {
   // the drawn sun / moon: uniforms, so upgrade 5 can line it up with its HDRI's brightest spot
   const sunU = uniform(new THREE.Vector3(...K.sun).normalize()), sunColU = uniform(new THREE.Color(...K.sunCol));
   const sd = max(d.dot(sunU), 0);
-  col = col.add(vec3(sunColU).mul(sd.pow(K.sunPow).mul(K.sunGain).add(sd.pow(10).mul(K.halo))).mul(oneMinus(cm.mul(0.6))));
+  col = col.add(vec3(sunColU).mul(sd.pow(K.sunPow).mul(K.sunGain).add(sd.pow(10).mul(K.halo * (FAST.on ? 0.45 : 1)))).mul(oneMinus(cm.mul(0.6))));
   if (K.lightning) col = col.add(vec3(0.5, 0.6, 1).mul(lightning).mul(cloud.mul(1.4)));
   if (K.tinted) col = col.add(tint.mul(glowH.mul(0.9).add(cloud.mul(0.25))));
   skyMat.colorNode = col;
@@ -98,7 +99,8 @@ export function buildSkyPreset(W, id) {
   S.fogNode = fog(reference('color', 'color', F), oneMinus(exp(fd.mul(dist).pow(2).add(below.mul(fd).mul(dist).mul(0.6)).negate())));
   const F0 = F.density, rebalance = () => { const B = balance(id); F.density = F0 * B.fog; setGrade({ ...K.grade, exposure: (K.grade?.exposure ?? 1) * B.exp, contrast: (K.grade?.contrast ?? 1) * B.con }); };
   rebalance(); onRelight(() => { rebalance(); reapplySky(); });
-  try {
+  S.userData.amb = { sky: K.env[1].map((v, i) => (v + K.env[0][i]) / 2), gnd: K.env[0].map((v, i) => v * 0.5 + K.env[2][i] * 0.25), I: K.envI };
+  if (!FAST.on) try {
     const envScene = new THREE.Scene(); const em = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
     const ey = positionWorld.normalize().y;
     em.colorNode = mix(v3(K.env[0]), v3(K.env[1]), smoothstep(-0.1, 0.5, ey)).add(v3(K.env[2]).mul(oneMinus(smoothstep(-0.05, 0.25, ey)).mul(0.5)));
