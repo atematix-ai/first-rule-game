@@ -9,6 +9,7 @@ import { RICH, bagKg, bagRoom, lootKg } from './daynight.js';
 import { applyGear, fromToken, gunStats, kgOf, rollRarity, token } from './gear.js';
 import { giveWeapon } from './weapons.js';
 import { Tale } from './story.js';
+import { maybeElite, promote } from './endless.js';
 
 const REACH = 1.9, TASKS = { radio: { n: 3, time: 2.2, name: 'اجمع قطع الراديو' }, cut: { n: 3, time: 3.2, name: 'اقطع هوائيات النظام' }, save: { n: 1, time: 4, name: 'اعثر على الناجي المحاصر' } };
 export class Scavenge {
@@ -28,7 +29,7 @@ export class Scavenge {
     this.populate(M.filter((m) => m.t === 'den')); this.tale.populate();
   }
   types() { const d = this.day, o = [['runner', 6], ['gunner', 3]]; if (d > 1) o.push(['crawler', 2]); if (d > 2) o.push(['shield', 1.5]); if (d > 3) o.push(['wasp', 1.5]); if (d > 4) o.push(['phantom', 1.5]); if (d > 6) o.push(['twin', 1]); return o; }
-  put(type, p, o = {}) { const e = spawnEnemy(this.sim, type, p, { instant: !o.aware, ...o }); e.maxHp *= this.plan.hp; e.hp = e.maxHp; e.sus = 0; e.night = false; return e; }
+  put(type, p, o = {}) { const e = spawnEnemy(this.sim, type, p, { instant: !o.aware, ...o }); e.maxHp *= this.plan.hp; e.hp = e.maxHp; e.sus = 0; e.night = false; maybeElite(this.sim, e, this.plan.elite); return e; }
   populate(dens) {
     const die = this.die, n = this.plan.clones, T = this.types(), type = () => die.weighted(T, (x) => x[1])[0]; die.shuffle(dens);
     const walkers = Math.ceil(n * 0.45);
@@ -38,7 +39,8 @@ export class Scavenge {
     }
     if (this.day > 3) this.put('brute', [...this.nodes[13].p]);
     // Guardian squads walk the streets together: two rifles, later a breacher and a medic
-    const sq = this.day < 2 ? 0 : Math.min(3, 1 + Math.floor(this.day / 6)); for (let s = 0; s < sq; s++) { const N = this.nodes.filter((m) => m.loop === s % 3), far = N.map((_, j) => j).filter((j) => Math.hypot(N[j].p[0], N[j].p[2]) > 30); if (!far.length) continue; const k = far[(s * 5 + this.day) % far.length], at = N[k].p; ['guard', 'guard', ...(this.day > 3 ? ['warden'] : []), ...(this.day > 5 ? ['medic'] : [])].forEach((t, i) => { const e = this.put(t, [at[0] + (i % 2) * 1.3 - 0.6, at[1], at[2] + (i >> 1) * 1.3]); e.patrol = N.map((m) => m.p); e.pk = k; }); }
+    const c = this.sim.opts.contract; if (c?.type === 'hunt') for (let i = 0; i < c.n + 1; i++) { const d = dens[(i * 3 + 1) % dens.length], E = this.sim.D.endless.elites, e = this.put(['runner', 'gunner', 'crawler', 'shield'][i % 4], [d.p[0] - 0.8, d.p[1] + 0.05, d.p[2]]); if (!e.elite) promote(this.sim, e, E[i % E.length].id); }
+    const sq = this.day < 2 ? 0 : Math.min(4, 1 + Math.floor(this.day / 6)) + (this.plan.human || 0); for (let s = 0; s < sq; s++) { const N = this.nodes.filter((m) => m.loop === s % 3), far = N.map((_, j) => j).filter((j) => Math.hypot(N[j].p[0], N[j].p[2]) > 30); if (!far.length) continue; const k = far[(s * 5 + this.day) % far.length], at = N[k].p; ['guard', 'guard', ...(this.day > 3 ? ['warden'] : []), ...(this.day > 5 ? ['medic'] : [])].forEach((t, i) => { const e = this.put(t, [at[0] + (i % 2) * 1.3 - 0.6, at[1], at[2] + (i >> 1) * 1.3]); e.patrol = N.map((m) => m.p); e.pk = k; }); }
   }
   // a sound beyond what alerts at once: the clones in earshot come to look
   hear(p, r) { for (const e of this.sim.enemies) if (e.alive && !e.aware && dist2(e.body.p, p) < (r * 1.8) ** 2) { e.goal = [...p]; e.lookT = 9; e.goalT = 12; } }

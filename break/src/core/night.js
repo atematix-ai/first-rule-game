@@ -7,6 +7,7 @@
 //   mirror shelled clones send turret shots back, and grey copies of your friends (twins) join the last waves
 import { spawnEnemy, ignite } from './enemies.js';
 import { damageEnemy, dist2xz, dist2 } from './combat.js';
+import { maybeElite, waveAt } from './endless.js';
 
 const MELEE = new Set(['runner', 'brute', 'crawler', 'shield', 'phantom']);
 export class NightDirector {
@@ -20,11 +21,11 @@ export class NightDirector {
     this.door = { id: 'door', kind: 'door', p: [dm.p[0], dm.p[1], dm.p[2]], hp: L.door.hp, maxHp: L.door.hp, box, alive: true };
     if (box) box.structRef = this.door;
     this.phase = 'build'; this.t = L.buildTime || 40; this.wave = 0; this.queue = []; this.noise = 0; this.pulseT = 28; this.result = null; this.shards = 0;
-    this.waves = this.N.waves.length;
+    const c = sim.opts.contract; this.waves = c ? c.n : this.N.waves.length; this.endless = c?.type === 'stand';
     sim.emit({ t: 'night', n, event: this.event, phase: 'build', t: this.t });
   }
   get alive() { return this.sim.enemies.filter((e) => e.alive).length; }
-  scaleHp() { const np = this.sim.players.length; this.door.maxHp = this.door.hp = this.cfg.door.hp * (1 + 0.25 * (np - 1)) * (1 + (this.sim.opts.doorBonus || 0)); }
+  scaleHp() { const np = this.sim.players.length; this.door.maxHp = this.door.hp = this.cfg.door.hp * (1 + 0.25 * (np - 1)) * (1 + (this.sim.opts.doorBonus || 0)) * (this.sim.opts.contract?.fx.door || 1); }
   // ---- building
   tryBuild(P) {
     if (this.result) return;
@@ -86,7 +87,7 @@ export class NightDirector {
   }
   startWave() {
     const sim = this.sim; this.wave++; this.phase = 'wave';
-    const mix = this.N.waves[this.wave - 1]; this.queue = [];
+    const mix = this.day ? waveAt(this.N, this.wave - 1) : this.N.waves[this.wave - 1]; this.queue = [];
     for (const [type, n] of Object.entries(mix)) for (let i = 0; i < Math.max(1, Math.round(n * (type === 'brute' || type === 'twin' ? 1 : sim.mods.spawn))); i++) this.queue.push(type);
     sim.rng.shuffle(this.queue); this.spawnT = 0; this.total = this.queue.length; this.tolls = 0;
     sim.emit({ t: 'wave', n: this.wave, total: this.total, of: this.waves, night: this.n });
@@ -103,13 +104,14 @@ export class NightDirector {
     if (this.event === 'float' && type !== 'wasp' && sim.rng.chance(0.45)) { const d = sim.rng.pick(sim.level.marks.filter((q) => q.t === 'drop')); p = [d.p[0] + (sim.rng.next() - 0.5) * 4, d.p[1] + 14, d.p[2] + (sim.rng.next() - 0.5) * 4]; drop = true; }
     const e = spawnEnemy(sim, type, p, { aware: true, wave: this.wave });
     if (this.N.hp > 1) e.hp = e.maxHp *= this.N.hp;
+    if (this.day) maybeElite(sim, e, this.N.boss && type === 'brute' && this.day > 9 ? 1 : this.N.elite);
     e.night = true; e.tgtS = MELEE.has(type) && sim.rng.chance(type === 'brute' ? 0.9 : 0.6 + 0.05 * this.n) ? this.door : null;
     if (drop) { e.body.v[1] = -1; e.st.float = 1.2; e.floatY = p[1] - 6; }
     if (this.event === 'mirror' && (type === 'runner' || type === 'gunner') && sim.rng.chance(0.18)) e.shell = true;
     return e;
   }
   clearWave() {
-    const sim = this.sim, last = this.wave >= this.waves;
+    const sim = this.sim, last = this.wave >= this.waves && !this.endless;
     this.scrap += 40 + 10 * this.n; this.shards += 25;
     sim.emit({ t: 'waveclear', n: this.wave, night: this.n, last });
     if (last) { this.win(); return; }

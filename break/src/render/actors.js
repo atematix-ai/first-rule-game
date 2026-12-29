@@ -225,6 +225,8 @@ function material(def) {
   const m = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.24, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06 });
   const U = uniform(new THREE.Vector4()).onObjectUpdate(({ object }) => object.userData.u);
   const U2 = uniform(new THREE.Vector4()).onObjectUpdate(({ object }) => object.userData.u2); // x shell (chrome), y cloak
+  const EL = [[0, 0, 0], [0.75, 0.85, 0.95], [0.1, 0.75, 1], [1, 0.32, 0.04], [0.55, 0.12, 1]]; // an elite's own light (z of u2: which kind)
+  let glowN = color(glowC); EL.forEach((q, i) => { if (i) glowN = mix(glowN, vec3(...q), step(U2.z.sub(i).abs(), 0.5)); }); const elite = step(0.5, U2.z);
   const rest = attribute('rest', 'vec3'), glow = attribute('glow', 'float'), tone = attribute('tone', 'float');
   const cr = mx_worley_noise_float(rest.mul(7.5));
   const crack = oneMinus(smoothstep(0.0, 0.05, cr.sub(0.08).abs()));
@@ -254,8 +256,8 @@ function material(def) {
   addSSS(m, { w: softK, wrap: 0.4, thin: 0.08 });
   const pulse = sin(time.mul(6)).mul(0.25).add(1);
   const burnC = vec3(1.0, 0.35, 0.05);
-  m.emissiveNode = color(glowC).mul(glow.mul(6).mul(pulse))
-    .add(color(glowC).mul(crack.mul(dmg).mul(3)))
+  m.emissiveNode = glowN.mul(glow.mul(6).mul(pulse))
+    .add(glowN.mul(crack.mul(dmg.mul(3).add(elite.mul(1.1)))))
     .add(vec3(1, 0.9, 0.85).mul(U.x.mul(0.9)))
     .add(burnC.mul(U.y.mul(crack.mul(0.8).add(0.15)).mul(1.4)));
   // spawn-in: dissolve upward with a glowing edge
@@ -269,7 +271,7 @@ function material(def) {
   // cloak: a screen-door fade with a cold rim (the phantom)
   const rim = oneMinus(normalView.dot(positionView.normalize().negate()).abs()).pow(3);
   m.opacityNode = m.opacityNode.mul(step(hash(screenCoordinate.xy), oneMinus(U2.y.mul(0.93))));
-  m.emissiveNode = m.emissiveNode.add(vec3(0.6, 0.85, 1).mul(rim.mul(U2.y).mul(2.5))).add(vec3(0.7, 0.85, 1).mul(rim.mul(U2.x).mul(1.2)));
+  m.emissiveNode = m.emissiveNode.add(vec3(0.6, 0.85, 1).mul(rim.mul(U2.y).mul(2.5))).add(vec3(0.7, 0.85, 1).mul(rim.mul(U2.x).mul(1.2))).add(glowN.mul(rim.mul(elite).mul(1.1)));
   // upgrade 2 (normal detail): the hairline cracks are grooves, the glaze has a faint orange peel, the graphite a fine grain
   const groove = oneMinus(smoothstep(0.0, 0.035, cr.sub(0.08).abs())).mul(lod(60));
   const peel = mx_noise_float(rest.mul(90)).mul(0.5).add(0.5).mul(lod(90));
@@ -334,7 +336,7 @@ export class Actors {
     u.y += ((burning ? 1 : e.st.heat * 0.6) - u.y) * Math.min(1, dt * 6);
     u.z = e.spawnT > 0 ? H.position.y - 0.1 + (1 - e.spawnT / 0.75) * 2.2 * e.scale : 1e4;
     u.w = 1 - Math.max(0, e.hp) / e.maxHp;
-    const u2 = A.mesh.userData.u2; u2.x += ((e.shell ? 1 : 0) - u2.x) * Math.min(1, dt * 10); u2.y += ((e.cloak ? 1 : 0) - u2.y) * Math.min(1, dt * 6);
+    const u2 = A.mesh.userData.u2; u2.z = e.elite ? ['iron', 'swift', 'ember', 'leech'].indexOf(e.elite) + 1 : 0; u2.x += ((e.shell ? 1 : 0) - u2.x) * Math.min(1, dt * 10); u2.y += ((e.cloak ? 1 : 0) - u2.y) * Math.min(1, dt * 6);
     // locomotion phase
     const stride = e.def.id === 'brute' ? 2.4 : 1.7;
     A.phase += sp * dt / stride * Math.PI;

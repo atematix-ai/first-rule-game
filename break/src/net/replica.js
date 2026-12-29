@@ -18,7 +18,7 @@ const NOW = new Set(['hit', 'kill', 'pdmg', 'pdown', 'pdeath', 'prespawn', 'revi
 export class Replica {
   constructor(data, S) {
     this.D = data; this.S = S; this.pid = S.pid; this.seed = S.seed;
-    const sim = this.sim = new Sim(data, { seed: S.seed, level: S.level, night: S.night, stage: S.stage, difficulty: S.diff, day: S.day, place: S.place, quest: S.quest });
+    const sim = this.sim = new Sim(data, { seed: S.seed, level: S.level, space: S.space, night: S.night, stage: S.stage, difficulty: S.diff, day: S.day, place: S.place, quest: S.quest, contract: S.contract });
     this.base = baseline(sim); sim.drainEvents(); sim.net = this;
     for (const p of S.players) { sim.addPlayer(p.id, p.char); if (p.fit) sim.player(p.id).fit = p.fit; }
     if (sim.night) sim.night.structs = [];
@@ -125,7 +125,7 @@ export class Replica {
     const old = new Map(sim.enemies.map((e) => [e.id, e])), list = [];
     for (const id in A.en) {
       const a = A.en[id], b = B.en[id] || a; let e = old.get(+id);
-      if (!e) { e = { id: +id, type: a.ty, def: a.df || this.D.enemies.list.find((x) => x.id === a.ty) || { id: a.ty, rate: 1 }, body: { p: [...a.p], v: [0, 0, 0], r: 0.34, h: a.bh }, st: {}, lean: [0, 0], flash: 0, hitT: 9, deadT: 0, fresh: true }; e.scale = a.sc ?? (e.def.scale || 1); e._pp = [...a.p]; }
+      if (!e) { e = { id: +id, type: a.ty, def: a.df || this.D.enemies.list.find((x) => x.id === a.ty) || { id: a.ty, rate: 1 }, body: { p: [...a.p], v: [0, 0, 0], r: 0.34, h: a.bh }, st: {}, lean: [0, 0], flash: 0, hitT: 9, deadT: 0, fresh: true }; e.scale = a.sc ?? (e.def.scale || 1); e._pp = [...a.p]; e.elite = a.el; }
       const y = e.body; y.p = far(a.p, b.p) ? [...a.p] : lerp3(a.p, b.p, k); y.v = [...a.v]; y.onGround = !!a.g; y.h = a.bh; e.yaw = lerpAng(a.y, b.y, k); e.lean = a.ln; e.hp = a.h; e.maxHp = a.m; e.alive = !!a.al; e.state = a.s; e.anim = a.an; e.target = a.tg; e.linked = a.lk || null; e.airRot = lerp(a.ar || 0, b.ar || 0, k);
       for (const f of E_NUM) e[f] = a[f] || 0; for (const f of E_FLAG) e[f] = !!a[f]; for (const f of ST) e.st[f] = a['_' + f] || 0;
       e.flash = Math.max(0, e.flash - dt); e.hitT += dt; list.push(e);
@@ -140,6 +140,7 @@ export class Replica {
     this.propById ||= new Map(sim.props.map((p) => [p.id, p]));
     for (const id in A.pr) { const a = A.pr[id], b = B.pr[id] || a, p = this.propById.get(+id); if (!p) continue; p.p = lerp3(a.p, b.p, k); p.rot = lerp(a.r, b.r, k); p.float = a.f ? 1 : 0; if (a.d && !p.dead) { p.dead = true; p.box.dead = true; } if (!p.dead) sim.syncProp(p); }
     if (A.ms) this.viewMission(A.ms, B.ms || A.ms, k);
+    if (A.cx && sim.cx) [sim.cx.k, sim.cx.falls, sim.cx.over] = A.cx;
     if (A.nt && sim.night) this.viewNight(A.nt);
     if (A.sc && sim.scav) this.viewScav(A.sc);
     if (A.dr && sim.director) Object.assign(sim.director, { state: A.dr.state, t: A.dr.t, wave: A.dr.wave, queue: new Array(A.dr.q).fill(0) });

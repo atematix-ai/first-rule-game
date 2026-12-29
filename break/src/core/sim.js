@@ -15,6 +15,7 @@ import { NightDirector } from './night.js';
 import { Scavenge } from './scavenge.js';
 import { count, newTally } from './jobs.js';
 import { dayPlan, nightPlan, placeOf, stepKit } from './daynight.js';
+import { bendDay, bendNight, eliteBase, eliteDown, Run, worldEvent } from './endless.js';
 import * as C from './combat.js';
 
 export class Sim {
@@ -30,8 +31,8 @@ export class Sim {
     this.P_float = data.powers.list.find((p) => p.id === 'float');
     let L = data.levels[opts.level || 'arena'];
     // the survival loop: the day number picks the weather, the event and the waves (core/daynight.js)
-    if (L.loop === 'day') { const pl = dayPlan(opts.day || 1); L = { ...data.levels.night, ...L, look: { ...L.look, ...pl.look }, plan: pl, nights: { 1: pl } }; }
-    if (L.loop === 'night') { const at = placeOf(data, opts.place), pl = nightPlan(opts.day || 1, at); L = { ...L, plan: pl, time: L.time - at.far + (opts.extraTime || 0), spaces: [{ id: at.id, gen: at.gen, at: [0, 0, 0], size: {} }], look: { ...L.look, ...pl.look } }; }
+    if (L.loop === 'day') { let pl = dayPlan(opts.day || 1); const we = opts.contract ? null : worldEvent(data, opts.day || 1); pl = bendDay({ ...pl, elite: eliteBase(opts.day || 1), world: we }, { ...(we?.fx || {}), ...(opts.contract?.fx || {}) }); L = { ...data.levels.night, ...L, look: { ...L.look, ...pl.look }, plan: pl, nights: { 1: pl } }; }
+    if (L.loop === 'night') { const at = placeOf(data, opts.place), we = opts.contract ? null : worldEvent(data, opts.day || 1), pl = bendNight({ ...nightPlan(opts.day || 1, at), elite: eliteBase(opts.day || 1), world: we }, { ...(we?.fx || {}), ...(opts.contract?.fx || {}) }); L = { ...L, plan: pl, time: Math.round((L.time - at.far + (opts.extraTime || 0)) * (opts.contract?.fx.time || 1)), spaces: [{ id: at.id, gen: at.gen, at: [0, 0, 0], size: {} }], look: { ...L.look, ...pl.look } }; }
     // the base grows with progress (stage = districts done); a night picks its event and look
     if (L.base || L.nights) {
       const nt = L.nights?.[opts.night || 1];
@@ -51,11 +52,13 @@ export class Sim {
     this.director = L.arena ? new ArenaDirector(this, L.arena) : null;
     this.mission = L.spaces.some((s) => s.beats) ? new Mission(this, this.level) : null;
     this.night = L.nights ? new NightDirector(this, L, L.loop ? 1 : opts.night || 1) : null;
+    this.cx = opts.contract ? new Run(this, opts.contract) : null;
     this.scav = L.loop === 'night' ? new Scavenge(this, L) : null;
   }
   setMods() {
     const B = this.D.balance, d = B.difficulty[this.opts.difficulty || 'normal'], n = Math.max(1, Math.min(4, this.players.length));
     this.mods = { enemyHp: d.enemyHp * B.coop.enemyHp[n - 1], enemyDmg: d.enemyDmg, enemyAcc: d.enemyAcc, aggro: d.aggro, spawn: d.spawn * B.coop.spawn[n - 1], playerDmg: 1 };
+    const f = this.opts.contract?.fx; if (f) { this.mods.enemyHp *= f.hp; this.mods.enemyDmg *= f.dmg; }
   }
   combo(id) { return this.D.powers.combos.find((c) => c.id === id); }
   // district rules: the rule's numbers come from data/districts/*.json (or the shared table in balance.rules)
@@ -68,7 +71,7 @@ export class Sim {
     this.noiseLvl = 0;
     if (prev !== id && this.tick > 0) this.emit({ t: 'rule', id, prev });
   }
-  emit(e) { this.ev.push(e); if (this.tally) count(this, e); }
+  emit(e) { this.ev.push(e); if (this.tally) count(this, e); this.cx?.event(e); }
   drainEvents() { const e = this.ev; this.ev = []; return e; }
   player(id) { return this.players.find((p) => p.id === id); }
 
@@ -86,7 +89,7 @@ export class Sim {
     if (this.mission?.startCp) { const c = this.mission.startCp; P.body.p = [c.p[0] + (this.players.length % 2) * 1.2, c.p[1], c.p[2] + ((this.players.length >> 1) % 2) * 1.2]; P.body.yaw = c.yaw || 0; }
     if (P.ups.has('djump')) P.body.maxAirJumps = 1;
     if (P.ups.has('dash3')) P.body.dashMax = 3;
-    this.players.push(P); this.setMods(); if (this.L.loop) (this.tally ||= {})[id] = newTally();
+    this.players.push(P); this.setMods(); if (this.L.loop || this.cx) (this.tally ||= {})[id] = newTally();
     this.emit({ t: 'pjoin', who: id });
     return id;
   }
@@ -95,6 +98,7 @@ export class Sim {
 
   step(dt) {
     this.time += dt; this.tick++;
+    this.cx?.step(dt);
     // a live cinematic holds the world still (no rule heat, no attacks); only the mission clock runs
     if (this.mission?.cine) { this.mission.step(dt); return; }
     for (const P of this.players) this.stepPlayer(P, dt);
@@ -109,7 +113,7 @@ export class Sim {
     this.mission?.step(dt);
     this.night?.step(dt);
     this.scav?.step(dt);
-    if (this.L.loop) for (const P of this.players) if (P.bag) stepKit(this, P, dt);
+    if (this.L.loop || this.cx) for (const P of this.players) if (P.bag) stepKit(this, P, dt);
     for (const P of this.players) saveHeld(P.body, P.inp || {});
   }
   stepPlayer(P, dt) {
@@ -171,6 +175,7 @@ export class Sim {
     }
   }
   onKill(e, info, overkill) {
+    if (e.elite) eliteDown(this, e, info.by);
     const P = this.player(info.by); if (!P) return;
     P.kills++;
     if (P.ups.has('reloadkill')) { const S = P.arsenal.st[P.arsenal.cur], W = gunOf(this, P, P.arsenal.cur); S.mag = Math.min(W.mag, S.mag + Math.ceil(W.mag * 0.3)); }

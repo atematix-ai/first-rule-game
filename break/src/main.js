@@ -35,6 +35,8 @@ import { planarTrack } from './render/planar.js';
 import { AirFX } from './render/airfx.js';
 import { ScavView } from './render/scavview.js';
 import { GearUI } from './ui/gearui.js';
+import { DealUI } from './ui/dealui.js';
+import { contractKit, contracts } from './core/endless.js';
 import { gainLines, LoopUI } from './ui/loopui.js';
 import { equip, kitFor, placeOf, powersFor } from './core/daynight.js';
 import { questState, tonight } from './core/story.js';
@@ -54,14 +56,14 @@ class Game {
     // online co-op: the sim is a copy filled by the server; it is drawn here but never stepped here
     this.net = o.net || null;
     this.sim = this.net ? this.net.makeReplica().sim : new Sim(data, { seed: o.seed ?? (Math.random() * 1e6 | 0), difficulty: o.diff || 'normal', level: o.level || 'arena', god: qs.has('god'), unlockAll: qs.has('all'), space: o.space || qs.get('space') || undefined,
-      ups: o.attract || o.bot ? (o.ups || []) : sv.ups, night: o.night, stage: o.stage ?? Math.max(1, SAVE.stage(sv)), day: o.day, place: o.place, scrap: o.scrap, doorBonus: o.doorBonus, extraTime: o.extraTime, hq: o.hq, quest: o.quest });
+      ups: o.attract || o.bot ? (o.ups || []) : sv.ups, night: o.night, stage: o.stage ?? Math.max(1, SAVE.stage(sv)), day: o.day, place: o.place, scrap: o.scrap, doorBonus: o.doorBonus, extraTime: o.extraTime, hq: o.hq, quest: o.quest, contract: o.contract });
     this.pid = this.net ? this.net.pid : this.sim.addPlayer('p1', o.char || 'layla');
     if (o.kit && !this.net) equip(this.sim, this.sim.player(this.pid), o.kit, powersFor(sv.done));
     this.bots = [];
     { const f = sv.fits?.[o.char || 'layla']; if (!this.net && !o.attract && fitOpen(data, { loop: SAVE.loop(data), done: sv.done, endings: sv.endings }, f) && f !== 'own') this.sim.player(this.pid).fit = f; }
     if ((o.attract || o.bot) && !o.show) this.bots.push(new Bot(this.sim, this.pid, { skill: 0.75 }));
     const others = ['layla', 'salim', 'nour', 'yassin'].filter((c) => c !== (o.char || 'layla'));
-    for (let i = 1; i < (o.players || 1); i++) { const id = this.sim.addPlayer('bot' + i, others[(i - 1) % 3]); this.bots.push(new Bot(this.sim, id, { skill: 0.7 })); }
+    for (let i = 1; i < (o.players || 1); i++) { const id = this.sim.addPlayer('bot' + i, others[(i - 1) % 3]); if (o.contract?.boss) equip(this.sim, this.sim.player(id), o.kit, powersFor(sv.done)); this.bots.push(new Bot(this.sim, id, { skill: 0.7 })); }
     this.world = new WorldView(gfx, this.sim);
     this.actors = new Actors(gfx, this.sim);
     this.fx = new FX(gfx, this.sim, this.actors); this.air = new AirFX(gfx, this.sim, this.world);
@@ -222,6 +224,7 @@ class Game {
   react(ev) {
     const A = this.audio, F = this.fx, me = ev.who === this.pid;
     this.view.onEvent(ev); this.third?.onEvent(ev); this.allies?.onEvent(ev); this.guards.onEvent(ev, this.hud); this.hud?.onEvent(ev); this.actors.onEvent(ev); this.nview?.onEvent(ev); this.scview?.onEvent(ev, this.hud); this.air?.onEvent(ev);
+    if (ev.t === 'cxend' && !this.net && !this.o.bot && !this.o.attract) setTimeout(() => this.onDealDone?.({ ...ev, time: this.sim.time }), 300);
     if (ev.t === 'scavend' && !this.net && !this.o.bot && !this.o.attract) setTimeout(() => this.onScavDone?.({ ...ev, time: this.sim.time }), ev.won ? 900 : 1600);
     if (ev.t === 'nightend' && !this.net && !this.o.bot && !this.o.attract) setTimeout(() => this.onNightDone?.({ ...ev, shards: this.sim.night.shards + (this.sim.player(this.pid)?.shards || 0), time: this.sim.time }), ev.won ? 2200 : 1600); this.world.onEvent(ev); this.mview?.onEvent(ev); this.sview?.onEvent(ev);
     const W = ev.w ? this.sim.W[ev.w] : null;
@@ -431,7 +434,7 @@ async function boot() {
     await open({ attract: true, show: 'film', level: 'scav', place: 'lab', day: 1, seed: 3, film: { say: (w, t, d) => screens.say(w, t, d), black: (b) => screens.black(b), title: () => screens.title(), done: end } }, { over: 'قبل كل شيء', name: 'المعمل B3', rule: '' }); screens.onSkip = end; screens.film(true); if (game.show.t > 60) end();
   });
   // the lobby
-  const lobby = G.lobby = new Lobby(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), onPlay: (o) => menu.onPlay(o), onBase: () => G.toBase(), onLoop: () => { G.from = 'lobby'; G.loop.show(); }, onCoop: () => menu.onCoop(), onGear: () => gearUI.show(mySave, () => { gearUI.hide(); lobby.show(); }), onSettings: () => menu.openSet('lobby'), onCredits: () => screens.credits(() => lobby.show()), onFilm: async () => { await film(); menu.onLobby(); }, onBack: () => { start({ attract: true, seed: 7 }); menu.title(); }, onNew: () => { if (G.newAsk && performance.now() - G.newAsk < 6000) { SAVE.newGame(); menu.refresh(); G.newAsk = 0; } else { G.newAsk = performance.now(); } lobby.show(); if (G.newAsk) lobby.ask('اضغط «لعبة جديدة» مرة ثانية للتأكيد.'); }, onReload: () => { menu.refresh(); lobby.show(); } });
+  const lobby = G.lobby = new Lobby(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), onPlay: (o) => menu.onPlay(o), onBase: () => G.toBase(), onLoop: () => { G.from = 'lobby'; G.loop.show(); }, modes: (mode, s, L) => { const open = s.endings.length > 0, t = contracts(data, L); mode('عقود المدينة', open ? `ما بعد القصة: ${t.map((c) => c.name).join('، ')}` : 'تُفتح بعد أن تنهي القصة بأي نهاية', () => G.showDeals(), '', !open); }, onCoop: () => menu.onCoop(), onGear: () => gearUI.show(mySave, () => { gearUI.hide(); lobby.show(); }), onSettings: () => menu.openSet('lobby'), onCredits: () => screens.credits(() => lobby.show()), onFilm: async () => { await film(); menu.onLobby(); }, onBack: () => { start({ attract: true, seed: 7 }); menu.title(); }, onNew: () => { if (G.newAsk && performance.now() - G.newAsk < 6000) { SAVE.newGame(); menu.refresh(); G.newAsk = 0; } else { G.newAsk = performance.now(); } lobby.show(); if (G.newAsk) lobby.ask('اضغط «لعبة جديدة» مرة ثانية للتأكيد.'); }, onReload: () => { menu.refresh(); lobby.show(); } });
   menu.onLobby = async () => { const my = ++opening; try { await audio.init(); audio.resume(); } catch { } if (my !== opening) return; if (!(game?.show instanceof LobbyStage)) await open({ attract: true, show: 'lobby', level: 'base', stage: Math.max(1, SAVE.stage()), hq: baseOpts().hq, people: SAVE.loop(data).people, char: 'layla' }, { over: 'المقر', name: 'صالة التجهيز', rule: 'اختر من يدخل، وبأي سلاح.' }); if (my === opening) lobby.show(game.show); };
   menu.onResume = () => { input.lock(); game.paused = false; menu.hideAll(); };
   menu.onQuit = () => { if (game.net) { game.net.leave(); G.coop.end(); return; } start({ attract: true, seed: 7 }); menu.title(); };
@@ -439,6 +442,7 @@ async function boot() {
   const hookEnd = () => {
     if (!game || game.o.attract) return;
     game.onMissionDone = (st) => {
+      if (game.o.contract) return; // a ruler's echo ends through the contract
       game.paused = true; game.ended = true; input.unlock?.(); document.exitPointerLock?.();
       const sv = SAVE.finish(game.o.level, st), nx = SAVE.ORDER[SAVE.ORDER.indexOf(game.o.level) + 1];
       menu.refresh?.();
@@ -451,6 +455,7 @@ async function boot() {
     };
     // the survival loop: a run is written to the save only here, when it is over
     const loopEnd = (phase, r) => {
+      if (game.o.contract) { dealEnd(phase, r); return; }
       game.paused = true; game.ended = true; input.unlock?.(); document.exitPointerLock?.();
       const P = game.sim.player(game.pid), day = game.sim.opts.day, sh = phase === 'night' ? P.shards : r.won ? r.shards : Math.round(r.shards / 2), bank = SAVE.bankShards(sh);
       SAVE.setLost(!r.won); const q = SAVE.settleLoop(data, game.o.kit || kitFor(data, SAVE.loop(data)), { phase, won: r.won, bag: P.bag, store: P.store, found: game.sim.scav?.haul(P, r.won), people: r.people, tally: closeTally(game.sim, game.pid), story: game.sim.scav?.tale.result() }); if (q.pay) bank.bank = SAVE.bankShards(q.pay).bank; menu.refresh();
@@ -461,6 +466,16 @@ async function boot() {
       game.hud?.endScreen({ won: r.won, time: r.time, kills: game.stats?.kills || 0, deaths: game.stats?.deaths || 0, combos: game.stats?.combos || 0, head, nx: `${why}${L.length ? 'المخزن: ' + L.join(' · ') + '. ' : ''}رصيد الشظايا: <b>${bank.bank}</b>` },
         { next: () => { close(); game.ended = false; G.loop.show(); }, nextLabel: n.phase === 'day' ? `النهار ${n.day}: الدفاع` : `الليلة ${n.day}: البحث`, base: SAVE.stage() >= 1 ? () => { close(); G.toBase(); } : null, again: () => { close(); G.loop.show(); }, againLabel: 'المخزن', menu: () => { close(); menu.onQuit(); } });
     };
+    // a contract over: paid here, and the next three are on the board
+    const dealEnd = (phase, r) => {
+      if (game.ended) return; game.paused = true; game.ended = true; input.unlock?.(); document.exitPointerLock?.();
+      const c = game.o.contract, X = game.sim.cx, P = game.sim.player(game.pid), won = phase === 'boss' ? r.won : c.type === 'stand' ? X.met() : r.won && X.met(), sh = phase === 'day' ? r.shards : P.shards; SAVE.bankShards(won ? sh : Math.round(sh / 2));
+      const q = SAVE.settleLoop(data, game.o.kit, { phase, won, bag: P.bag, store: P.store, contract: c, k: X.k, found: [...(game.sim.scav?.haul(P, r.won) || []), ...(won ? [c.pay.gear] : [])], people: 0, tally: closeTally(game.sim, game.pid) }), bank = SAVE.bankShards(q.pay); menu.refresh();
+      const close = () => { game.hud.e.end.className = 'end'; }, G1 = gainLines(data, q.gain); audio.play(won ? 'sting_win' : 'sting_lose', null, { vol: 0.8 });
+      game.hud?.endScreen({ won, time: r.time ?? game.sim.time, kills: game.stats?.kills || 0, deaths: game.stats?.deaths || 0, combos: game.stats?.combos || 0, head: `<small>${c.name}</small><b>${won ? 'تمّ العقد' : 'لم يتمّ العقد'}</b>`, nx: `${c.boss ? '' : `${c.goal}: ${X.k} من ${c.n}. `}${G1.length ? G1.join(' · ') + '. ' : ''}رصيد الشظايا: <b>${bank.bank}</b>` },
+        { again: () => { close(); game.ended = false; G.showDeals(); }, againLabel: 'العقود', menu: () => { close(); menu.onQuit(); } });
+    };
+    game.onDealDone = (r) => dealEnd('boss', r);
     game.onScavDone = (r) => loopEnd('night', r);
     game.onNightDone = (r) => {
       if (r.day) { loopEnd('day', r); return; }
@@ -492,8 +507,12 @@ async function boot() {
   const wants = (who) => { const l = SAVE.loop(data); return data.quests.quests.find((q) => q.who === who && ['new', 'back'].includes(questState(data, l, q))); };
   G.toBase = (quick) => menu.onPlay({ ...baseOpts(), wants, onQuest: () => openGear('tale'), quick });
   // the survival loop: the store screen, then the night or the day it leads to
-  const playLoop = (place) => { const l = SAVE.loop(data), kit = kitFor(data, l), U = data.loot.use; menu.onPlay({ level: l.phase === 'night' ? 'scav' : 'day', day: l.day, place, kit, char: SAVE.load().char || 'layla', scrap: kit.scrap * U.scrapPer + (kit.people || 0) * 10, doorBonus: kit.parts * U.partDoor + (kit.door || 0), extraTime: kit.time || 0, quest: l.phase === 'night' ? tonight(data, l, placeOf(data, place).id) : null }); };
+  const playLoop = (place) => { const l = SAVE.loop(data), kit = kitFor(data, l), U = data.loot.use; menu.onPlay({ level: l.phase === 'night' ? 'scav' : 'day', day: l.day, place, kit, char: SAVE.load().char || 'layla', scrap: kit.scrap * U.scrapPer + (kit.people || 0) * 10 + (kit.stock || 0), doorBonus: kit.parts * U.partDoor + (kit.door || 0), extraTime: kit.time || 0, quest: l.phase === 'night' ? tonight(data, l, placeOf(data, place).id) : null }); };
   G.loop = new LoopUI(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), onGo: playLoop, onDistrict: (id) => menu.onPlay({ level: id }), onBack: () => { if (game?.show) lobby.show(); else if (game && game.o.level === 'base' && !game.ended) resume(); else if (game.o.attract) menu.title(); else menu.onQuit(); } });
+  // contracts, open once the story has an ending
+  G.deals = new DealUI(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), done: () => audio.play?.('reward', null, { vol: 0.4 }) });
+  const playDeal = (slot) => { const l = SAVE.loop(data), c = contracts(data, l)[slot], kit = contractKit(kitFor(data, l, c.level === 'day' ? 'day' : 'night'), c), U = data.loot.use; menu.onPlay({ level: c.level, space: c.space, day: c.day, place: c.place, contract: c, players: c.boss ? 3 : 1, kit, char: SAVE.load().char || 'layla', scrap: kit.scrap * U.scrapPer + (kit.people || 0) * 10 + (kit.stock || 0), doorBonus: kit.parts * U.partDoor + (kit.door || 0), extraTime: kit.time || 0 }); };
+  G.showDeals = () => G.deals.show(mySave, () => (game?.show ? lobby.show() : game?.o.attract ? menu.title() : menu.onQuit()), playDeal);
   // the store screen, over the local save here and over the server's copy in co-op
   const gearUI = G.gear = new GearUI(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), done: (op) => audio.play?.({ buy: 'reward', craft: 'swing_hit', up: 'reward', mod: 'mode_click', unmod: 'mode_click', sell: 'shard' }[op] || 'mantle', null, { vol: 0.4 }) });
   const mySave = { get: () => ({ loop: SAVE.loop(data), bank: SAVE.load().bank }), act: (a) => SAVE.gearAct(data, a) };
@@ -505,7 +524,7 @@ async function boot() {
   menu.onTree = () => { menu.hideAll(); tree.show(); };
   // ---- co-op: rooms, and matches that run on the server
   const coop = G.coop = new Coop(document.getElementById('ui'), {
-    data, click: () => audio.play?.('ui_click', null, { vol: 0.4 }), onBack: () => menu.title(), tree: (src) => tree.show(src), gear: () => gearUI.show({ get: () => ({ loop: coop.c.profile.loop, bank: coop.c.profile.bank }), act: (a) => { coop.c.send({ t: 'gear', a }); return null; } }, () => coop.show(' '), 'store'), gearErr: (w) => gearUI.why(w), onProfile: () => { gearUI.draw(); if (tree.open && tree.src !== SAVE) tree.draw(); },
+    data, click: () => audio.play?.('ui_click', null, { vol: 0.4 }), onBack: () => menu.title(), tree: (src) => tree.show(src), gear: () => gearUI.show({ get: () => ({ loop: coop.c.profile.loop, bank: coop.c.profile.bank }), act: (a) => { coop.c.send({ t: 'gear', a }); return null; } }, () => coop.show(' '), 'store'), deals: () => G.deals.show({ get: () => ({ loop: coop.c.profile.loop }), act: (a) => coop.c.send({ t: 'gear', a }) }, () => coop.show(' ')), gearErr: (w) => gearUI.why(w), onProfile: () => { gearUI.draw(); if (!G.deals.e.classList.contains('hidden')) G.deals.draw(); if (tree.open && tree.src !== SAVE) tree.draw(); },
     onStart: async (S) => {
       try { await audio.init(); audio.resume(); } catch (e) { console.warn('audio', e); }
       if (S.level === 'd5') await loadSystemModel(); if (coop.c.S !== S) return;
@@ -522,7 +541,8 @@ async function boot() {
       if (!game?.net) return; game.ended = true; document.exitPointerLock?.(); const close = () => { game.hud.e.end.className = 'end'; }, host = coop.host;
       const st = { time: r.time, kills: r.kills, deaths: r.deaths, combos: r.combos, level: r.level, ending: r.ending };
       if (r.night) st.head = `<small>الليلة ${r.night}: ${SAVE.NIGHTS[r.night].name}</small><b>${r.won ? 'صمدت السينما' : 'سقط الباب'}</b>`;
-      if (r.day) { st.head = `<small>${r.level === 'scav' ? 'الليلة' : 'النهار'} ${r.day}</small><b>${r.level === 'scav' ? (r.won ? 'عدتم قبل الفجر' : 'أُغلق الباب') : r.won ? 'صمدت السينما' : 'سقط الباب'}</b>`; const L = gainLines(data, r.gain || {}); st.nx = `${L.length ? 'مخزنك: ' + L.join(' · ') + '. ' : ''}جمعتَ <b>${r.got}</b> شظية. يُحفظ على الخادم، منفصلًا عن اللعب الفردي.`; }
+      if (r.deal) { st.won = r.won; st.head = `<small>${r.deal.name}</small><b>${r.won ? 'تمّ العقد' : 'لم يتمّ العقد'}</b>`; st.nx = `${gainLines(data, r.gain || {}).join(' · ')}. جمعتَ <b>${r.got}</b> شظية. يُحفظ على الخادم.`; }
+      else if (r.day) { st.head = `<small>${r.level === 'scav' ? 'الليلة' : 'النهار'} ${r.day}</small><b>${r.level === 'scav' ? (r.won ? 'عدتم قبل الفجر' : 'أُغلق الباب') : r.won ? 'صمدت السينما' : 'سقط الباب'}</b>`; const L = gainLines(data, r.gain || {}); st.nx = `${L.length ? 'مخزنك: ' + L.join(' · ') + '. ' : ''}جمعتَ <b>${r.got}</b> شظية. يُحفظ على الخادم، منفصلًا عن اللعب الفردي.`; }
       else if (!r.ending) st.nx = `جمعتَ <b>${r.got}</b> شظية، وأنعشت رفاقك ${r.revives} مرة. تقدّم اللعب الجماعي يُحفظ على الخادم، منفصلًا عن قصتك الفردية.`;
       game.hud?.endScreen(st, { again: () => { if (coop.host) { close(); coop.c.send({ t: 'again' }); } }, againLabel: host ? 'ارجعوا إلى الغرفة' : 'ننتظر صاحب الغرفة', menu: () => { close(); menu.onQuit(); } });
     }, 2500),

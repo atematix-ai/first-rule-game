@@ -5,11 +5,12 @@
 import { Rng } from './rng.js';
 import { cleanHq, dayIncome, fxOf } from './hq.js';
 import { jobDone, jobsFor } from './jobs.js';
+import { cleanEnd, newEnd, perkV, settleContract } from './endless.js';
 import { cleanStory, settleStory } from './story.js';
 import { addItem, applyGear, bagRoom, cleanGear, fromToken, kgOf, newGear, priceOf, worn } from './gear.js';
 
 export const GOODS = ['scrap', 'parts', 'food', 'med', 'armor'];
-export const newLoop = () => newGear({ v: 2, day: 1, phase: 'night', stash: { scrap: 6, parts: 0, food: 1, med: 1, armor: 0 }, people: 0, best: 0, runs: 0, hq: {}, jobs: { day: 0, night: [], dayl: [] }, xp: 0, q: {}, notes: [] });
+export const newLoop = () => newGear({ v: 2, day: 1, phase: 'night', stash: { scrap: 6, parts: 0, food: 1, med: 1, armor: 0 }, people: 0, best: 0, runs: 0, hq: {}, jobs: { day: 0, night: [], dayl: [] }, xp: 0, q: {}, notes: [], end: newEnd() });
 const int = (x, lo, hi, d) => (Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.floor(x))) : d);
 // an old, damaged or hand-edited record becomes a usable one
 export function cleanLoop(l, D) {
@@ -17,7 +18,7 @@ export function cleanLoop(l, D) {
   const o = { v: 2, day: int(l.day, 1, 9999, 1), phase: l.phase === 'day' ? 'day' : 'night', stash: {}, people: int(l.people, 0, 99, 0), best: int(l.best, 0, 9999, 0), runs: int(l.runs, 0, 1e9, 0) };
   for (const k of GOODS) o.stash[k] = int(l.stash?.[k], 0, 9999, 0);
   o.hq = cleanHq(D, l.hq); o.xp = int(l.xp, 0, 1e9, 0); const J = l.jobs, ids = (a, p) => (Array.isArray(a) ? [...new Set(a.filter((x) => D.hq.jobs[p].some((j) => j.id === x)))] : []); o.jobs = J && J.day === o.day ? { day: o.day, night: ids(J.night, 'night'), dayl: ids(J.dayl, 'day') } : { day: o.day, night: [], dayl: [] };
-  cleanStory(D, o, l);
+  o.end = cleanEnd(D, l.end); cleanStory(D, o, l);
   return cleanGear(D, o, l); // (a version 1 record only had a list of weapon names)
 }
 // what this player carries out of the store tonight / today (a preview: nothing is taken until settle)
@@ -27,6 +28,7 @@ export function kitFor(D, loop, phase = loop.phase) {
   for (const w of ['k', 'a', 'b', 'c', 'm']) { const g = worn(loop, w); if (g) { kit.guns[g.id] = { r: g.r, m: { ...g.m } }; if (w !== 'k') kit.weapons.push(g.id); } }
   const V = worn(loop, 'vest'), B = worn(loop, 'pack'); if (V && V.d > 0) kit.vest = { id: V.id, r: V.r }; if (B) kit.pack = { id: B.id, r: B.r };
   kit.free = Math.max(fxOf(D, loop, 'clinic', 'free'), kit.bag.med ? 0 : K.freeMed); kit.bag.med += kit.free; if (kit.meal) kit.mealHp = U.mealHp + fxOf(D, loop, 'kitchen', 'meal');
+  kit.pk = { back: perkV(D, loop, 'back'), heal: perkV(D, loop, 'heal') }; kit.plate = perkV(D, loop, 'plate'); if (phase === 'day') kit.stock = perkV(D, loop, 'stock'); // skills bought with seals
   if (phase === 'day') kit.door = fxOf(D, loop, 'gate', 'door'); else kit.time = fxOf(D, loop, 'radio', 'time');
   if (phase === 'day') { kit.scrap = Math.min(s.scrap, Math.floor(U.scrapMax / U.scrapPer)); kit.parts = Math.min(s.parts, U.partMax); kit.people = loop.people; }
   return kit;
@@ -35,8 +37,9 @@ export function kitFor(D, loop, phase = loop.phase) {
 export const powersFor = (done = {}) => ['burn', 'silence', 'float', 'mirror'].filter((p, i) => done['d' + (i + 1)]);
 export function equip(sim, P, kit, powers = []) {
   const L = sim.D.loot; P.bag = { ...kit.bag }; P.medCd = 0; P.armor = 0; P.loot = [];
-  applyGear(sim, P, { w: kit.guns || {}, vest: kit.vest || null, pack: kit.pack || null });
+  applyGear(sim, P, { w: kit.guns || {}, vest: kit.vest || null, pack: kit.pack || null, ...(kit.pk?.back || kit.pk?.heal ? { pk: kit.pk } : {}) });
   if (kit.vest) P.armor = sim.D.gear.vests[kit.vest.id].armor[kit.vest.r];
+  P.armor += kit.plate || 0;
   for (const w of kit.weapons) if (sim.W[w] && !P.arsenal.owned.includes(w)) P.arsenal.owned.push(w);
   P.arsenal.owned.sort((a, b) => sim.W[a].slot - sim.W[b].slot);
   for (const id in P.guns) P.arsenal.st[id].mag = P.guns[id].mag;
@@ -52,18 +55,19 @@ export function settle(D, loop, kit, r) {
   const add = (k, n) => { if (!n) return; const b = o.stash[k]; o.stash[k] = Math.max(0, Math.min(9999, b + n)); if (o.stash[k] !== b) gain[k] = (gain[k] || 0) + o.stash[k] - b; };
   add('med', -(kit.bag.med - kit.free)); add('armor', -(kit.bag.armor || 0)); if (kit.meal) add('food', -D.loot.use.mealFood);
   if (r.phase === 'day') { add('scrap', -kit.scrap); add('parts', -kit.parts); }
-  const kept = {}; for (const k of GOODS) kept[k] = r.won || r.phase === 'day' ? int(r.bag?.[k], 0, 999, 0) : 0;
+  const kept = {}; for (const k of GOODS) kept[k] = r.won || r.phase !== 'night' ? int(r.bag?.[k], 0, 999, 0) : 0;
   if (r.phase === 'night') for (const k of GOODS) kept[k] += int(r.store?.[k], 0, 999, 0);
-  if (r.phase === 'day' || kit.free) kept.med = Math.max(0, kept.med - kit.free); // the free bandage is not a way to make bandages
+  if (r.phase !== 'night' || kit.free) kept.med = Math.max(0, kept.med - kit.free); // the free bandage is not a way to make bandages
   for (const k of GOODS) add(k, kept[k]);
   // gear carried home: into the grid, or taken apart for scrap when the grid is full
   for (const t of r.found || []) { const it = fromToken(D, t); if (!it) continue; const q = addItem(D, o, it); if (!q) { add('scrap', Math.max(1, Math.round(priceOf(D, it) / 22))); continue; } (gain.gear ||= []).push(t); const s = it.k === 'gun' ? (D.weapons.list.find((w) => w.id === it.id).kind === 'melee' ? ['m'] : ['a', 'b', 'c']) : it.k === 'mod' ? [] : [it.k], f = s.find((x) => !o.wear[x]); if (f && !(it.k === 'gun' && s.some((x) => worn(o, x)?.id === it.id))) o.wear[f] = q.u; }
   if (kit.vest) { const v = worn(o, 'vest'); if (v) v.d = Math.max(0, v.d - 1); }
   // the board: jobs count when the run was won, once each for this day; experience for everything that was done
   const T = r.tally || {}, key = r.phase === 'day' ? 'dayl' : 'night'; let pay = 0; if (o.jobs.day !== o.day) o.jobs = { day: o.day, night: [], dayl: [] };
-  if (r.won && !r.guest && r.tally) for (const j of jobsFor(D, o.day, r.phase)) if (!o.jobs[key].includes(j.id) && jobDone(j, T)) { o.jobs[key].push(j.id); pay += j.pay; (gain.jobs ||= []).push(j.name); }
-  const tale = settleStory(D, o, r, gain); pay += tale;
-  const xp = Math.round((T.kill || 0) * 2 + (T.human || 0) * 3 + (T.loot || 0) * 2 + (gain.jobs?.length || 0) * 25 + (r.won ? 40 + Math.min(60, o.day * 4) : 10)); o.xp = Math.min(1e9, o.xp + xp); gain.xp = xp;
+  if (r.won && !r.guest && !r.contract && r.tally) for (const j of jobsFor(D, o.day, r.phase)) if (!o.jobs[key].includes(j.id) && jobDone(j, T)) { o.jobs[key].push(j.id); pay += j.pay; (gain.jobs ||= []).push(j.name); }
+  const tale = r.contract ? settleContract(D, o, r, gain) : settleStory(D, o, r, gain); pay += tale;
+  const xp = Math.round(((T.kill || 0) * 2 + (T.human || 0) * 3 + (T.loot || 0) * 2 + (gain.jobs?.length || 0) * 25 + (r.won ? 40 + Math.min(60, (r.contract?.day || o.day) * 4) : 10)) * (1 + perkV(D, o, 'learn'))); o.xp = Math.min(1e9, o.xp + xp); gain.xp = xp;
+  if (r.contract) return { loop: o, gain, pay }; // a contract never moves the calendar
   if (r.phase === 'day' && r.won) { const I = dayIncome(D, o); for (const k in I) add(k, I[k]); }
   if (r.phase === 'night') { if (r.won && r.people) { o.people = Math.min(99, o.people + r.people); gain.people = r.people; } if (!r.guest) o.phase = 'day'; }
   else if (r.guest) { /* the host's day, not this player's */ }
@@ -114,7 +118,7 @@ export function stepKit(sim, P, dt) {
   const U = sim.D.loot.use, B = P.bag; P.medCd = Math.max(0, (P.medCd || 0) - dt); if (!P.alive || P.down) return;
   if (P.inp?._p?.heal) {
     if (P.hp >= P.maxHp - 1 || P.medCd > 0) { /* nothing to heal yet */ } else if (!(B.med > 0)) sim.emit({ t: 'nomed', who: P.id });
-    else { B.med--; P.medCd = U.medCd; P.hp = Math.min(P.maxHp, P.hp + U.medHeal); sim.emit({ t: 'heal', who: P.id, p: [...P.body.p] }); }
+    else { B.med--; P.medCd = U.medCd; P.hp = Math.min(P.maxHp, P.hp + U.medHeal + (P.gear?.pk?.heal || 0)); sim.emit({ t: 'heal', who: P.id, p: [...P.body.p] }); }
   }
   if (!(P.armor > 0) && B.armor > 0 && P.hurtT > U.armorDelay) { B.armor--; P.armor = U.armorHp; sim.emit({ t: 'plate', who: P.id }); }
 }

@@ -56,7 +56,7 @@ export class Gfx {
     try { await this.r.init(); } catch (e) { console.warn('WebGPU init failed, using WebGL', e); this.r = new THREE.WebGPURenderer({ ...opts, forceWebGL: true }); await this.r.init(); }
     this.gpu = !!this.r.backend.isWebGPUBackend;
     if (qName === 'auto') qName = this.gpu ? 'high' : (matchMedia('(pointer:coarse)').matches ? 'low' : 'mid');
-    this.qName = qName; this.q = QUALITY[qName];
+    if (!QUALITY[qName]) qName = 'mid'; this.qName = qName; this.q = QUALITY[qName];
     const r = this.r;
     r.toneMapping = THREE.AgXToneMapping; r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = this.q.shadows; r.shadowMap.type = THREE.PCFShadowMap;

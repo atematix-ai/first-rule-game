@@ -29,7 +29,7 @@ export class Coop {
           <div class="chars" id="co-chars"></div><div class="lobby cofits"><div class="fits" id="co-fits"></div></div>
           <div class="opts"><label>المهمة <select id="co-level"></select></label><label>الصعوبة <select id="co-diff"></select></label>
             <label>رفاق يديرهم الحاسوب <select id="co-bots"><option>0</option><option>1</option><option>2</option><option>3</option></select></label></div>
-          <div class="btns row"><button class="main" id="co-go"></button><button id="co-gear">عتادك ومخزنك</button><button id="co-tree">شجرة التطوير الجماعية</button></div></div>
+          <div class="btns row"><button class="main" id="co-go"></button><button id="co-gear">عتادك ومخزنك</button><button id="co-deal">العقود والمهارات</button><button id="co-tree">شجرة التطوير الجماعية</button></div></div>
         <div class="btns"><button id="co-back">رجوع</button></div></div>
       <div id="co-net" class="hidden" role="status"></div><div id="co-team"></div>`);
     const $ = this.$ = (id) => document.getElementById('co-' + id); this.e = document.getElementById('m-coop');
@@ -38,9 +38,10 @@ export class Coop {
     $('new').onclick = () => this.enter({ t: 'create' }); $('join').onclick = () => { const code = cleanCode($('code').value); if (code.length !== 5) { this.msg('اكتب الرمز المكوّن من خمسة أحرف.'); return; } this.enter({ t: 'join', code }); };
     $('back').onclick = () => { this.o.click(); if (c.room) { c.leave(); this.view(); } else { this.hide(); c.close(); this.o.onBack(); } };
     $('go').onclick = () => { this.o.click(); const me = this.mine; c.send(this.host ? { t: 'start' } : { t: 'ready', on: !me?.ready }); };
-    $('level').onchange = () => { const [level, n] = $('level').value.split(':'); c.send(level === 'scav' ? { t: 'opt', level, place: n || 'quarter' } : { t: 'opt', level, night: +(n || 1) }); }; $('diff').onchange = () => c.send({ t: 'opt', diff: $('diff').value }); $('bots').onchange = () => c.send({ t: 'opt', bots: +$('bots').value });
+    $('level').onchange = () => { const [level, n] = $('level').value.split(':'); c.send(level === 'deal' ? { t: 'opt', level, slot: +n } : level === 'scav' ? { t: 'opt', level, place: n || 'quarter' } : { t: 'opt', level, night: +(n || 1) }); }; $('diff').onchange = () => c.send({ t: 'opt', diff: $('diff').value }); $('bots').onchange = () => c.send({ t: 'opt', bots: +$('bots').value });
     $('copy').onclick = async () => { const u = new URL(location.href); u.search = ''; u.searchParams.set('room', c.room.code); if (c.url !== this.sameUrl()) u.searchParams.set('server', c.url); try { await navigator.clipboard.writeText(u.href); this.msg('نُسخ رابط الدعوة.'); } catch { this.msg(u.href); } };
     $('gear').onclick = () => { this.o.click(); this.hide(); this.o.gear(); };
+    $('deal').onclick = () => { this.o.click(); this.hide(); this.o.deals(); };
     $('tree').onclick = () => { this.o.click(); this.hide(); this.o.tree({ load: () => this.c.profile, buy: (n) => { c.send({ t: 'buy', id: n.id }); return false; } }); };
     c.on.room = () => { this.msg(''); if (!this.inMatch) this.view(); }; c.on.profile = () => { this.o.onProfile?.(); this.view(); };
     c.on.err = (m) => m.code.startsWith?.('gear:') ? this.o.gearErr(m.code.slice(5)) : this.msg(ERR[m.code] || 'خطأ: ' + m.code); c.on.gone = (m) => { this.net(''); this.end(); this.msg(GONE[m.why] || 'خرجت من الغرفة.'); };
@@ -80,12 +81,14 @@ export class Coop {
     }
     for (const x of this.D.chars.slice(0, 4)) { const by = R.seats.find((s) => s.char === x.id), b = mk('button', 'chr' + (by?.pid === c.pid ? ' me' : ''), x.name); b.style.setProperty('--c', x.color); b.disabled = !!by; b.onclick = () => { this.o.click(); c.send({ t: 'char', char: x.id }); }; chars.append(b); }
     const F0 = this.$('fits'), pr = c.profile, rec = pr && { loop: pr.loop, done: pr.done, endings: pr.endings }; F0.textContent = ''; if (rec) for (const f of this.D.ranks.fits) { const ok = fitOpen(this.D, rec, f.id), b = mk('button', ((this.mine?.fit || 'own') === f.id ? 'on' : '') + (ok ? '' : ' lock')), t = ok ? f.name : `${f.name}: ${needText(this.D, f.id)}`; b.title = t; b.setAttribute('aria-label', t); b.style.background = f.jacket ? `linear-gradient(135deg,${f.jacket} 50%,${f.pants} 50%)` : `linear-gradient(135deg,${CH[this.mine?.char]?.color || '#888'} 50%,#2a343b 50%)`; b.disabled = !ok; b.onclick = () => { this.o.click(); c.send({ t: 'fit', fit: f.id }); }; F0.append(b); }
+    this.$('deal').style.display = c.profile?.endings?.length ? '' : 'none';
     const L = this.$('level'), open = new Set(R.open); L.textContent = '';
     for (const id of ORDER) { const p = mk('option', '', DISTRICTS[id].name + (open.has(id) ? '' : ' — مغلق')); p.value = id; p.disabled = !open.has(id); L.append(p); }
     for (const n of [1, 2, 3, 4]) { const ok = R.nights.includes(n), p = mk('option', '', 'دفاع عن المقر: ' + NIGHTS[n].name + (ok ? '' : ' — مغلق')); p.value = 'night:' + n; p.disabled = !ok; L.append(p); }
     if (R.loop) for (const q of this.D.city.places.slice(1)) { const day = R.loop.phase === 'night', ok = day && R.loop.places?.includes(q.id), p = mk('option', '', `ليل ${R.loop.day}: ${q.name}` + (ok ? '' : ' — مغلق')); p.value = 'scav:' + q.id; p.disabled = !ok; L.append(p); }
     if (R.loop) for (const [id, ph, nm] of [['scav', 'night', 'ليل البحث'], ['day', 'day', 'نهار الدفاع']]) { const ok = R.loop.phase === ph, p = mk('option', '', `${nm} ${R.loop.day}` + (ok ? '' : ph === 'day' ? ' — بعد الليل' : ' — بعد النهار')); p.value = id; p.disabled = !ok; L.append(p); }
-    { const p = mk('option', '', 'ساحة التدريب'); p.value = 'arena'; L.append(p); } L.value = R.opt.level === 'night' ? 'night:' + R.opt.night : R.opt.level === 'scav' && R.opt.place && R.opt.place !== 'quarter' ? 'scav:' + R.opt.place : R.opt.level;
+    (R.loop?.deals || []).forEach((c, i) => { const p = mk('option', '', `عقد: ${c.name}` + (c.place ? ` — ${this.D.city.places.find((q) => q.id === c.place).name}` : '')); p.value = 'deal:' + i; p.title = c.d; L.append(p); });
+    { const p = mk('option', '', 'ساحة التدريب'); p.value = 'arena'; L.append(p); } L.value = R.opt.level === 'deal' ? 'deal:' + (R.opt.slot || 0) : R.opt.level === 'night' ? 'night:' + R.opt.night : R.opt.level === 'scav' && R.opt.place && R.opt.place !== 'quarter' ? 'scav:' + R.opt.place : R.opt.level;
     const F = this.$('diff'); F.textContent = ''; for (const d of Object.keys(this.D.balance.difficulty).filter((k) => !k.startsWith('_'))) { const p = mk('option', '', DIFF[d] || d); p.value = d; F.append(p); } F.value = R.opt.diff; this.$('bots').value = R.opt.bots;
     for (const k of [L, F, this.$('bots')]) k.disabled = !this.host;
     const go = this.$('go'), wait = R.seats.some((s) => s.pid !== R.host && !s.ready && s.on); go.textContent = this.host ? (wait ? 'ننتظر استعداد الجميع' : 'ابدأ المهمة') : this.mine?.ready ? 'لست جاهزًا' : 'أنا جاهز'; go.disabled = this.host && wait;

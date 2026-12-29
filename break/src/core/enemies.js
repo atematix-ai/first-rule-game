@@ -30,7 +30,7 @@ export function stepEnemies(sim, dt) {
   const D = sim.D;
   for (const e of sim.enemies) {
     if (!e.alive) { e.deadT += dt; continue; }
-    e.flash = Math.max(0, e.flash - dt); e.hitT += dt; e.kickT = Math.max(0, (e.kickT || 0) - dt); if (e.buff > 0) e.buff -= dt;
+    e.flash = Math.max(0, e.flash - dt); e.hitT += dt; if (e.elite === 'leech' && e.hitT > 1.5 && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.05 * dt); e.kickT = Math.max(0, (e.kickT || 0) - dt); if (e.buff > 0) e.buff -= dt;
     if (e.spawnT > 0) { e.spawnT -= dt; continue; }
     if (e.boss) continue;
     statusTick(sim, e, dt);

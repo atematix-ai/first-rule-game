@@ -14,7 +14,7 @@ function encEnemy(e) {
   for (const k of E_NUM) if (e[k] > 0) o[k] = q2(e[k]);
   for (const k of E_FLAG) if (e[k]) o[k] = 1;
   for (const k of ST) if (e.st[k] > 0) o['_' + k] = q2(e.st[k]);
-  if (e.linked?.length) o.lk = [...e.linked];
+  if (e.elite) o.el = e.elite; if (e.linked?.length) o.lk = [...e.linked];
   if (e.airRot) o.ar = q2(e.airRot);
   if (e.boss) { o.df = {}; for (const k of ['id', 'name', 'scale', 'orb', 'fly', 'noModel', 'glow', 'rate']) if (e.def[k] !== undefined) o.df[k] = e.def[k]; }
   return o;
@@ -87,6 +87,7 @@ export function encWorld(sim, base) {
   }
   const N = sim.night;
   if (N) T.nt = { phase: N.phase, t: Math.round(Math.max(0, N.t) * 10) / 10, wave: N.wave, q: N.queue.length, noise: q2(N.noise), scrap: N.scrap, result: N.result, shards: N.shards, dh: q2(N.door.hp), dm: q2(N.door.maxHp), ss: Object.fromEntries(N.structs.map((s) => [s.id, { k: s.kind, p: v2(s.p), hp: q2(s.hp), mh: q2(s.maxHp), al: s.alive ? 1 : 0, y: q2(s.yaw), a: q2(s.aim), l: s.liftT > 0 ? q2(s.liftT) : 0, pd: N.pads.findIndex((d) => d.built === s) }])) };
+  if (sim.cx) T.cx = [sim.cx.k, sim.cx.falls, sim.cx.over];
   const V = sim.scav;
   if (V) {
     T.sc = { ph: V.phase, t: Math.round(Math.max(0, V.t) * 10) / 10, r: V.result, call: V.calling ? 1 : 0, out: q2(V.out), cs: {}, tk: V.task.done ? 1 : 0, ts: V.task.spots.map((s) => [...v2(s.p), s.done ? 1 : 0]), sec: V.secrets.map((s) => (s.open ? 1 : 0)), bg: {} };

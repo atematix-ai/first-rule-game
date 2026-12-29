@@ -112,6 +112,7 @@ export class Hud {
   }
   update(dt, cam) {
     const P = this.sim.player(this.pid); if (!P) return;
+    if (this.sim.cx) { const X = this.sim.cx, c = X.c; if (!this.cxEl) { this.cxEl = el('div', 'cxp', '<b></b><span></span>'); $('#hud').appendChild(this.cxEl); this.cxEl.firstChild.textContent = c.name; } const t = c.boss ? `سقطات متبقية للفريق: ${X.lives}` : `${c.goal}: ${X.k} من ${c.n}${X.met() ? ' ✓' : ''}`; if (t !== this.cxT) this.cxEl.lastChild.textContent = this.cxT = t; this.cxEl.classList.toggle('ok', X.met()); }
     this.updateMission(dt, P, cam);
     const A = P.arsenal, W = gunOf(this.sim, P, A.cur), S = A.st[A.cur], ads = A.ads || 0;
     // crosshair spread

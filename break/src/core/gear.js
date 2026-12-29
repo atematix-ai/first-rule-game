@@ -3,6 +3,7 @@
 // same ones on its own copy of a player's record: a client can only name an action, never a result.
 import { questOf, questState } from './story.js';
 import { cheaper, costOf, lv, stationOf } from './hq.js';
+import { perkCost, worldEvent } from './endless.js';
 import { Rng } from './rng.js';
 
 export const WEAR = { k: 'gun', a: 'gun', b: 'gun', c: 'gun', m: 'melee', vest: 'vest', pack: 'pack' };
@@ -14,7 +15,7 @@ export const rarOf = (D, it) => (it.k === 'mod' ? defOf(D, it).r : it.r || 0);
 export const kgOf = (D, it) => (defOf(D, it)?.kg || 0) + Object.values(it.m || {}).reduce((a, m) => a + D.gear.mods[m].kg, 0);
 export const priceOf = (D, it) => Math.round(defOf(D, it).price * (it.k === 'mod' ? 1 : D.gear.rarity[it.r || 0].price) + Object.values(it.m || {}).reduce((a, m) => a + D.gear.mods[m].price, 0));
 export const sellOf = (D, it) => Math.max(1, Math.floor(priceOf(D, it) * D.gear.sell * (it.k === 'vest' ? 0.4 + 0.6 * (it.d ?? 0) / defOf(D, it).wear : 1)));
-export const bagRoom = (D, P) => D.loot.bag + (P.gear?.pack ? D.gear.packs[P.gear.pack.id].room[P.gear.pack.r] : 0);
+export const bagRoom = (D, P) => D.loot.bag + (P.gear?.pack ? D.gear.packs[P.gear.pack.id].room[P.gear.pack.r] : 0) + (P.gear?.pk?.back || 0);
 
 // ---- tokens: how one find travels in a night bag ("gun:roar:2")
 export const token = (it) => `${it.k}:${it.id}:${it.r || 0}`;
@@ -78,7 +79,7 @@ export function stockFor(D, day, stall = 0) {
   for (const id of mods.slice(0, 4 + stall)) out.push({ it: { k: 'mod', id } });
   out.push({ it: { k: 'vest', id: 'vest', r: rollRarity(D, r, day), d: G.vests.vest.wear } }); out.push({ it: { k: 'pack', id: 'pack', r: rollRarity(D, r, day) } });
   for (const k in G.goods) out.push({ good: k, n: { scrap: 5, parts: 2, food: 3, med: 2, armor: 1 }[k] });
-  return out.map((o, i) => ({ ...o, i, price: o.it ? Math.round(priceOf(D, o.it) * (1 - stall * fxStall(D))) : G.goods[o.good] * o.n }));
+  return out.map((o, i) => ({ ...o, i, price: o.it ? Math.round(priceOf(D, o.it) * (1 - stall * fxStall(D)) * (1 - (worldEvent(D, day)?.fx.price || 0))) : G.goods[o.good] * o.n }));
 }
 
 // ---- actions. a = {op, ...}; returns {ok, loop, bank} with fresh data, or {ok:false, why}
@@ -109,6 +110,7 @@ export function act(D, loop, bank, a) {
     case 'unmod': { if (!it || it.k !== 'gun' || !Object.hasOwn(it.m, String(a.s))) return no('gone'); const m = it.m[a.s]; delete it.m[a.s]; return addItem(D, L, { k: 'mod', id: m }) ? yes() : no('full'); }
     case 'up': { if (!it || it.k === 'mod') return no('gone'); if (it.r >= 3) return no('max'); if (!pay(cheaper(D, L, G.upgrade[it.r]))) return no('poor'); it.r++; return yes(); }
     case 'hq': { const S = stationOf(D, String(a.id)); if (!S) return no('bad'); const c = costOf(D, L, S.id); if (!c) return no('max'); if (!pay(c)) return no('poor'); L.hq[S.id] = lv(L, S.id) + 1; return yes(); }
+    case 'perk': { const P = D.endless.perks.find((x) => x.id === a.id); if (!P) return no('bad'); const h = L.end.perks[P.id] || 0, c = perkCost(L, P.id); if (h >= D.endless.perkMax) return no('max'); if (L.end.seals < c) return no('poor'); L.end.seals -= c; L.end.perks[P.id] = h + 1; return yes(); }
     case 'quest': { // take a story on, or bring it back and be thanked
       const Q = questOf(D, String(a.id)); if (!Q) return no('bad'); const s = questState(D, L, Q); if (s === 'new') { L.q[Q.id] = 1; return yes({ quest: 'on' }); } if (s !== 'back') return no('bad');
       const g = { ...Q.gift }; if (g.gear) { if (!addItem(D, L, fromToken(D, g.gear))) return no('nofit'); delete g.gear; } bank += g.shard || 0; delete g.shard; for (const k in g) L.stash[k] = Math.min(9999, (L.stash[k] || 0) + g[k]); L.q[Q.id]++; return yes({ quest: 'end' });
