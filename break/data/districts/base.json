@@ -1,7 +1,7 @@
 {
  "id": "base", "name": "سينما النصر", "base": true,
  "_doc": "المقر: صالة السينما والساحة قدّامها. المقر بيكبر حسب عدد الأحياء المنتهية (stage). الأماكن والكلام في data/base.json.",
- "look": { "sky": "opera_night", "backdrop": "ring" },
+ "look": { "sky": "opera_night", "backdrop": "ring", "fill": 1.5 },
  "spaces": [
   { "id": "hall", "gen": "b_hall", "at": [0, 0, 0], "size": { "w": 24, "d": 34, "h": 11 } },
   { "id": "plaza", "gen": "b_plaza", "at": [0, 0, 1.0], "size": { "w": 34, "d": 40 } }

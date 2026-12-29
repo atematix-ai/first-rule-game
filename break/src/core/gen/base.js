@@ -7,7 +7,7 @@ const PI = Math.PI;
 const WOOD = '#5a3a26', PLASTER = '#b8a68c', RED = '#6a1a1e';
 
 export function b_hall(A, sp, rng) {
-  const { w = 24, d = 34, h = 11 } = sp.size, hw = w / 2, st = sp.stage ?? 4;
+  const { w = 24, d = 34, h = 11 } = sp.size, hw = w / 2, st = sp.stage ?? 4, HQ = { clinic: 0, gate: 0, radio: 0, kitchen: 0, forge: 0, stall: 0, ...sp.hq };
   // the room: floor rakes down toward the screen (a ramp of rows), stage at the far end (-z)
   A.block(0, -1, -d / 2, w + 1, 1, d + 1, 'wood', { nav: 1, col: '#4a3222' });
   for (const s of [-1, 1]) A.box(s * (hw + 0.5), h / 2, -d / 2, 1, h, d + 1, 'paint', { col: '#2a1612' });
@@ -45,7 +45,7 @@ export function b_hall(A, sp, rng) {
   // stage 2+: string lights over the seats
   if (st >= 2) for (let i = 0; i < 5; i++) A.deco('stringlights', 0, h - 2 - (i % 2) * 0.6, -d + 8 + i * 5.5, { w: w - 2 });
   // stage 3+: Abu Yassin's kitchen in the corner by the door, and the balcony garden
-  if (st >= 3) { A.deco('kitchen', -hw + 2.4, 0, -3.4, { yaw: PI / 2 }); A.light(-hw + 2.5, 2.2, -3.2, 0xffa860, 12, 8); }
+  if (st >= 3 || HQ.kitchen > 0) { A.deco('kitchen', -hw + 2.4, 0, -3.4, { yaw: PI / 2 }); A.light(-hw + 2.5, 2.2, -3.2, 0xffa860, 12, 8); }
   // the projection booth over the entrance (a balcony at 4.4 m) with the projector's beam to the screen
   A.block(0, 4.0, -3, w, 0.4, 6, 'wood', { col: '#3a261a' });
   A.deco('railing', 0, 4.4, -6.05, { w: w - 1 });
@@ -59,12 +59,24 @@ export function b_hall(A, sp, rng) {
   // the table with the quarter's map: the survival loop starts here
   A.block(5.4, 0, -1.1, 2.4, 0.9, 1.1, 'wood', { col: '#4a2f1c' }); A.box(5.4, 0.915, -1.1, 1.9, 0.02, 0.8, 'paint', { col: '#d8c8a0' }); A.box(5.0, 0.93, -1.0, 0.5, 0.01, 0.06, 'paint', { col: '#b03020' }); A.box(5.8, 0.93, -1.3, 0.06, 0.01, 0.4, 'paint', { col: '#b03020' });
   A.mark('use', 5.4, 0, -2.4, { id: 'map', r: 1.9, label: 'خريطة الحي: الليل والنهار' });
+  // the stations (phase 6): each fills up with its level
+  const use = (id, x, y, z, label, r = 2) => A.mark('use', x, y, z, { id, r, label, st: id });
+  A.deco('clinic', 5.6, 0, -11.6, { yaw: 0, lv: HQ.clinic }); A.box(5, 0.35, -11.6, 2.4, 0.7, 1.9, 'inv', { see: 1 }); use('clinic', 5.4, 0, -9.9, 'العيادة'); if (HQ.clinic) A.light(5.4, 2.6, -11.4, 0xd8f0ff, 5, 5);
+  A.deco('gunrack', -6.4, 0, -0.34, { yaw: PI, n: Math.max(1, st) }); use('rack', -6.4, 0, -1.4, 'مخزن السلاح: عتادك'); A.light(-6.4, 2.8, -1.6, 0xffd8a0, 4, 5);
+  A.deco('jobboard', -3.5, 0, -0.34, { yaw: PI }); use('board', -3.4, 0, -1.4, 'لوحة المهام', 1.7);
+  A.deco('stall', 10.4, 0, -3.2, { yaw: -PI / 2, lv: HQ.stall }); A.box(10.1, 0.5, -3.2, 0.9, 1, 2.7, 'inv', { see: 1 }); use('stall', 8.8, 0, -3.2, 'ركن التاجر'); A.light(9.8, 2.2, -3.2, 0xffb868, HQ.stall ? 6 : 3, 5);
+  A.deco('radiodesk', -8, 1.1, -d + 2.2, { yaw: 0, lv: HQ.radio }); A.box(-8, 1.6, -d + 2.2, 2.2, 1, 0.8, 'inv', { see: 1 }); use('radio', -8, 1.1, -d + 3.5, 'غرفة الراديو'); A.light(-8, 3, -d + 3, 0xffc890, HQ.radio ? 6 : 3, 6);
+  A.deco('forge', 8, 1.1, -d + 2, { yaw: 0, lv: HQ.forge }); A.box(8, 1.5, -d + 2, 1.2, 0.8, 0.8, 'inv', { see: 1 }); if (HQ.forge) A.box(6.6, 2, -d + 1.8, 1.2, 1.8, 0.9, 'inv', { see: 1 }); use('forge', 8, 1.1, -d + 3.5, 'الورشة'); A.light(7, 2.6, -d + 3, 0xff9050, HQ.forge ? 9 : 3, 6);
+  // stools where people sit round the lamp, and boards over the threshold
+  for (const [x, z] of [[5, -7.5], [7.4, -4.6], [8.6, -7.4]]) A.deco('box', x, 0.21, z, { w: 0.46, h: 0.42, d: 0.42, col: '#6a4a30', mat: 'crate', yaw: x });
+  A.deco('box', 0, 0.006, -1.6, { w: 23.8, h: 0.012, d: 3.3, col: '#4a3222', mat: 'wood' });
+  A.deco('trophies', 0, 1.1, -d + 5.05, { n: HQ.done ?? st });
   // warm practical lights
   A.light(0, h - 1, -d / 2, 0xffc890, st >= 2 ? 40 : 28, 30, { grp: 'roomwarm' }); A.light(0, 3, -14, 0xffa870, 10, 14);
   A.light(0, 6, -d + 4, 0xfff0d0, 18, 16);
   A.mark('player', 0, 0, -4, { yaw: 0 }); A.mark('checkpoint', 0, 0, -4, { yaw: 0, r: 2 });
   // where the people of the base stand, sit and argue (renderer + base UI read these)
-  const spots = { bench: [-hw + 3, 0, -12.6], bench2: [-hw + 3.6, 0, -10.8], camp: [5, 0, -7.5], camp2: [7.4, 0, -4.6], seats: [-6, 0, -18], screen: [-2.4, 1.1, -d + 4.2], screen2: [2.2, 1.1, -d + 4.4], kitchen: [-hw + 3.4, 0, -3.4], kitchen2: [-hw + 4.6, 0, -5.2], booth: [3, 4.4, -3.4], door: [1.6, 0, -2.2] };
+  const spots = { bench: [-hw + 3, 0, -12.6], bench2: [-hw + 3.6, 0, -10.8], camp: [5, 0, -7.5], camp2: [7.4, 0, -4.6], seats: [-6, 0, -18], screen: [-2.4, 1.1, -d + 4.2], screen2: [2.2, 1.1, -d + 4.4], kitchen: [-hw + 3.4, 0, -3.4], kitchen2: [-hw + 4.6, 0, -5.2], booth: [3, 4.4, -3.4], door: [1.6, 0, -2.2], clinic: [7.4, 0, -10.4], rack: [-5, 0, -2], stall: [11.3, 0, -3.2], radio: [-6.6, 1.1, -d + 3.2], forge: [9.2, 1.1, -d + 3.1], aisle: [0, 0, -12], aisle2: [-1, 0, -20], aisle3: [1.4, 0, -7], front: [2, 0, -26], fire: [8.6, 0, -7.4] };
   for (const [id, p] of Object.entries(spots)) A.mark('spot', p[0], p[1], p[2], { id });
 }
 

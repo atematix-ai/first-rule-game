@@ -255,3 +255,6 @@ body:has(.end.on) :is(.nightp,.scavp,.kitp){display:none}
 .menu button:disabled{opacity:.45;cursor:not-allowed}
 @media (max-width:720px){.menu.loop .go{grid-template-columns:1fr}}
 @media (max-height:860px){.menu.loop .it small{display:none}.menu.loop .it{width:120px;padding:7px 8px}.menu.loop .it i{font-size:24px}.menu.loop{gap:9px}.citymap{max-height:46vh}.menu.loop .btns{flex-direction:row;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}}
+/* phase 6: mission board and headquarters stations */
+.menu.loop .jobs{display:flex;gap:8px 14px;flex-wrap:wrap;justify-content:center;align-items:center;font-size:15px;max-width:820px}.menu.loop .jobs span{padding:5px 12px;background:#0b0f13d0;border-radius:6px}.menu.loop .jobs .ok{color:#8fe0a8}
+.gear .hqs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.gear .hqc{background:#0b0f13d0;border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:7px;text-align:start}.gear .hqc b{font-size:18px}.gear .hqc button{padding:8px 10px;font-size:14px;margin-top:auto}.gear .hqc .lv{display:flex;gap:5px}.gear .hqc .lv i{width:26px;height:6px;border-radius:3px;background:#39424a}.gear .hqc .lv i.on{background:#ffb02e}

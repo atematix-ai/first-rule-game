@@ -31,6 +31,7 @@ import { ScavView } from './render/scavview.js';
 import { GearUI } from './ui/gearui.js';
 import { gainLines, LoopUI } from './ui/loopui.js';
 import { equip, kitFor, powersFor } from './core/daynight.js';
+import { closeTally } from './core/jobs.js';
 
 const qs = new URLSearchParams(location.search);
 const G = window.G = { ready: false, qs };
@@ -46,7 +47,7 @@ class Game {
     // online co-op: the sim is a copy filled by the server; it is drawn here but never stepped here
     this.net = o.net || null;
     this.sim = this.net ? this.net.makeReplica().sim : new Sim(data, { seed: o.seed ?? (Math.random() * 1e6 | 0), difficulty: o.diff || 'normal', level: o.level || 'arena', god: qs.has('god'), unlockAll: qs.has('all'), space: o.space || qs.get('space') || undefined,
-      ups: o.attract || o.bot ? (o.ups || []) : sv.ups, night: o.night, stage: o.stage ?? Math.max(1, SAVE.stage(sv)), day: o.day, place: o.place, scrap: o.scrap, doorBonus: o.doorBonus });
+      ups: o.attract || o.bot ? (o.ups || []) : sv.ups, night: o.night, stage: o.stage ?? Math.max(1, SAVE.stage(sv)), day: o.day, place: o.place, scrap: o.scrap, doorBonus: o.doorBonus, extraTime: o.extraTime, hq: o.hq });
     this.pid = this.net ? this.net.pid : this.sim.addPlayer('p1', o.char || 'layla');
     if (o.kit && !this.net) equip(this.sim, this.sim.player(this.pid), o.kit, powersFor(sv.done));
     this.bots = [];
@@ -64,7 +65,7 @@ class Game {
     this.view = new View(gfx, this.sim, this.pid, data);
     this.view.vm.visible = !o.attract; this.casings = new Casings(gfx, this.sim); this.guards = new GuardView(gfx, this.sim); this.third = o.attract ? null : new ThirdCam(gfx, this.sim, this.pid, this.view);
     this.hud = o.attract ? null : new Hud(document.getElementById('hudroot'), this.sim, this.pid, data);
-    if (o.level === 'base') this.base = new BaseLife(gfx, this.sim, data, this.pid, { stage: this.sim.opts.stage, char: o.char || 'layla', heard: sv.heard, onHeard: SAVE.heard, actions: o.baseActions || {}, label: o.baseLabel });
+    if (o.level === 'base') this.base = new BaseLife(gfx, this.sim, data, this.pid, { stage: this.sim.opts.stage, char: o.char || 'layla', heard: sv.heard, onHeard: SAVE.heard, actions: o.baseActions || {}, label: o.baseLabel, hq: o.hq, people: o.people, day: o.day0, lost: o.lost });
     if (this.sim.night) this.nview = new NightView(gfx, this.sim, this.fx, audio, document.getElementById('hudroot'), this.pid);
     if (this.sim.scav) this.scview = new ScavView(gfx, this.sim, this.fx, audio, document.getElementById('hudroot'), this.pid, this);
     this.acc = 0; this.t = 0; this.hitstop = 0; this.slowmo = 0; this.pend = {}; this.hurt = 0; this.orbit = 0;
@@ -128,7 +129,7 @@ class Game {
       if (this.o.bot) look = { yaw: P.body.yaw, pitch: P.body.pitch };
       this.view.update(dt, alpha, look);
       const C = this.sim.mission?.cine;
-      this.view.vm.visible = !C && !this.sil && !this.noGun;
+      this.view.vm.visible = !C && !this.sil && !this.noGun && !this.base;
       if (this.third) { this.third.alpha = alpha; this.third.update(dt, !!C || this.sil || this.noGun); }
       if (C) this.cineCam(C);
     }
@@ -319,7 +320,7 @@ class Game {
         break;
       }
       case 'kill': {
-        if (this.D.enemies.list.find((x) => x.id === ev.type)?.human) { // a person: the chip burns out and they drop asleep
+        if (!ev.boss && this.D.enemies.list.find((x) => x.id === ev.type)?.human) { // a person: the chip burns out and they drop asleep
           const q = [ev.p[0], ev.p[1] + 1.6, ev.p[2]]; F.sparks(q, 14, null, [1, 0.4, 0.3], 5); F.flashLight(q, 0xff5040, 8, 5, 0.12); A.play('zap', q, { vol: 0.5, rate: 1.5, ref: 5 }); A.play('enemy_die', ev.p, { vol: 0.35, max: 3, rate: 0.8 });
           if (ev.by === this.pid) this.hitstop = Math.max(this.hitstop, 0.03); break; }
         const glow = new THREE.Color(this.D.enemies.list.find((x) => x.id === ev.type)?.glow || '#ff3b2f');
@@ -422,7 +423,7 @@ async function boot() {
     const loopEnd = (phase, r) => {
       game.paused = true; game.ended = true; input.unlock?.(); document.exitPointerLock?.();
       const P = game.sim.player(game.pid), day = game.sim.opts.day, sh = phase === 'night' ? P.shards : r.won ? r.shards : Math.round(r.shards / 2), bank = SAVE.bankShards(sh);
-      const q = SAVE.settleLoop(data, game.o.kit || kitFor(data, SAVE.loop(data)), { phase, won: r.won, bag: P.bag, store: P.store, found: game.sim.scav?.haul(P, r.won), people: r.people }); menu.refresh();
+      SAVE.setLost(!r.won); const q = SAVE.settleLoop(data, game.o.kit || kitFor(data, SAVE.loop(data)), { phase, won: r.won, bag: P.bag, store: P.store, found: game.sim.scav?.haul(P, r.won), people: r.people, tally: closeTally(game.sim, game.pid) }); if (q.pay) bank.bank = SAVE.bankShards(q.pay).bank; menu.refresh();
       const close = () => { game.hud.e.end.className = 'end'; }, L = gainLines(data, q.gain), n = q.loop;
       const head = phase === 'night' ? `<small>الليلة ${day}</small><b>${r.won ? 'عدتم قبل الفجر' : 'أُغلق الباب'}</b>` : `<small>النهار ${day}</small><b>${r.won ? 'صمدت السينما' : 'سقط الباب'}</b>`;
       const why = phase === 'night' ? (r.won ? '' : 'ضاع ما في الحقيبة، وبقي ما وضعته في المخزن. ') : r.won ? `الباب صمد بـ ${Math.round(r.door * 100)}% من قوّته. ` : 'ليلة أخرى تجمع فيها ما ينقصك، ثم يعود النهار نفسه. ';
@@ -447,15 +448,18 @@ async function boot() {
   const resume = () => { menu.hideAll(); input.lock(); game.paused = false; };
   tree.onClose = () => { if (tree.src !== SAVE && G.coop) { G.coop.show(' '); return; } if (game && !game.o.attract && !game.ended) resume(); else menu.title(); };
   tree.onBuy = () => audio.play('reward', null, { vol: 0.5 });
-  const baseOpts = () => ({ level: 'base', char: SAVE.load().char || 'layla', baseActions: {
+  const baseOpts = () => ({ level: 'base', hq: { ...SAVE.loop(data).hq, done: SAVE.stage() }, people: SAVE.loop(data).people, day0: SAVE.loop(data).day, lost: SAVE.load().lost, char: SAVE.load().char || 'layla', baseActions: {
     screen: () => { pauseFor(); menu.inBase = true; menu.refresh(); menu.title(); },
     bench: () => { pauseFor(); tree.show(); },
-    map: () => { pauseFor(); G.loop.show(); },
+    map: () => { pauseFor(); G.loop.show(); }, board: () => { pauseFor(); G.loop.show(); },
+    ...Object.fromEntries([['clinic', 'hq'], ['radio', 'hq'], ['forge', 'work'], ['stall', 'shop'], ['rack', 'store']].map(([id, tab]) => [id, () => openGear(tab)])),
     door: () => { const n = SAVE.pendingNight(); if (n) menu.onPlay({ level: 'night', night: n, stage: n }); },
   }, baseLabel: (m) => { if (m.id !== 'door') return m.label; const n = SAVE.pendingNight(); return n ? `الباب: الليلة ${n} — «${SAVE.NIGHTS[n].name}» تبدأ` : null; } });
+  // a station's screen inside the base; when a station was built the hall is rebuilt around the player
+  const openGear = (tab) => { pauseFor(); const was = JSON.stringify(SAVE.loop(data).hq); gearUI.show(mySave, () => { gearUI.hide(); if (JSON.stringify(SAVE.loop(data).hq) === was) { resume(); return; } const b = game.sim.player(game.pid).body, p = [...b.p], yaw = input.yaw; menu.onPlay(baseOpts()); const n = game.sim.player(game.pid).body; n.p = p; n.yaw = input.yaw = yaw; }, tab); };
   G.toBase = () => menu.onPlay(baseOpts());
   // the survival loop: the store screen, then the night or the day it leads to
-  const playLoop = (place) => { const l = SAVE.loop(data), kit = kitFor(data, l), U = data.loot.use; menu.onPlay({ level: l.phase === 'night' ? 'scav' : 'day', day: l.day, place, kit, char: SAVE.load().char || 'layla', scrap: kit.scrap * U.scrapPer + (kit.people || 0) * 10, doorBonus: kit.parts * U.partDoor }); };
+  const playLoop = (place) => { const l = SAVE.loop(data), kit = kitFor(data, l), U = data.loot.use; menu.onPlay({ level: l.phase === 'night' ? 'scav' : 'day', day: l.day, place, kit, char: SAVE.load().char || 'layla', scrap: kit.scrap * U.scrapPer + (kit.people || 0) * 10, doorBonus: kit.parts * U.partDoor + (kit.door || 0), extraTime: kit.time || 0 }); };
   G.loop = new LoopUI(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), onGo: playLoop, onDistrict: (id) => menu.onPlay({ level: id }), onBack: () => { if (game && game.o.level === 'base' && !game.ended) resume(); else if (game.o.attract) menu.title(); else menu.onQuit(); } });
   // the store screen, over the local save here and over the server's copy in co-op
   const gearUI = G.gear = new GearUI(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), done: (op) => audio.play?.({ buy: 'reward', craft: 'swing_hit', up: 'reward', mod: 'mode_click', unmod: 'mode_click', sell: 'shard' }[op] || 'mantle', null, { vol: 0.4 }) });

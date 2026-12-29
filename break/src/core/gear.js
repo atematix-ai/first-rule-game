@@ -1,6 +1,7 @@
 // Gear: guns with rarity and attachments, vests, backpacks, the store's grid, the workshop and the merchant.
 // Pure functions on plain data. The browser runs them for the single-player save, the co-op server runs the
 // same ones on its own copy of a player's record: a client can only name an action, never a result.
+import { cheaper, costOf, lv, stationOf } from './hq.js';
 import { Rng } from './rng.js';
 
 export const WEAR = { k: 'gun', a: 'gun', b: 'gun', c: 'gun', m: 'melee', vest: 'vest', pack: 'pack' };
@@ -67,15 +68,16 @@ export function cleanGear(D, L, l) {
 const canWear = (D, L, it, s) => { const need = WEAR[s]; if (it.k === 'gun') { if (need !== (isMelee(D, it.id) ? 'melee' : 'gun')) return false; return !Object.entries(L.wear).some(([k, u]) => k !== s && u !== it.u && L.gear.find((o) => o.u === u)?.id === it.id && L.gear.find((o) => o.u === u)?.k === 'gun'); } return it.k === need; };
 export const worn = (L, s) => L.gear.find((i) => i.u === L.wear[s]) || null;
 
+const fxStall = (D) => stationOf(D, 'stall').fx.cut;
 // ---- the merchant: today's shelf comes from the day number, so every machine sees the same one
-export function stockFor(D, day) {
+export function stockFor(D, day, stall = 0) {
   const r = new Rng('shop' + day), G = D.gear, out = [], guns = Object.keys(G.guns).filter((g) => g !== 'knock').slice(0, Math.min(11, 3 + day)), mods = Object.keys(G.mods);
   r.shuffle(guns); r.shuffle(mods);
-  for (const id of guns.slice(0, 3)) out.push({ it: { k: 'gun', id, r: rollRarity(D, r, day), m: {} } });
-  for (const id of mods.slice(0, 4)) out.push({ it: { k: 'mod', id } });
+  for (const id of guns.slice(0, 3 + stall)) out.push({ it: { k: 'gun', id, r: rollRarity(D, r, day), m: {} } });
+  for (const id of mods.slice(0, 4 + stall)) out.push({ it: { k: 'mod', id } });
   out.push({ it: { k: 'vest', id: 'vest', r: rollRarity(D, r, day), d: G.vests.vest.wear } }); out.push({ it: { k: 'pack', id: 'pack', r: rollRarity(D, r, day) } });
   for (const k in G.goods) out.push({ good: k, n: { scrap: 5, parts: 2, food: 3, med: 2, armor: 1 }[k] });
-  return out.map((o, i) => ({ ...o, i, price: o.it ? Math.round(priceOf(D, o.it) * 1.0) : G.goods[o.good] * o.n }));
+  return out.map((o, i) => ({ ...o, i, price: o.it ? Math.round(priceOf(D, o.it) * (1 - stall * fxStall(D))) : G.goods[o.good] * o.n }));
 }
 
 // ---- actions. a = {op, ...}; returns {ok, loop, bank} with fresh data, or {ok:false, why}
@@ -93,19 +95,20 @@ export function act(D, loop, bank, a) {
     }
     case 'off': { const s = it && wearOf(it.u); if (!s || s === 'k') return no('gone'); delete L.wear[s]; return place(D, L, it) ? yes() : no('full'); }
     case 'buy': {
-      const day = L.day, S = stockFor(D, day), o = S[a.i]; if (L.shop.day !== day) L.shop = { day, got: [] }; if (!Number.isInteger(a.i) || !o || L.shop.got.includes(a.i)) return no('sold'); if (bank < o.price) return no('poor');
+      const day = L.day, S = stockFor(D, day, lv(L, 'stall')), o = S[a.i]; if (L.shop.day !== day) L.shop = { day, got: [] }; if (!Number.isInteger(a.i) || !o || L.shop.got.includes(a.i)) return no('sold'); if (bank < o.price) return no('poor');
       if (o.good) L.stash[o.good] = Math.min(9999, L.stash[o.good] + o.n); else if (!addItem(D, L, o.it)) return no('full'); bank -= o.price; L.shop.got.push(a.i); return yes();
     }
     case 'sell': { if (a.good != null) { const n = a.n; if (!Object.hasOwn(G.goods, String(a.good)) || !Number.isInteger(n) || n < 1 || L.stash[a.good] < n) return no('gone'); L.stash[a.good] -= n; bank += Math.max(n >= 3 ? 1 : 0, Math.floor(G.goods[a.good] * n * G.sell)); return yes(); }
       if (!it || it.u === 1) return no('gone'); bank += sellOf(D, it); const s = wearOf(it.u); if (s) delete L.wear[s]; L.gear = L.gear.filter((i) => i !== it); return yes(); }
     case 'scrap': { if (!it || it.u === 1) return no('gone'); const v = Math.max(1, Math.round(priceOf(D, it) / 22)); L.stash.scrap = Math.min(9999, L.stash.scrap + v); L.stash.parts = Math.min(9999, L.stash.parts + Math.floor(v / 4)); const s = wearOf(it.u); if (s) delete L.wear[s]; L.gear = L.gear.filter((i) => i !== it); return yes(); }
-    case 'craft': { const R = G.recipes.find((r) => r.id === a.id); if (!R) return no('bad'); if (!pay(R.need)) return no('poor'); for (const k in R.out || {}) L.stash[k] = Math.min(9999, L.stash[k] + R.out[k]); const k = ['mod', 'vest', 'pack'].find((x) => R[x]); if (k && !addItem(D, L, fromToken(D, `${k}:${R[k]}:0`))) return no('full'); return yes(); }
+    case 'craft': { const R = G.recipes.find((r) => r.id === a.id); if (!R) return no('bad'); if (!pay(cheaper(D, L, R.need))) return no('poor'); for (const k in R.out || {}) L.stash[k] = Math.min(9999, L.stash[k] + R.out[k]); const k = ['mod', 'vest', 'pack'].find((x) => R[x]); if (k && !addItem(D, L, fromToken(D, `${k}:${R[k]}:0`))) return no('full'); return yes(); }
     case 'mod': { // an attachment onto a gun; what was there goes back to the grid
       const g = L.gear.find((i) => i.u === a.g); if (!it || it.k !== 'mod' || !g || g.k !== 'gun') return no('gone'); const s = G.mods[it.id].slot; if (!G.guns[g.id].mods.includes(s)) return no('noslot');
       const old = g.m[s]; g.m[s] = it.id; L.gear = L.gear.filter((i) => i !== it); if (old && !addItem(D, L, { k: 'mod', id: old })) return no('full'); return yes(); }
     case 'unmod': { if (!it || it.k !== 'gun' || !Object.hasOwn(it.m, String(a.s))) return no('gone'); const m = it.m[a.s]; delete it.m[a.s]; return addItem(D, L, { k: 'mod', id: m }) ? yes() : no('full'); }
-    case 'up': { if (!it || it.k === 'mod') return no('gone'); if (it.r >= 3) return no('max'); if (!pay(G.upgrade[it.r])) return no('poor'); it.r++; return yes(); }
-    case 'fix': { if (!it || it.k !== 'vest') return no('gone'); const w = defOf(D, it).wear; if (it.d >= w) return no('max'); if (!pay(G.repair)) return no('poor'); it.d = w; return yes(); }
+    case 'up': { if (!it || it.k === 'mod') return no('gone'); if (it.r >= 3) return no('max'); if (!pay(cheaper(D, L, G.upgrade[it.r]))) return no('poor'); it.r++; return yes(); }
+    case 'hq': { const S = stationOf(D, String(a.id)); if (!S) return no('bad'); const c = costOf(D, L, S.id); if (!c) return no('max'); if (!pay(c)) return no('poor'); L.hq[S.id] = lv(L, S.id) + 1; return yes(); }
+    case 'fix': { if (!it || it.k !== 'vest') return no('gone'); const w = defOf(D, it).wear; if (it.d >= w) return no('max'); if (!pay(cheaper(D, L, G.repair))) return no('poor'); it.d = w; return yes(); }
   }
   return no('bad');
 }

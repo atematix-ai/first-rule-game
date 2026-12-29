@@ -13,6 +13,7 @@ import { Mission } from './mission.js';
 import { stepUps } from './upgrades.js';
 import { NightDirector } from './night.js';
 import { Scavenge } from './scavenge.js';
+import { count, newTally } from './jobs.js';
 import { dayPlan, nightPlan, placeOf, stepKit } from './daynight.js';
 import * as C from './combat.js';
 
@@ -30,11 +31,11 @@ export class Sim {
     let L = data.levels[opts.level || 'arena'];
     // the survival loop: the day number picks the weather, the event and the waves (core/daynight.js)
     if (L.loop === 'day') { const pl = dayPlan(opts.day || 1); L = { ...data.levels.night, ...L, look: { ...L.look, ...pl.look }, plan: pl, nights: { 1: pl } }; }
-    if (L.loop === 'night') { const at = placeOf(data, opts.place), pl = nightPlan(opts.day || 1, at); L = { ...L, plan: pl, time: L.time - at.far, spaces: [{ id: at.id, gen: at.gen, at: [0, 0, 0], size: {} }], look: { ...L.look, ...pl.look } }; }
+    if (L.loop === 'night') { const at = placeOf(data, opts.place), pl = nightPlan(opts.day || 1, at); L = { ...L, plan: pl, time: L.time - at.far + (opts.extraTime || 0), spaces: [{ id: at.id, gen: at.gen, at: [0, 0, 0], size: {} }], look: { ...L.look, ...pl.look } }; }
     // the base grows with progress (stage = districts done); a night picks its event and look
     if (L.base || L.nights) {
       const nt = L.nights?.[opts.night || 1];
-      L = { ...L, ...(nt ? { look: { ...L.look, ...nt.look }, rule: nt.rule || L.rule } : {}), spaces: L.spaces.map((s) => ({ ...s, stage: opts.stage ?? 4, night: opts.night || 1 })) };
+      L = { ...L, ...(nt ? { look: { ...L.look, ...nt.look }, rule: nt.rule || L.rule } : {}), spaces: L.spaces.map((s) => ({ ...s, stage: opts.stage ?? 4, night: opts.night || 1, hq: opts.hq })) };
     }
     this.level = buildLevel(this.world, L, String(opts.seed || 1));
     let bmin = [1e9, 1e9, 1e9], bmax = [-1e9, -1e9, -1e9];
@@ -67,7 +68,7 @@ export class Sim {
     this.noiseLvl = 0;
     if (prev !== id && this.tick > 0) this.emit({ t: 'rule', id, prev });
   }
-  emit(e) { this.ev.push(e); }
+  emit(e) { this.ev.push(e); if (this.tally) count(this, e); }
   drainEvents() { const e = this.ev; this.ev = []; return e; }
   player(id) { return this.players.find((p) => p.id === id); }
 
@@ -85,7 +86,7 @@ export class Sim {
     if (this.mission?.startCp) { const c = this.mission.startCp; P.body.p = [c.p[0] + (this.players.length % 2) * 1.2, c.p[1], c.p[2] + ((this.players.length >> 1) % 2) * 1.2]; P.body.yaw = c.yaw || 0; }
     if (P.ups.has('djump')) P.body.maxAirJumps = 1;
     if (P.ups.has('dash3')) P.body.dashMax = 3;
-    this.players.push(P); this.setMods();
+    this.players.push(P); this.setMods(); if (this.L.loop) (this.tally ||= {})[id] = newTally();
     this.emit({ t: 'pjoin', who: id });
     return id;
   }
@@ -139,7 +140,7 @@ export class Sim {
     for (const m of this.level.marks) if (m.t === 'checkpoint' && m !== this.checkpoint && !m.off && (this.mission?.spaceOk?.(m) ?? true) && C.dist2xz(m.p, P.body.p) < (m.r || 4) ** 2 && Math.abs(m.p[1] - P.body.p[1]) < 3) { this.checkpoint = m; this.emit({ t: 'checkpoint', id: m.id }); }
   }
   // the co-op server wraps this one call (lag compensation, per-input dice); single player uses it as is
-  stepArms(P, inp, dt) { stepWeapons(this, P, inp, dt); }
+  stepArms(P, inp, dt) { if (this.L.base) return; stepWeapons(this, P, inp, dt); }
   placeAt(P, m) { P.body.p = [...m.p]; P.body.v = [0, 0, 0]; P.body.yaw = m.yaw ?? P.body.yaw; P.body.mantle = null; }
   respawn(P) {
     P.alive = true; P.down = false; P.hp = P.maxHp; P.invuln = 2; P.safeT = 2.5; P.heat = 0;

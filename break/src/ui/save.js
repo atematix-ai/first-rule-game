@@ -59,3 +59,4 @@ export function next(s = load()) { if (!Object.keys(s.done).length) return 'd1';
 export function loop(D) { return cleanLoop(load().loop, D); }
 export function gearAct(D, a) { const s = load(), q = act(D, cleanLoop(s.loop, D), s.bank, a); if (q.ok) { s.loop = q.loop; s.bank = q.bank; save(s); } return q; }
 export function settleLoop(D, kit, r) { const s = load(), q = settle(D, cleanLoop(s.loop, D), kit, r); s.loop = q.loop; save(s); return q; }
+export function setLost(x) { const s = load(); s.lost = x ? 1 : 0; save(s); }

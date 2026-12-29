@@ -9,6 +9,7 @@ import { DECO, Kit, NeonAtlas, signDeco } from './decos.js';
 import { SKIES, buildSkyPreset } from './skies.js';
 import { shadowSetup, shadowFollow, recvScan } from './shadows.js';
 import { defineUp, upOn } from './upgrades.js';
+defineUp('halllight', '20 · نور السينما', { desc: 'ضوء دافئ هادئ يملأ صالة المقر، فتظهر المحطات والناس.' });
 import { setGrade } from './gfx.js';
 import { DECO2 } from './decos2.js';
 import { DECO3 } from './decos3.js';
@@ -16,8 +17,9 @@ import { DECO4 } from './decos4.js';
 import { DECO5 } from './decos5.js';
 import { DECO6 } from './decos6.js';
 import { DECO7 } from './decos7.js';
+import { DECO8 } from './decos8.js';
 import { volumeLook, volumeTick } from './volume.js';
-Object.assign(DECO, DECO2, DECO3, DECO4, DECO5, DECO6, DECO7);
+Object.assign(DECO, DECO2, DECO3, DECO4, DECO5, DECO6, DECO7, DECO8);
 // meshes that belong to one upgrade switch: shown or hidden with it
 const UPMESH = {};
 defineUp('street', '17 · تفاصيل المباني', { desc: 'أطر الأبواب والنوافذ والزجاج المكسور والأفاريز والمواسير ووحدات التكييف في أماكن الليل', onChange: (on) => { for (const m of UPMESH.street || []) m.visible = on; } });
@@ -81,7 +83,7 @@ export class WorldView {
   buildNight() {
     const g = this.g, S = g.scene;
     const R = buildSkyPreset(this, this.skyId);
-    this.sky = R.sky; this.lightning = R.lightning; this.skyTint = R.tint; this.hemi = R.hemi; this.sun = R.sun; this.sunOff = R.sunOff; this.hemiBase = R.hemiBase;
+    this.sky = R.sky; this.lightning = R.lightning; this.skyTint = R.tint; this.hemi = R.hemi; this.sun = R.sun; this.sunOff = R.sunOff; this.hemiBase = R.hemiBase; if (this.look?.fill) S.add(this.fill = new THREE.HemisphereLight(0xffd9ac, 0x5a3c28, upOn('halllight') ? this.look.fill : 0)); // a lived-in hall: soft light everywhere, whatever the sky does
     // a pool of point lights follows the camera and takes the nearest level lamps (shader cost stays flat)
     this.levelLights = this.sim.level.spaces.flatMap((s) => s.lights);
     this.pool = []; for (let i = 0; i < Math.min(8, g.q.maxLights); i++) { const P = new THREE.PointLight(0xffffff, 0, 10, 1.6); S.add(P); this.pool.push(P); }
@@ -368,6 +370,7 @@ export class WorldView {
       if (this.rain) this.rain.position.set(cam.position.x, cam.position.y, cam.position.z);
       if (this.sky) this.sky.position.copy(cam.position);
       if (this.sun?.castShadow && !this.shadowHome && this.g.r.shadowMap.enabled) shadowSetup(this); // quality raised from low in-game
+      if (this.fill) this.fill.intensity = upOn('halllight') ? this.look.fill : 0;
       if (this.sun?.castShadow && this.shadowHome && upOn('shadows')) {
         shadowFollow(this, cam, this.sunOff || this.shadowHome.pos.clone().sub(this.shadowHome.tgt).toArray(), dt);
         if ((this.recvT = (this.recvT || 0) - dt) <= 0) { this.recvT = 2; recvScan(this); }

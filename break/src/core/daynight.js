@@ -3,16 +3,19 @@
 // server keeps one per player; both change it only through settle(), at the end of a run. Quitting in the
 // middle changes nothing, so a run can always be tried again and no crash can eat the stash.
 import { Rng } from './rng.js';
+import { cleanHq, dayIncome, fxOf } from './hq.js';
+import { jobDone, jobsFor } from './jobs.js';
 import { addItem, applyGear, bagRoom, cleanGear, fromToken, kgOf, newGear, priceOf, worn } from './gear.js';
 
 export const GOODS = ['scrap', 'parts', 'food', 'med', 'armor'];
-export const newLoop = () => newGear({ v: 2, day: 1, phase: 'night', stash: { scrap: 6, parts: 0, food: 1, med: 1, armor: 0 }, people: 0, best: 0, runs: 0 });
+export const newLoop = () => newGear({ v: 2, day: 1, phase: 'night', stash: { scrap: 6, parts: 0, food: 1, med: 1, armor: 0 }, people: 0, best: 0, runs: 0, hq: {}, jobs: { day: 0, night: [], dayl: [] }, xp: 0 });
 const int = (x, lo, hi, d) => (Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.floor(x))) : d);
 // an old, damaged or hand-edited record becomes a usable one
 export function cleanLoop(l, D) {
-  const n = newLoop(); if (!l || typeof l !== 'object') return n;
+  const n = newLoop(); n.hq = cleanHq(D); n.jobs.day = 1; if (!l || typeof l !== 'object') return n;
   const o = { v: 2, day: int(l.day, 1, 9999, 1), phase: l.phase === 'day' ? 'day' : 'night', stash: {}, people: int(l.people, 0, 99, 0), best: int(l.best, 0, 9999, 0), runs: int(l.runs, 0, 1e9, 0) };
   for (const k of GOODS) o.stash[k] = int(l.stash?.[k], 0, 9999, 0);
+  o.hq = cleanHq(D, l.hq); o.xp = int(l.xp, 0, 1e9, 0); const J = l.jobs, ids = (a, p) => (Array.isArray(a) ? [...new Set(a.filter((x) => D.hq.jobs[p].some((j) => j.id === x)))] : []); o.jobs = J && J.day === o.day ? { day: o.day, night: ids(J.night, 'night'), dayl: ids(J.dayl, 'day') } : { day: o.day, night: [], dayl: [] };
   return cleanGear(D, o, l); // (a version 1 record only had a list of weapon names)
 }
 // what this player carries out of the store tonight / today (a preview: nothing is taken until settle)
@@ -21,7 +24,8 @@ export function kitFor(D, loop, phase = loop.phase) {
   const kit = { bag: { med: Math.min(K.med, s.med), armor: Math.min(K.armor, s.armor) }, free: 0, meal: s.food >= U.mealFood, guns: {}, weapons: [], scrap: 0, parts: 0 };
   for (const w of ['k', 'a', 'b', 'c', 'm']) { const g = worn(loop, w); if (g) { kit.guns[g.id] = { r: g.r, m: { ...g.m } }; if (w !== 'k') kit.weapons.push(g.id); } }
   const V = worn(loop, 'vest'), B = worn(loop, 'pack'); if (V && V.d > 0) kit.vest = { id: V.id, r: V.r }; if (B) kit.pack = { id: B.id, r: B.r };
-  if (!kit.bag.med) { kit.free = K.freeMed; kit.bag.med = K.freeMed; }
+  kit.free = Math.max(fxOf(D, loop, 'clinic', 'free'), kit.bag.med ? 0 : K.freeMed); kit.bag.med += kit.free; if (kit.meal) kit.mealHp = U.mealHp + fxOf(D, loop, 'kitchen', 'meal');
+  if (phase === 'day') kit.door = fxOf(D, loop, 'gate', 'door'); else kit.time = fxOf(D, loop, 'radio', 'time');
   if (phase === 'day') { kit.scrap = Math.min(s.scrap, Math.floor(U.scrapMax / U.scrapPer)); kit.parts = Math.min(s.parts, U.partMax); kit.people = loop.people; }
   return kit;
 }
@@ -35,7 +39,7 @@ export function equip(sim, P, kit, powers = []) {
   P.arsenal.owned.sort((a, b) => sim.W[a].slot - sim.W[b].slot);
   for (const id in P.guns) P.arsenal.st[id].mag = P.guns[id].mag;
   for (const p of powers) if (P.pw[p]) P.pw[p].owned = true;
-  if (kit.meal) { P.maxHp += L.use.mealHp; P.hp = P.maxHp; }
+  if (kit.meal) { P.maxHp += kit.mealHp || L.use.mealHp; P.hp = P.maxHp; }
 }
 export const lootKg = (D, list) => (list || []).reduce((a, t) => { const it = fromToken(D, t); return a + (it ? kgOf(D, it) : 0); }, 0);
 export { bagRoom };
@@ -53,11 +57,17 @@ export function settle(D, loop, kit, r) {
   // gear carried home: into the grid, or taken apart for scrap when the grid is full
   for (const t of r.found || []) { const it = fromToken(D, t); if (!it) continue; const q = addItem(D, o, it); if (!q) { add('scrap', Math.max(1, Math.round(priceOf(D, it) / 22))); continue; } (gain.gear ||= []).push(t); const s = it.k === 'gun' ? (D.weapons.list.find((w) => w.id === it.id).kind === 'melee' ? ['m'] : ['a', 'b', 'c']) : it.k === 'mod' ? [] : [it.k], f = s.find((x) => !o.wear[x]); if (f && !(it.k === 'gun' && s.some((x) => worn(o, x)?.id === it.id))) o.wear[f] = q.u; }
   if (kit.vest) { const v = worn(o, 'vest'); if (v) v.d = Math.max(0, v.d - 1); }
+  // the board: jobs count when the run was won, once each for this day; experience for everything that was done
+  const T = r.tally || {}, key = r.phase === 'day' ? 'dayl' : 'night'; let pay = 0; if (o.jobs.day !== o.day) o.jobs = { day: o.day, night: [], dayl: [] };
+  if (r.won && !r.guest && r.tally) for (const j of jobsFor(D, o.day, r.phase)) if (!o.jobs[key].includes(j.id) && jobDone(j, T)) { o.jobs[key].push(j.id); pay += j.pay; (gain.jobs ||= []).push(j.name); }
+  const xp = Math.round((T.kill || 0) * 2 + (T.human || 0) * 3 + (T.loot || 0) * 2 + (gain.jobs?.length || 0) * 25 + (r.won ? 40 + Math.min(60, o.day * 4) : 10)); o.xp = Math.min(1e9, o.xp + xp); gain.xp = xp;
+  if (r.phase === 'day' && r.won) { const I = dayIncome(D, o); for (const k in I) add(k, I[k]); }
   if (r.phase === 'night') { if (r.won && r.people) { o.people = Math.min(99, o.people + r.people); gain.people = r.people; } if (!r.guest) o.phase = 'day'; }
   else if (r.guest) { /* the host's day, not this player's */ }
   else if (r.won) { o.best = Math.max(o.best, o.day); o.day++; o.phase = 'night'; }
   else o.phase = 'night'; // the day is lost: another night to gather more, then the same day again
-  return { loop: o, gain };
+  if (o.jobs.day !== o.day) o.jobs = { day: o.day, night: [], dayl: [] };
+  return { loop: o, gain, pay };
 }
 
 // ---- the plan of a day: weather, event and waves from the day number alone, so every client agrees
