@@ -1,7 +1,7 @@
 // The wire format shared by the co-op server and the browser. No three.js, no DOM, no Node modules.
 // Everything a client may say about play is an INPUT (buttons, stick, look angles). There is no message for
 // position, damage, ammo, loot, money or mission progress: the server works those out itself.
-export const VERSION = 3;
+export const VERSION = 4;
 export const TICK = 60;            // simulation steps a second (same as single player)
 export const SNAP_EVERY = 3;       // a state update every 3 ticks (20 a second)
 export const INTERP = 0.1;         // other players and enemies are drawn this many seconds in the past

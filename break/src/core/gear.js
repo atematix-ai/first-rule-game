@@ -1,6 +1,7 @@
 // Gear: guns with rarity and attachments, vests, backpacks, the store's grid, the workshop and the merchant.
 // Pure functions on plain data. The browser runs them for the single-player save, the co-op server runs the
 // same ones on its own copy of a player's record: a client can only name an action, never a result.
+import { questOf, questState } from './story.js';
 import { cheaper, costOf, lv, stationOf } from './hq.js';
 import { Rng } from './rng.js';
 
@@ -108,6 +109,10 @@ export function act(D, loop, bank, a) {
     case 'unmod': { if (!it || it.k !== 'gun' || !Object.hasOwn(it.m, String(a.s))) return no('gone'); const m = it.m[a.s]; delete it.m[a.s]; return addItem(D, L, { k: 'mod', id: m }) ? yes() : no('full'); }
     case 'up': { if (!it || it.k === 'mod') return no('gone'); if (it.r >= 3) return no('max'); if (!pay(cheaper(D, L, G.upgrade[it.r]))) return no('poor'); it.r++; return yes(); }
     case 'hq': { const S = stationOf(D, String(a.id)); if (!S) return no('bad'); const c = costOf(D, L, S.id); if (!c) return no('max'); if (!pay(c)) return no('poor'); L.hq[S.id] = lv(L, S.id) + 1; return yes(); }
+    case 'quest': { // take a story on, or bring it back and be thanked
+      const Q = questOf(D, String(a.id)); if (!Q) return no('bad'); const s = questState(D, L, Q); if (s === 'new') { L.q[Q.id] = 1; return yes({ quest: 'on' }); } if (s !== 'back') return no('bad');
+      const g = { ...Q.gift }; if (g.gear) { if (!addItem(D, L, fromToken(D, g.gear))) return no('nofit'); delete g.gear; } bank += g.shard || 0; delete g.shard; for (const k in g) L.stash[k] = Math.min(9999, (L.stash[k] || 0) + g[k]); L.q[Q.id]++; return yes({ quest: 'end' });
+    }
     case 'fix': { if (!it || it.k !== 'vest') return no('gone'); const w = defOf(D, it).wear; if (it.d >= w) return no('max'); if (!pay(cheaper(D, L, G.repair))) return no('poor'); it.d = w; return yes(); }
   }
   return no('bad');

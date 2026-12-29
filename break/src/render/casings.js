@@ -14,7 +14,7 @@ export class Casings {
   }
   // from = the muzzle, yaw/pitch = where the gun points, v = the shooter's speed
   shot(w, from, yaw, v) {
-    const K = KIND[w]; if (!K || !upOn('casings')) return; if (this.list.length >= MAX) this.list.shift();
+    const K = KIND[w]; if (!K || !from.every((x) => Math.abs(x) < 1e4) || !upOn('casings')) return; if (this.list.length >= MAX) this.list.shift();
     const rx = Math.cos(yaw), rz = -Math.sin(yaw), bx = Math.sin(yaw), bz = Math.cos(yaw), r = () => Math.random() - 0.5, p = [from[0] + bx * 0.22 + rx * 0.03, from[1] + 0.02, from[2] + bz * 0.22 + rz * 0.03], out = 1.7 + Math.random() * 0.9;
     this.list.push({ p, v: [v[0] + rx * out + bx * 0.4 + r() * 0.5, 1.7 + Math.random() * 0.8, v[2] + rz * out + bz * 0.4 + r() * 0.5], r: [Math.random() * 6, Math.random() * 6], w: [r() * 50, r() * 50], t: 0, k: K[0], c: K[1], fl: this.sim.world.floorAt(p[0] + rx * 0.7, p[2] + rz * 0.7, 0.05, p[1]) ?? p[1] - 1.4 });
   }

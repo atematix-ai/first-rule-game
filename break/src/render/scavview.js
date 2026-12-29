@@ -68,6 +68,9 @@ export class ScavView {
       case 'secret': A.play('creak', ev.p, { vol: 1 }); F.puff([ev.p[0], ev.p[1] + 0.6, ev.p[2]], 8, [0.5, 0.45, 0.38], 1.2, 0.8, 2); hud?.flash('مخزن مخفي!', 2); break;
       case 'taskp': A.play('goal', null, { vol: 0.6 }); if (ev.n > 1) hud?.flash(`${this.V.task.name}: ${ev.k} من ${ev.n}`, 2); break;
       case 'taskdone': A.play('reward', null, { vol: 0.8 }); hud?.message(`<b>${ev.id === 'save' ? 'الناجي في طريقه إلى السينما' : 'اكتملت مهمة الليلة'}</b><small>+${ev.pay} شظية</small>`, 3); break;
+      case 'note': { const N = this.sim.D.quests.notes.find((x) => x.id === ev.id); A.play('mantle', ev.p, { vol: 0.5, rate: 1.4 }); if (N) { const d = this.noteEl ||= this.el.appendChild(document.createElement('div')); d.className = 'nt on'; d.textContent = ''; const b = document.createElement('b'), p = document.createElement('p'); b.textContent = N.name; p.textContent = N.t; d.append(b, p); this.noteT = 5 + N.t.length * 0.05; } } break;
+      case 'storyon': A.play('goal', null, { vol: 0.7 }); hud?.message(`<b>${this.V.tale.q.S.goal}</b><small>ابقَ قربه. ابتعادك يوقف العمل</small>`, 3); break;
+      case 'storydone': { const q = this.V.tale.q; A.play('reward', null, { vol: 0.8 }); hud?.message(`<b>${q.S.item}</b><small>حكاية «${q.Q.name}». عُد قبل الفجر</small>`, 3); this.lines = q.S.say.map((l) => [...l]); this.lineT = 1.6; } break;
       case 'supply': A.play('thunder', null, { vol: 0.5 }); F.flashLight([ev.p[0], 6, ev.p[2]], 0xff6a3a, 10, 40, 1.5); hud?.message('<b>إمداد للنظام سقط في الحي</b><small>غنيّ، ومحروس</small>', 3); break;
       case 'hunt': A.play('boss_bell_voice', null, { vol: 0.7 }); hud?.message('<b>فرقة صيد تبحث عنك</b>', 2.6); break;
       case 'dawnwarn': A.play('bell_toll', null, { vol: 0.5 }); hud?.message(ev.s >= 60 ? `<b>${ev.s === 120 ? 'بقيت دقيقتان' : 'بقيت دقيقة'} على الفجر</b>` : '<b>الفجر يقترب. عُد الآن!</b>', 2.6); break;
@@ -93,10 +96,24 @@ export class ScavView {
     this.set('.its', Object.entries(B).filter(([, n]) => n > 0)
       .map(([k, n]) => `${L.items[k].name} ${n}`).concat(LT.length ? [`عتاد ${LT.length}`] : []).join(' · ') || 'فارغة'); if (this.bagV && this.bagK !== (this.bagK = JSON.stringify([B, LT]))) this.drawBag(P);
     const st = Object.entries(P?.store || {}).filter(([, n]) => n > 0).map(([k, n]) => `${L.items[k].name} ${n}`).concat(P?.kept?.length ? [`عتاد ${P.kept.length}`] : []).join(' · '); this.set('.st', st ? 'في المخزن: ' + st : '');
-    const n = P && P.alive && !P.down && !V.result ? V.near(P) : null; let pr = '';
-    if (n) pr = n.kind === 'loot' ? `[F] ${VERB.loot} ${n.o.C.name}${n.o.state === 2 ? ' (بقيت أشياء)' : ''}${n.o.C.noise > 15 ? ' — صوته عالٍ' : ''}` : n.kind === 'secret' ? `[F] ${VERB.secret}` : n.kind === 'task' ? `[F] ${VERB.task[V.task.id]}` : V.load(P) ? '[F] ضع الغنائم في المخزن' : '[F] أنهِ الليلة وادخل السينما';
+    this.tales(dt, hud, P); const n = P && P.alive && !P.down && !V.result ? V.near(P) : null; let pr = '';
+    if (n) pr = n.kind === 'loot' ? `[F] ${VERB.loot} ${n.o.C.name}${n.o.state === 2 ? ' (بقيت أشياء)' : ''}${n.o.C.noise > 15 ? ' — صوته عالٍ' : ''}` : n.kind === 'secret' ? `[F] ${VERB.secret}` : n.kind === 'note' ? `[F] اقرأ: ${n.o.N.name}` : n.kind === 'story' ? `[F] ${n.o.S.kind === 'hold' ? 'شغّل' : 'خذ'} ${n.o.S.item}` : n.kind === 'task' ? `[F] ${VERB.task[V.task.id]}` : V.load(P) ? '[F] ضع الغنائم في المخزن' : '[F] أنهِ الليلة وادخل السينما';
     this.q['.sr'].classList.toggle('on', (P?.useP || 0) > 0.01); this.q['.sr .p'].style.strokeDashoffset = (163.4 * (1 - (P?.useP || 0))).toFixed(1);
     if (hud) hud.extPrompt = pr;
+  }
+  // tonight's story and the two notes: a thing on a crate, a light above it, a line under the job
+  tales(dt, hud, P) {
+    const T = this.V.tale, q = T.q; if (!this.tg) {
+      const glow = (hex) => new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1, emissive: hex, emissiveIntensity: 0.25 }), mark = (hex, s) => { const m = new THREE.Mesh(new THREE.OctahedronGeometry(s), new THREE.MeshBasicNodeMaterial({ color: hex, transparent: true, opacity: 0.85, depthTest: false, fog: false })); m.renderOrder = 9; return m; };
+      this.tg = { notes: T.notes.map((n) => { const G = new THREE.Group(), m = new THREE.Mesh(mergeGeometries([part(0.5, 0.5, 0.42, 0, 0.25, 0, '#5c3a24'), part(0.24, 0.015, 0.32, 0, 0.51, 0, '#e8dfc8', 0.004)]), glow(0x6a5a30)); m.castShadow = true; G.add(m); G.position.set(...n.p); this.root.add(G); return G; }) };
+      if (q) { const G = this.tg.q = new THREE.Group(); if (q.S.kind !== 'hunt') { const m = new THREE.Mesh(mergeGeometries(q.S.kind === 'hold' ? [part(1.1, 0.95, 0.6, 0, 0.48, 0, '#38424a', 0.04), part(0.5, 0.34, 0.03, -0.2, 0.72, 0.31, '#8fd8c8'), ...[0, 1, 2].map((i) => cyl(0.04, 0.04, 0.2 + i * 0.12, 0.62, 0.32, '#d8a040', 'z')), cyl(0.015, 1.1, 0.45, 1.45, -0.15, '#c8ccd0')] : [part(0.6, 0.5, 0.5, 0, 0.25, 0, '#5c3a24'), part(0.42, 0.1, 0.3, 0, 0.56, 0, '#a8742c', 0.03), part(0.08, 0.11, 0.31, 0, 0.56, 0, '#6a4018')]), glow(0x2a1808)); m.castShadow = true; G.add(m); } G.add(this.tg.mk = mark(0xffb84a, 0.09)); this.root.add(G); }
+      const s = this.taleEl = document.createElement('div'); s.className = 'tl'; this.el.querySelector('.top').append(s);
+    }
+    T.notes.forEach((n, i) => { this.tg.notes[i].children[0].scale.setScalar(1); this.tg.notes[i].visible = !n.got; });
+    if (this.noteT > 0 && (this.noteT -= dt) <= 0) this.noteEl.classList.remove('on');
+    if (this.lines?.length && (this.lineT -= dt) <= 0) { const [who, text] = this.lines.shift(); hud?.onEvent({ t: 'say', who: { layla: 'ليلى', salim: 'سليم', nour: 'نور', yassin: 'ياسين' }[who], text }); this.lineT = 1 + text.length * 0.08; }
+    if (!q) return; const G = this.tg.q; G.position.set(...q.p); G.visible = q.st < 2 || q.S.kind === 'hold'; this.tg.mk.visible = q.st < 2 && (!P || q.S.kind === 'hunt' || Math.hypot(q.p[0] - P.body.p[0], q.p[2] - P.body.p[2]) > 3); this.tg.mk.position.y = (q.S.kind === 'hunt' ? 2.5 : 1.7) + Math.sin(this.sim.time * 2) * 0.08; this.tg.mk.rotation.y += dt * 1.5;
+    const d = P ? Math.round(Math.hypot(q.p[0] - P.body.p[0], q.p[2] - P.body.p[2])) : 0, t = q.st === 2 ? (q.S.kind === 'hold' ? `${q.S.item}: تمّ. عُد قبل الفجر` : `${q.S.item}: معك. عُد به`) : q.st === 1 ? (q.on ? `${q.S.item}: ${Math.ceil(q.t)} ث` : `${q.S.item}: ارجع إليه (${Math.ceil(q.t)} ث)`) : `${q.S.goal} · ${d} م`; if (this.txt.tl !== t) this.taleEl.textContent = this.txt.tl = t;
   }
   // the bag, opened with Tab: what is in it, its weight, and dropping things to make room
   bag(on, drop) { if (on === !!this.bagV) return; if (!on) { this.bagV.remove(); this.bagV = null; return; } this.dropF = drop; this.bagV = document.createElement('div'); this.bagV.className = 'bagv'; this.bagV.append(document.createElement('div')); document.getElementById('hudroot').append(this.bagV); this.bagK = ''; this.drawBag(this.sim.player(this.pid)); }

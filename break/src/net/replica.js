@@ -18,7 +18,7 @@ const NOW = new Set(['hit', 'kill', 'pdmg', 'pdown', 'pdeath', 'prespawn', 'revi
 export class Replica {
   constructor(data, S) {
     this.D = data; this.S = S; this.pid = S.pid; this.seed = S.seed;
-    const sim = this.sim = new Sim(data, { seed: S.seed, level: S.level, night: S.night, stage: S.stage, difficulty: S.diff, day: S.day, place: S.place });
+    const sim = this.sim = new Sim(data, { seed: S.seed, level: S.level, night: S.night, stage: S.stage, difficulty: S.diff, day: S.day, place: S.place, quest: S.quest });
     this.base = baseline(sim); sim.drainEvents(); sim.net = this;
     for (const p of S.players) sim.addPlayer(p.id, p.char);
     if (sim.night) sim.night.structs = [];
@@ -160,6 +160,7 @@ export class Replica {
   viewScav(a) {
     const V = this.sim.scav; V.phase = a.ph; V.t = a.t; V.result = a.r; V.calling = !!a.call; V.out = a.out; V.task.done = !!a.tk;
     V.task.spots = a.ts.map(([x, y, z, d], i) => Object.assign(V.task.spots[i] || {}, { p: [x, y, z], done: !!d }));
+    const tq = V.tale.q; if (tq) { tq.st = a.tl[0]; tq.t = a.tl[1]; tq.e = a.tl[2]; tq.on = !!a.tl[3]; if (tq.e != null) { const e = this.sim.enemies.find((x) => x.id === tq.e); if (e) tq.p = [...e.body.p]; } } V.tale.notes.forEach((n, i) => { n.got = !!a.tl[4 + i]; });
     V.secrets.forEach((s, i) => { s.open = !!a.sec[i]; }); for (const c of V.cs) c.state = a.cs[c.i] ?? (c.kind === 'drop' ? 3 : 0);
     V.bags = Object.keys(a.bg).map((id) => ({ id: +id, p: a.bg[id].p, who: a.bg[id].w }));
   }

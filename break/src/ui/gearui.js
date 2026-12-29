@@ -1,6 +1,9 @@
 // The store: what you wear, the grid of everything you own, the workshop, and the merchant. One screen for both modes:
 // single player acts on the local save, co-op sends the same action to the server and redraws from its answer.
 // src = { get: () => ({ loop, bank }), act: (a) => result | null (null: the answer comes later, call draw()) }
+import { questState } from '../core/story.js';
+import { gearName } from './loopui.js';
+import { placeOf } from '../core/daynight.js';
 import { MAXLV, cheaper, costOf, lv } from '../core/hq.js';
 import { act, defOf, kgOf, nameOf, priceOf, rarOf, sellOf, stockFor, gunStats, WEAR, worn } from '../core/gear.js';
 const mk = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
@@ -18,7 +21,7 @@ export class GearUI {
   constructor(root, data, o) {
     this.D = data; this.o = o; this.tab = 'store'; const e = this.e = mk('div', 'menu hidden card gear'); e.id = 'm-gear'; root.append(e);
     e.innerHTML = '<div class="gh"><div class="h">المخزن</div><div class="tabs" role="tablist"></div><div class="purse"></div></div><div class="gb"><div class="wearp"></div><div class="mid"></div><aside class="det"></aside></div><div class="gm" role="status"></div><div class="btns row"><button class="main" id="g-back">رجوع</button></div>';
-    for (const [id, n] of [['store', 'العتاد'], ['shop', 'التاجر'], ['work', 'الورشة'], ['hq', 'المقر']]) { const b = mk('button', 'tab', n); b.setAttribute('role', 'tab'); b.onclick = () => { o.click(); this.tab = id; this.sel = this.selS = null; this.draw(); }; b.dataset.id = id; this.q('.tabs').append(b); }
+    for (const [id, n] of [['store', 'العتاد'], ['shop', 'التاجر'], ['work', 'الورشة'], ['hq', 'المقر'], ['tale', 'الحكايات']]) { const b = mk('button', 'tab', n); b.setAttribute('role', 'tab'); b.onclick = () => { o.click(); this.tab = id; this.sel = this.selS = null; this.draw(); }; b.dataset.id = id; this.q('.tabs').append(b); }
     this.q('#g-back').onclick = () => { o.click(); this.hide(); this.onBack?.(); };
     addEventListener('pointermove', (ev) => this.dragMove(ev)); addEventListener('pointerup', (ev) => this.dragEnd(ev)); addEventListener('pointercancel', () => this.dragStop());
   }
@@ -53,6 +56,16 @@ export class GearUI {
   work(M, L, bank) {
     const D = this.D, g = mk('div', 'recs'); for (const R0 of D.gear.recipes) { const R = { ...R0, need: cheaper(D, L, R0.need) }, id = R.mod || R.vest || R.pack, b = mk('button', 'rec'), ok = Object.entries(R.need).every(([k, n]) => (L.stash[k] || 0) >= n); if (id) { const i = mk('img'); i.src = picOf({ id }); i.alt = ''; b.append(i); } b.append(mk('b', '', R.name), mk('small', '', need(D, R.need))); b.disabled = !ok; b.onclick = () => this.do({ op: 'craft', id: R.id }); g.append(b); }
     M.append(mk('small', 'hint', 'اصنع من المواد التي جمعتها، أو اختر قطعة لترقيتها وتركيب ملحقاتها.'), g); this.store(M, L);
+  }
+  // ---- tab 5: the stories people ask for, and the notes found so far
+  tale(M, L) {
+    const D = this.D, g = mk('div', 'tales'), N = D.quests.notes, by = (w) => ({ salim: 'سليم', nour: 'نور', yassin: 'ياسين', layla: 'ليلى', abu: 'أبو ياسين' })[w] || D.chat.roles[w]?.name || ''; M.append(g);
+    for (const Q of D.quests.quests) {
+      const s = questState(D, L, Q), n = L.q[Q.id] || 0, d = mk('div', 'talec ' + s); d.append(mk('b', '', s === 'shut' ? 'حكاية لم تبدأ' : Q.name), mk('small', '', s === 'shut' ? `تبدأ في الليلة ${Q.day}` : by(Q.who)));
+      if (s !== 'shut') d.append(mk('p', '', s === 'done' ? Q.end : `«${Q.ask}»`)); if (s === 'on') { const S = Q.steps[n - 1]; d.append(mk('em', '', `${n} من ${Q.steps.length}: ${S.goal} — ${placeOf(D, S.place).name}`)); }
+      if (s === 'new' || s === 'back') { const G = Object.entries(Q.gift).filter(([k]) => k !== 'gear').map(([k, v]) => (k === 'shard' ? `${v} شظية` : `${v} ${D.loot.items[k].name}`)).concat(gearName(D, Q.gift.gear)).join('، '), b = mk('button', '', s === 'new' ? 'سأفعل' : `أخبر ${by(Q.who)} بما وجدت: ${G}`); b.onclick = () => this.do({ op: 'quest', id: Q.id }); d.append(b); } g.append(d);
+    }
+    M.append(mk('h4', '', `مذكرات المدينة: ${L.notes.length} من ${N.length}`)); const ns = mk('div', 'notes'); for (const x of N) { if (!L.notes.includes(x.id)) continue; const e = mk('details'); e.append(mk('summary', '', `${x.name} · ${placeOf(D, x.place).name}`), mk('p', '', x.t)); ns.append(e); } if (!L.notes.length) ns.append(mk('small', '', 'في كل مكان تبحث فيه ورقتان تركهما أحد.')); M.append(ns);
   }
   // ---- tab 4: the headquarters: every station, its level, what the next one gives and costs
   hq(M, L, bank) {

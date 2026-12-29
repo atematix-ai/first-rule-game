@@ -5,10 +5,11 @@
 import { Rng } from './rng.js';
 import { cleanHq, dayIncome, fxOf } from './hq.js';
 import { jobDone, jobsFor } from './jobs.js';
+import { cleanStory, settleStory } from './story.js';
 import { addItem, applyGear, bagRoom, cleanGear, fromToken, kgOf, newGear, priceOf, worn } from './gear.js';
 
 export const GOODS = ['scrap', 'parts', 'food', 'med', 'armor'];
-export const newLoop = () => newGear({ v: 2, day: 1, phase: 'night', stash: { scrap: 6, parts: 0, food: 1, med: 1, armor: 0 }, people: 0, best: 0, runs: 0, hq: {}, jobs: { day: 0, night: [], dayl: [] }, xp: 0 });
+export const newLoop = () => newGear({ v: 2, day: 1, phase: 'night', stash: { scrap: 6, parts: 0, food: 1, med: 1, armor: 0 }, people: 0, best: 0, runs: 0, hq: {}, jobs: { day: 0, night: [], dayl: [] }, xp: 0, q: {}, notes: [] });
 const int = (x, lo, hi, d) => (Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.floor(x))) : d);
 // an old, damaged or hand-edited record becomes a usable one
 export function cleanLoop(l, D) {
@@ -16,6 +17,7 @@ export function cleanLoop(l, D) {
   const o = { v: 2, day: int(l.day, 1, 9999, 1), phase: l.phase === 'day' ? 'day' : 'night', stash: {}, people: int(l.people, 0, 99, 0), best: int(l.best, 0, 9999, 0), runs: int(l.runs, 0, 1e9, 0) };
   for (const k of GOODS) o.stash[k] = int(l.stash?.[k], 0, 9999, 0);
   o.hq = cleanHq(D, l.hq); o.xp = int(l.xp, 0, 1e9, 0); const J = l.jobs, ids = (a, p) => (Array.isArray(a) ? [...new Set(a.filter((x) => D.hq.jobs[p].some((j) => j.id === x)))] : []); o.jobs = J && J.day === o.day ? { day: o.day, night: ids(J.night, 'night'), dayl: ids(J.dayl, 'day') } : { day: o.day, night: [], dayl: [] };
+  cleanStory(D, o, l);
   return cleanGear(D, o, l); // (a version 1 record only had a list of weapon names)
 }
 // what this player carries out of the store tonight / today (a preview: nothing is taken until settle)
@@ -60,6 +62,7 @@ export function settle(D, loop, kit, r) {
   // the board: jobs count when the run was won, once each for this day; experience for everything that was done
   const T = r.tally || {}, key = r.phase === 'day' ? 'dayl' : 'night'; let pay = 0; if (o.jobs.day !== o.day) o.jobs = { day: o.day, night: [], dayl: [] };
   if (r.won && !r.guest && r.tally) for (const j of jobsFor(D, o.day, r.phase)) if (!o.jobs[key].includes(j.id) && jobDone(j, T)) { o.jobs[key].push(j.id); pay += j.pay; (gain.jobs ||= []).push(j.name); }
+  const tale = settleStory(D, o, r, gain); pay += tale;
   const xp = Math.round((T.kill || 0) * 2 + (T.human || 0) * 3 + (T.loot || 0) * 2 + (gain.jobs?.length || 0) * 25 + (r.won ? 40 + Math.min(60, o.day * 4) : 10)); o.xp = Math.min(1e9, o.xp + xp); gain.xp = xp;
   if (r.phase === 'day' && r.won) { const I = dayIncome(D, o); for (const k in I) add(k, I[k]); }
   if (r.phase === 'night') { if (r.won && r.people) { o.people = Math.min(99, o.people + r.people); gain.people = r.people; } if (!r.guest) o.phase = 'day'; }

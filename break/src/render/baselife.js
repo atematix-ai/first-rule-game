@@ -70,9 +70,9 @@ export class BaseLife {
     let near = null;
     let label = '';
     for (const m of this.uses) { if (!this.actions[m.id] || Math.hypot(m.p[0] - b.p[0], m.p[2] - b.p[2]) >= (m.r || 2) || Math.abs(m.p[1] - b.p[1]) > 2.5) continue; const l = this.o.label ? this.o.label(m) : m.label; if (l) { near = m; label = l; } }
-    if (!near && !this.cur) { let bd = 2.1; for (const f of this.folk) { const d = Math.hypot(f.p[0] - b.p[0], f.p[2] - b.p[2]); if (d < bd && Math.abs(f.p[1] - b.p[1]) < 1.5) { bd = d; near = f; label = `تحدّث إلى ${f.nm || NAMES[f.who]}`; } } }
+    if (!near && !this.cur) { let bd = 2.1; for (const f of this.folk) { const d = Math.hypot(f.p[0] - b.p[0], f.p[2] - b.p[2]); if (d < bd && Math.abs(f.p[1] - b.p[1]) < 1.5) { bd = d; near = f; label = this.o.wants?.(f.who) ? `اسمع ما عند ${f.nm || NAMES[f.who]}` : `تحدّث إلى ${f.nm || NAMES[f.who]}`; } } }
     if (hud) hud.extPrompt = near ? `[F] ${label}` : '';
-    const use = !!inp?.use; if (use && !this.prevUse && near) { if (near.who) { const t = this.line(near); if (t) { hud?.onEvent({ t: 'say', who: near.nm || NAMES[near.who], text: t }); near.talk = Math.max(2, t.length * 0.05); this.o.onChat?.(near); } } else this.actions[near.id]?.(near); } this.prevUse = use;
+    const use = !!inp?.use; if (use && !this.prevUse && near) { if (near.who && this.o.wants?.(near.who)) this.o.onQuest?.(near.who); else if (near.who) { const t = this.line(near); if (t) { hud?.onEvent({ t: 'say', who: near.nm || NAMES[near.who], text: t }); near.talk = Math.max(2, t.length * 0.05); this.o.onChat?.(near); } } else this.actions[near.id]?.(near); } this.prevUse = use;
   }
   dispose() { this.people.dispose(); }
 }

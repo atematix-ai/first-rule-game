@@ -8,6 +8,7 @@ import { dist2, dist2xz, nearestPlayer } from './combat.js';
 import { RICH, bagKg, bagRoom, lootKg } from './daynight.js';
 import { applyGear, fromToken, gunStats, kgOf, rollRarity, token } from './gear.js';
 import { giveWeapon } from './weapons.js';
+import { Tale } from './story.js';
 
 const REACH = 1.9, TASKS = { radio: { n: 3, time: 2.2, name: 'اجمع قطع الراديو' }, cut: { n: 3, time: 3.2, name: 'اقطع هوائيات النظام' }, save: { n: 1, time: 4, name: 'اعثر على الناجي المحاصر' } };
 export class Scavenge {
@@ -23,7 +24,8 @@ export class Scavenge {
     this.nodes = M.filter((m) => m.t === 'patrol'); this.edges = M.filter((m) => m.t === 'spawn');
     sim.nav.eps = 1e-3;
     sim.onNoise = (p, r) => this.hear(p, r);
-    this.populate(M.filter((m) => m.t === 'den'));
+    this.tale = new Tale(this, sim, this.plan.place || 'quarter');
+    this.populate(M.filter((m) => m.t === 'den')); this.tale.populate();
   }
   types() { const d = this.day, o = [['runner', 6], ['gunner', 3]]; if (d > 1) o.push(['crawler', 2]); if (d > 2) o.push(['shield', 1.5]); if (d > 3) o.push(['wasp', 1.5]); if (d > 4) o.push(['phantom', 1.5]); if (d > 6) o.push(['twin', 1]); return o; }
   put(type, p, o = {}) { const e = spawnEnemy(this.sim, type, p, { instant: !o.aware, ...o }); e.maxHp *= this.plan.hp; e.hp = e.maxHp; e.sus = 0; e.night = false; return e; }
@@ -74,8 +76,9 @@ export class Scavenge {
     for (const c of this.cs) if (c.state === 0 || c.state === 2) at('loot', c, c.p);
     for (const s of this.secrets) if (!s.open) at('secret', s, s.p);
     if (!this.task.done) for (const s of this.task.spots) if (!s.done) at('task', s, s.p);
+    this.tale.near(at);
     if (!best && !this.calling && dist2xz(this.home.p, p) < this.home.r ** 2) best = { kind: 'home', o: this.home };
-    if (best) best.time = best.kind === 'loot' ? (best.o.state === 2 ? 0.4 : best.o.C.time) : best.kind === 'secret' ? 1.5 : best.kind === 'task' ? this.task.time : 0.8;
+    if (best) best.time = best.kind === 'loot' ? (best.o.state === 2 ? 0.4 : best.o.C.time) : best.kind === 'secret' ? 1.5 : best.kind === 'task' ? this.task.time : best.kind === 'story' ? 2.5 : best.kind === 'note' ? 0.7 : 0.8;
     return best;
   }
   step(dt) {
@@ -84,7 +87,7 @@ export class Scavenge {
       if (P.bag && !P.alive && !P.dropped) { P.dropped = true; const items = [...Object.entries(P.bag).filter(([, n]) => n > 0), ...(P.loot || []).map((t) => [t, 1])]; P.loot = []; if (items.length) { const b = { id: sim.nextId++, p: [...P.body.p], items, who: P.id }; this.bags.push(b); sim.emit({ t: 'bagdrop', who: P.id, p: b.p }); } P.bag = {}; }
       if (P.alive) P.dropped = false; this.use(P, dt);
     }
-    this.stepBags(); this.clock(dt); this.leave(dt);
+    this.tale.step(dt); this.stepBags(); this.clock(dt); this.leave(dt);
     for (const c of this.cs) if (c.fall > 0) c.fall -= dt;
   }
   use(P, dt) {
@@ -98,6 +101,7 @@ export class Scavenge {
       const c = n.o; if (!c.items) { c.items = this.roll(c); if (c.C.noise <= 15) sim.noise(c.p, c.C.noise, P.id, 'search'); }
       const r = this.give(P, c.items); c.items = r.left; c.state = r.left.length ? 2 : 1; sim.emit({ t: 'loot', who: P.id, i: c.i, kind: c.kind, got: r.got, full: r.left.length > 0, p: [...c.p] });
     } else if (n.kind === 'secret') { n.o.open = true; for (const b of n.o.boxes) { b.dead = true; b.solid = false; } const q = n.o.p; sim.nav.rebuildRect(q[0] - 1, q[2] - 1, q[0] + 1, q[2] + 1); sim.emit({ t: 'secret', who: P.id, id: n.o.id, p: [...q] }); }
+    else if (n.kind === 'story' || n.kind === 'note') this.tale.use(P, n);
     else if (n.kind === 'task') {
       n.o.done = true; const T = this.task, k = T.spots.filter((s) => s.done).length; sim.emit({ t: 'taskp', who: P.id, id: T.id, k, n: T.n, p: [...n.o.p] });
       if (T.id === 'cut') this.pack(3, n.o.p); if (T.id === 'save') this.pack(5, n.o.p);

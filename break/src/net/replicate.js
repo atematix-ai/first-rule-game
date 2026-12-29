@@ -90,6 +90,7 @@ export function encWorld(sim, base) {
   const V = sim.scav;
   if (V) {
     T.sc = { ph: V.phase, t: Math.round(Math.max(0, V.t) * 10) / 10, r: V.result, call: V.calling ? 1 : 0, out: q2(V.out), cs: {}, tk: V.task.done ? 1 : 0, ts: V.task.spots.map((s) => [...v2(s.p), s.done ? 1 : 0]), sec: V.secrets.map((s) => (s.open ? 1 : 0)), bg: {} };
+    T.sc.tl = [V.tale.q ? V.tale.q.st : 0, V.tale.q ? Math.ceil(V.tale.q.t) : 0, V.tale.q?.e ?? null, V.tale.q?.on ? 1 : 0, ...V.tale.notes.map((n) => (n.got ? 1 : 0))];
     for (const c of V.cs) if (c.state !== (c.kind === 'drop' ? 3 : 0)) T.sc.cs[c.i] = c.state;
     for (const b of V.bags) T.sc.bg[b.id] = { p: v2(b.p), w: b.who };
   }

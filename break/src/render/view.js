@@ -11,7 +11,7 @@ import { addSSS, SKIN, edgeThin } from './sss.js';
 import { color, mx_noise_float, positionLocal, normalLocal, vec3, float, max, abs, mix, smoothstep, uniform, time, sin, uv, oneMinus } from 'three/tsl';
 
 const DEG = Math.PI / 180;
-class Spring { constructor(k = 120, c = 14) { this.k = k; this.c = c; this.x = 0; this.v = 0; this.t = 0; } step(dt) { const a = -this.k * (this.x - this.t) - this.c * this.v; this.v += a * dt; this.x += this.v * dt; return this.x; } kick(v) { this.v += v; } }
+class Spring { constructor(k = 120, c = 14) { this.k = k; this.c = c; this.x = 0; this.v = 0; this.t = 0; } step(dt) { for (let n = Math.max(1, Math.ceil(dt * 60 - 0.01)), h = dt / n; n > 0; n--) { this.v += (-this.k * (this.x - this.t) - this.c * this.v) * h; this.x += this.v * h; } return this.x; } /* small steps: below 15 frames a second one big step blew up, and the gun with it */ kick(v) { this.v += v; } }
 
 // ---- materials for guns and hands
 defineUp('guns', '16 · نماذج الأسلحة', { desc: 'لكل سلاح نموذجه وقطعه المركّبة. عند الإطفاء تظهر الأسلحة الجديدة بشكل المسدّس كما كانت.' });
