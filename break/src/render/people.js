@@ -56,8 +56,12 @@ defineUp('human3', '30 · الناس: وجوه وملابس', { desc: 'وجوه 
 // bones, face, skin, hair and clothes (tools/people/build.py -> assets/people). Files load when a person first appears.
 defineUp('realhuman', '31 · أشخاص حقيقيون', { desc: 'أجسام ووجوه بشرية كاملة: بشرة وعيون وشعر وملابس مصوّرة، وعتاد للحرّاس على مقاس الجسم' });
 const REALS = ['layla', 'salim', 'nour', 'yassin', 'abu', 'adam', 'manA', 'manB', 'womanC', 'womanD', 'manE'], CASTING = { guardA: 'manA', guardB: 'manB', guardC: 'womanC', warden: 'manA', medic: 'womanC', nurse: 'womanD', trader: 'manE', smith: 'manE', surv0: 'layla', surv1: 'abu', surv2: 'yassin', surv3: 'womanD', surv4: 'salim', surv5: 'layla', adam: 'adam' };
+// Upgrade 32 (switch "newfaces"): the leader and Salim with other, European faces, hair and eyes. Residents who shared
+// their old faces keep them.
+defineUp('newfaces', '32 · ملامح ليلى وسليم', { desc: 'وجهان جديدان بملامح أجنبية: بشرة فاتحة وعيون ملوّنة وشعر أشقر وبنيّ' });
+const FACES = { layla: ['layla2', { skin: '#d8ac90', hair: '#a8895e' }], salim: ['salim2', { skin: '#cf9f82', hair: '#7a5230' }] }, face2 = (who) => upOn('newfaces') && FACES[who.split('+')[0]];
 const REAL = {}; let LOWQ = false, realFail = false, oldAsk = null;
-const realOf = (who) => { const b = who.split('+')[0]; return CASTING[b] || (REALS.includes(b) ? b : 'layla'); };
+const realOf = (who) => { const b = who.split('+')[0]; if (face2(who)) return FACES[b][0]; return CASTING[b] || (REALS.includes(b) ? b : 'layla'); };
 export function loadReal(m) {
   return (REAL[m] ||= { ask: (async () => {
     const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'), L = new THREE.TextureLoader();
@@ -78,7 +82,7 @@ async function loadParts(url, extra) {
 const FACE = ['jaw', 'lid', 'eyeR', 'eyeL'];
 export async function loadPeople(url, low = false) { LOWQ = low; if (!upOn('people') || !upOn('realhuman')) return loadOld();
   // armed Guardians must never be missing from the picture, so their files are in before anything starts; the others follow
-  await Promise.all(['layla', 'manA', 'manB', 'womanC'].map(loadReal)); (async () => { for (const m of ['salim', 'nour', 'yassin']) await loadReal(m); })(); return true;
+  await Promise.all([realOf('layla'), 'manA', 'manB', 'womanC'].map(loadReal)); (async () => { for (const m of [realOf('salim'), 'nour', 'yassin']) await loadReal(m); })(); return true;
 }
 const loadOld = () => (oldAsk ||= loadOlder('assets/models/human.glb', LOWQ)); // versions 1 to 3, only when a switch asks for them
 async function loadOlder(url, low) {
@@ -166,7 +170,7 @@ const GEO = {}, C = new THREE.Color();
 // outfits (data/ranks.json): the same person in other cloth, named "layla+night"
 export function addFits(list) { for (const w of ['layla', 'salim', 'nour', 'yassin']) for (const f of list) if (f.jacket) LOOK[w + '+' + f.id] = { ...LOOK[w], model: w, jacket: [f.jacket, LOOK[w].jacket[1], 0, LOOK[w].jacket[3]], pants: f.pants, accent: f.accent }; }
 function personGeo(who) {
-  const vr = ver(), two = vr > 1, three = vr === 3, key = who + vr;
+  const vr = ver(), two = vr > 1, three = vr === 3, key = who + vr + (vr === 4 && face2(who) ? 'f' : '');
   if (GEO[key]) return GEO[key]; if (vr === 4) return (GEO[key] = realGeo(who));
   const L = LOOK[who] || LOOK.layla, out = [];
   for (const P of [...((three ? PARTS3 : two ? PARTS2 : PARTS) || []), ...(L.wear ? kitParts(L.wear) : [])]) {
@@ -207,7 +211,7 @@ function personGeo(who) {
 // the model of version 4 in one person's colours: each vertex gets a tint for its picture (the cloth and hair pictures are
 // neutral, half as bright as white; skin is shifted from the picture's own tone toward the person's)
 function realGeo(who) {
-  const L = LOOK[who] || LOOK.layla, R = REAL[realOf(who)], src = R.geo, n = src.attributes.position.count, S = R.x.slots, sc = src.attributes.color, g = new THREE.BufferGeometry(), F = Float32Array;
+  const L = { ...(LOOK[who] || LOOK.layla), ...(face2(who)?.[1]) }, R = REAL[realOf(who)], src = R.geo, n = src.attributes.position.count, S = R.x.slots, sc = src.attributes.color, g = new THREE.BufferGeometry(), F = Float32Array;
   const lin = (h) => { C.set(h).convertSRGBToLinear(); return [C.r, C.g, C.b]; }, two = (h) => lin(h).map((v) => v * 2), sk = lin(L.skin || BASE.skin[0]).map((v, i) => 1 + (Math.min(2, v / R.x.skin[i]) - 1) * 0.85), W = { jacket: L.jacket[0], pants: L.pants4 || L.pants, shoes: L.shoes, hair: L.hair, beard: L.hair, scarf: L.scarf, accent: L.accent, medx: '#c0392b', med: '#c8ccc8', kit: L.kit };
   const K = S.map((s) => ({ t: s === 'skin' ? sk : s === 'eye' ? [1, 1, 1] : s === 'plain' ? [0.7, 0.7, 0.7] : two(W[s] || (BASE[s] || BASE.shirt)[0]), m: s === 'skin' ? [0.52, 0, 0, 1] : s === 'eye' ? [0.1, 0, 0, 0] : s === 'jacket' ? [L.jacket[1], 0, L.jacket[3] * 0.5, 0] : s === 'visor' ? [0.08, 0.3, 0, 0] : s === 'beard' || s === 'hair' ? [0.6, 0, 0.1, 0] : s === 'kit2' || s === 'kit' ? [0.75, 0, 0.1, 0] : [(BASE[s] || BASE.shirt)[1], 0, (BASE[s] || BASE.shirt)[3] * 0.4, 0] }));
   const col = new F(n * 4), mat = new F(n * 4), slot = new Uint8Array(n); for (let i = 0; i < n; i++) { const k = K[(slot[i] = Math.round(sc.getY(i) * 255 / 16))]; col.set(k.t, i * 4); col[i * 4 + 3] = sc.getX(i); mat.set(k.m, i * 4); }
@@ -266,13 +270,13 @@ export class People {
     const mesh = new THREE.SkinnedMesh(personGeo(who), peopleMat('r:' + m, R)); mesh.add(bones[0]); mesh.bind(new THREE.Skeleton(bones)); mesh.castShadow = true; mesh.receiveShadow = true; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.7);
     const holder = new THREE.Group(); holder.add(mesh); holder.scale.setScalar(LOOK[who]?.scale || 1); this.root.add(holder);
     const rest = { R: [by.foreR.position.clone().normalize(), by.handR.position.clone().normalize()], L: [by.foreL.position.clone().normalize(), by.handL.position.clone().normalize()] };
-    const A = { id, who, holder, mesh, vr: 4, B: by, rest, lid: R.x.lid, lens: [by.foreR.position.length(), by.handR.position.length()], phase: Math.random() * 6, yaw: 0, pos: new THREE.Vector3(), seen: 0, t: Math.random() * 10, gest: 0, gestT: 0 };
+    const A = { id, who, holder, mesh, m, vr: 4, B: by, rest, lid: R.x.lid, lens: [by.foreR.position.length(), by.handR.position.length()], phase: Math.random() * 6, yaw: 0, pos: new THREE.Vector3(), seen: 0, t: Math.random() * 10, gest: 0, gestT: 0 };
     this.map.set(id, A); return A;
   }
   // list: [{ id, who, p:[x,y,z], yaw, v:[vx,vy,vz]?, pose, talk(0..1), at:[x,y,z] (look at), aim(pitch)?, down?, air? }]
   update(dt, list) {
     const live = new Set(); if (!ver()) list = []; // an older model is still loading
-    for (const [id, A] of this.map) if (A.vr !== ver()) { this.root.remove(A.holder); this.map.delete(id); } // the model switch flipped: rebuild
+    for (const [id, A] of this.map) if (A.vr !== ver() || (A.vr === 4 && A.m !== realOf(A.who))) { this.root.remove(A.holder); this.map.delete(id); } // the model switch flipped: rebuild
     for (const o of list) { let A = this.map.get(o.id); if (!A) { A = this.make(o.id, o.who); if (!A) continue; A.pos.set(...o.p); A.yaw = o.yaw || 0; } live.add(o.id); this.animate(A, o, dt); }
     for (const [id, A] of this.map) if (!live.has(id)) { this.root.remove(A.holder); this.map.delete(id); }
   }
