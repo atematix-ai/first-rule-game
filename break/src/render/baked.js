@@ -12,7 +12,8 @@ async function geos(url) {
   const G = await new GLTFLoader().loadAsync(url), o = {}; G.scene.updateMatrixWorld(true);
   G.scene.traverse((m) => { if (m.isMesh) o[m.name] = m.geometry.clone().applyMatrix4(m.matrixWorld); }); return o;
 }
-async function atlas(name, low) {
+export const texOf = (name) => TEX[name];
+export async function atlas(name, low) {
   const L = new THREE.TextureLoader(), get = async (k) => { const t = await L.loadAsync(`assets/view/${low ? 's/' : ''}${name}_${k}.webp`); t.flipY = false; t.anisotropy = 4; if (k === 'col') t.colorSpace = THREE.SRGBColorSpace; return t; };
   const [col, nrm, orm] = await Promise.all(['col', 'nrm', 'orm'].map(get)); TEX[name] = { col, nrm, orm };
 }

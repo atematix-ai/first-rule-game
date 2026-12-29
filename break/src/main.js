@@ -403,7 +403,7 @@ async function boot() {
   progress(0.3);
   const data = G.data = await loadData(browserReader());
   addFits(data.ranks.fits); gfx.fovBase = +kept('fov', gfx.fovBase); gfx.updateFov();
-  if (!qs.has('nomodels')) await Promise.all([loadActorModels(), loadPeople(), loadHands(), loadBaked(gfx.qName === 'low'), (qs.get('level') === 'd5' || qs.get('level') === 'menu' || !qs.get('level')) ? loadSystemModel() : null]);
+  if (!qs.has('nomodels')) await Promise.all([loadActorModels(), loadPeople(undefined, gfx.qName === 'low'), loadHands(), loadBaked(gfx.qName === 'low'), (qs.get('level') === 'd5' || qs.get('level') === 'menu' || !qs.get('level')) ? loadSystemModel() : null]);
   progress(0.5);
   const input = G.input = new Input(gfx.r.domElement, { sens: +(localStorage.getItem('sens') || 1) });
   const audio = G.audio = new Audio(data);
