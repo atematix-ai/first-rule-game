@@ -12,6 +12,7 @@ import { Lobby } from './ui/lobby.js';
 import { Screens } from './ui/screens.js';
 import { kept } from './ui/menu.js';
 import { LobbyStage, Prologue } from './render/stage.js';
+import { Acted } from './render/acted.js';
 import { dyeOf, fitClean } from './core/rank.js';
 import * as SAVE from './ui/save.js';
 import { Actors, loadActorModels } from './render/actors.js';
@@ -31,7 +32,7 @@ import { Casings } from './render/casings.js';
 import { ThirdCam, person, TP, setTP, swapShoulder } from './render/thirdcam.js';
 import { GuardView } from './render/guards.js';
 import { FAST, fastFrame } from './render/fast.js';
-import { addFits, People, loadPeople } from './render/people.js';
+import { addFits, People, loadPeople, loadWho } from './render/people.js';
 import { BaseLife } from './render/baselife.js';
 import { NightView } from './render/nightview.js';
 import { upPanel, setUp, upList, UP } from './render/upgrades.js';
@@ -74,6 +75,7 @@ class Game {
     this.fx = new FX(gfx, this.sim, this.actors); this.air = new AirFX(gfx, this.sim, this.world);
     this.mview = this.sim.mission ? new MissionView(gfx, this.sim, this.world, this.fx) : null;
     this.sview = this.o.level === 'd5' ? new SystemView(gfx, this.sim, this.fx) : null;
+    if (!o.attract) loadWho(['layla', 'salim', 'nour', 'yassin', ...({ d3: ['abu'], d4: ['adam'], d5: ['adam'] }[o.level] || [])]); // the cast of this district's last scene
     if (!o.attract) { audio.rain(!!this.world.look.rain); this.world.onFlash = () => setTimeout(() => audio.play('thunder', null, { vol: 0.7 + Math.random() * 0.3, rate: 0.85 + Math.random() * 0.3, rev: 0.3 }), 300 + Math.random() * 1500); }
     // the friends: other players (co-op) drawn as people; the base's residents; the night's towers
     this.allies = this.net || this.sim.players.length > 1 ? new People(gfx) : null;
@@ -92,7 +94,7 @@ class Game {
   dispose() {
     const s = this.gfx.scene;
     for (const o of [...s.children]) if (o !== this.gfx.cam) s.remove(o);
-    this.show?.dispose(); this.base?.dispose(); this.nview?.dispose(); this.scview?.dispose(); this.allies?.dispose(); this.guards.dispose(); this.third?.dispose(); if (this.hud) this.hud.extPrompt = '';
+    this.show?.dispose(); this.acted?.stop(); this.base?.dispose(); this.nview?.dispose(); this.scview?.dispose(); this.allies?.dispose(); this.guards.dispose(); this.third?.dispose(); if (this.hud) this.hud.extPrompt = '';
     this.gfx.cam.remove(this.view.vm); this.fireLoop?.s.stop(); this.audio.stopBeds?.(); try { this.fwLoop?.s.stop(); } catch { }
   }
   // online: read the controls, predict, send; the server does the rest
@@ -111,7 +113,7 @@ class Game {
     this.hud?.onEvent(ev); this.world.onEvent(ev); this.mview?.onEvent(ev); this.sview?.onEvent(ev); if (ev.t === 'build' || ev.t === 'sbreak') this.nview?.onEvent(ev);
   }
   tick(dt) {
-    const sim = this.sim; if (this.show) return; // a staged scene: nothing in the world moves by itself
+    const sim = this.sim; if (this.show) return; if (this.local) { if (!this.o.bot && this.input.read(STEP).jump) this.skipCine(); return; } // a staged scene: nothing in the world moves by itself
     if (this.net) { this.netTick(); return; }
     // inputs: local player (human) or bots
     for (const b of this.bots) sim.input(b.id, b.think(STEP));
@@ -127,7 +129,7 @@ class Game {
     for (const ev of sim.drainEvents()) this.react(ev);
   }
   frame(dt) {
-    this.t += dt;
+    this.t += dt; this.dt = dt;
     const scale = this.net ? 1 : this.hitstop > 0 ? 0.06 : this.slowmo > 0 ? 0.35 : 1;
     this.hitstop -= dt; this.slowmo -= dt;
     if (!this.paused || this.net) {
@@ -145,24 +147,27 @@ class Game {
     } else {
       if (this.o.bot) look = { yaw: P.body.yaw, pitch: P.body.pitch };
       this.view.update(dt, alpha, look);
-      const C = this.sim.mission?.cine;
+      if (this.local && ((this.local.t += this.paused ? 0 : dt) > this.local.dur)) { const f = this.local.end; this.local = null; this.hud?.cineOn(false); f?.(); }
+      if (this.local) for (const [at, who, text] of this.acted.words(this.local.id)) if (this.local.t >= at && !this.local[at]) { this.local[at] = 1; this.hud?.onEvent({ t: 'say', who, text }); }
+      const C = this.sim.mission?.cine || this.local;
       this.view.vm.visible = !C && !this.sil && !this.noGun && !this.base;
       if (this.third) { this.third.alpha = alpha; this.third.update(dt, !!C || this.sil || this.noGun); }
-      if (C) this.cineCam(C);
+      if (C) this.cineCam(C); else if (this.acted?.id) this.acted.stop();
+      if (this.allies) this.allies.root.visible = !this.acted?.id;
     }
     this.actors.update(dt, alpha, this.gfx.cam.position);
     this.projectiles();
     this.fx.update(dt, this.gfx.cam); this.casings.update(dt); this.air.update(dt, this.gfx.cam, this.mview?.water);
     this.world.update(dt, this.t, this.gfx.cam); planarTrack(this.sim.player(this.pid)?.body, this.mview?.water, dt); this.mview?.update(dt, this.t, this.gfx.cam); this.sview?.update(dt, this.t, this.gfx.cam);
     this.input.aim = this.view.aimK || 1; if (this.hud) this.hud.scoped = this.view.hideGun;
-    this.base?.update(dt, this.hud, this.lastInp); this.nview?.update(dt, this.hud); this.scview?.update(dt, this.hud);
+    if (!this.local) this.base?.update(dt, this.hud, this.lastInp); this.nview?.update(dt, this.hud); this.scview?.update(dt, this.hud);
     if (this.allies) this.allies.update(dt, this.sim.players.filter((q) => q.id !== this.pid && q.alive).map((q) => person(this.sim, q, alpha)));
     this.guards.update(dt, alpha, this.gfx.cam.position);
     if (this.net && G.coop) { G.coop.team(this, dt); if (this.hud && ((!this.nview && !this.scview) || G.coop.prompt)) this.hud.extPrompt = G.coop.prompt || ''; }
     this.hud?.update(dt, this.gfx.cam); this.tutor?.update(dt);
     // under a roof: no rain drops, muffled rain
     if (this.world.rain && (this.roofT = (this.roofT || 0) - dt) <= 0) {
-      this.roofT = 0.25; const c = this.gfx.cam.position, inside = !this.sim.world.los(c.x, c.y, c.z, c.x, c.y + 40, c.z);
+      this.roofT = 0.25; const c = this.gfx.cam.position, inside = !!this.show?.dry || !!this.acted?.C || !this.sim.world.los(c.x, c.y, c.z, c.x, c.y + 40, c.z);
       if (inside !== this.inside) { this.inside = inside; this.world.rain.visible = !inside && !this.sil; this.audio.rain?.(true, inside ? 0.12 : 0.32); }
     }
     const F = this.sim.mission?.fw; if (this.fwLoop && F?.p) { const d = Math.hypot(F.p[0] - P.body.p[0], F.p[2] - P.body.p[2]); this.fwLoop.g.gain.setTargetAtTime(Math.max(0, 1 - d / 40) * 0.9, this.audio.ctx.currentTime, 0.2); }
@@ -201,14 +206,15 @@ class Game {
   }
   // live cinematic: camera rails from data/cines.json, over the running world
   cineCam(C) {
+    if (C === this.local) { this.acted.update(this.dt || 1 / 60, C); return; }
     const def = this.D.cines?.[C.id]; if (!def) return;
     let t = C.t, sh = def.shots[0];
     for (const s of def.shots) { sh = s; if (t <= s.dur) break; t -= s.dur; }
     const k = Math.min(1, t / sh.dur), e = k * k * (3 - 2 * k), L = (a, b) => a.map((v, i) => v + ((b || a)[i] - v) * e);
-    const cam = this.gfx.cam;
-    if (sh.orbit) { const O = sh.orbit, a = O.a0 + (O.a1 - O.a0) * e; cam.position.set(O.c[0] + Math.cos(a) * O.r, O.y0 + (O.y1 - O.y0) * e, O.c[2] + Math.sin(a) * O.r); }
+    const cam = this.gfx.cam; this.acted ||= new Acted(this.gfx, this.world, this.fx, this.audio, this.D, this.o.char);
+    if (this.acted.update(this.dt || 1 / 60, C)) void 0; else if (sh.orbit) { const O = sh.orbit, a = O.a0 + (O.a1 - O.a0) * e; cam.position.set(O.c[0] + Math.cos(a) * O.r, O.y0 + (O.y1 - O.y0) * e, O.c[2] + Math.sin(a) * O.r); }
     else cam.position.set(...L(sh.from, sh.to));
-    const lk = L(sh.look, sh.lookTo); cam.lookAt(lk[0], lk[1], lk[2]);
+    if (!this.acted.id) { const lk = L(sh.look, sh.lookTo); cam.lookAt(lk[0], lk[1], lk[2]); }
     // timed effects (the hook): black, hush, sounds, shake, shots and ricochets, light flashes
     C.done ||= {};
     (def.fx || []).forEach(([at, kind, a, b], i) => {
@@ -224,7 +230,9 @@ class Game {
     if (C.shake > 0.001) { const k = C.shake; cam.position.x += (Math.random() - 0.5) * 0.12 * k; cam.position.y += (Math.random() - 0.5) * 0.12 * k; cam.rotation.z += (Math.random() - 0.5) * 0.05 * k; C.shake *= 0.9; }
     for (const [at, key] of def.lines || []) if (C.t >= at && !(C.said ||= {})[key]) { C.said[key] = 1; const l = this.D.story?.lines?.[key]; this.hud?.onEvent({ t: 'say', who: l?.who, text: l?.ar }); }
   }
-  skipCine() { const C = this.sim.mission?.cine; if (!C || C.t <= 0.6) return; if (!this.net) C.skip = true; else if (this.t - (this.skipT || -9) > 1) { this.skipT = this.t; this.net.send({ t: 'skip' }); } }
+  // a story scene outside a district (the first morning at the headquarters)
+  playActed(id, end) { const A = this.acted ||= new Acted(this.gfx, this.world, this.fx, this.audio, this.D, this.o.char); if (!A.has(id)) { end?.(); return false; } this.local = { id, t: 0, dur: A.len(id), end }; this.hud?.cineOn(true, null); return true; }
+  skipCine() { if (this.local) { if (this.local.t > 0.6) this.local.t = this.local.dur; return; } const C = this.sim.mission?.cine; if (!C || C.t <= 0.6) return; if (!this.net) C.skip = true; else if (this.t - (this.skipT || -9) > 1) { this.skipT = this.t; this.net.send({ t: 'skip' }); } }
   // sim events -> sound, effects, camera, HUD
   react(ev) {
     const A = this.audio, F = this.fx, me = ev.who === this.pid;
@@ -444,16 +452,39 @@ async function boot() {
     if (!o.char) o.char = SAVE.load().char || 'layla';
     if (o.level === 'd1' && !SAVE.load().film && !Object.keys(SAVE.load().done).length) await film();
     if (my !== opening) return; menu.inBase = false; await open({ ...o }, o.quick ? null : card(o)); document.body.classList.remove('inmenu'); if (!input.locked) input.lock();
+    if (o.level === 'base' && SAVE.stage() >= 1 && !SAVE.load().heard.includes('cine_morning')) game.playActed('morning', () => SAVE.heard('cine_morning'));
   };
   // the prologue: once before the first district, and whenever asked for from the lobby
   const film = () => new Promise(async (done) => {
+    await loadWho(['adam', 'layla', 'salim', 'nour', 'yassin']);
     const end = () => { if (!screens.onSkip) return; screens.onSkip = null; screens.film(false); const s = SAVE.load(); s.film = 1; SAVE.save(s); done(); };
     await open({ attract: true, show: 'film', level: 'scav', place: 'lab', day: 1, seed: 3, film: { say: (w, t, d) => screens.say(w, t, d), black: (b) => screens.black(b), title: () => screens.title(), done: end } }, { over: 'قبل كل شيء', name: 'المعمل B3', rule: '' }); screens.onSkip = end; screens.film(true); if (game.show.t > 60) end();
   });
   // the lobby
   const lobby = G.lobby = new Lobby(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), onPlay: (o) => menu.onPlay(o), onBase: () => G.toBase(), onLoop: () => { G.from = 'lobby'; G.loop.show(); }, modes: (mode, s, L) => { const open = s.endings.length > 0, t = contracts(data, L); mode('عقود المدينة', open ? `ما بعد القصة: ${t.map((c) => c.name).join('، ')}` : 'تُفتح بعد أن تنهي القصة بأي نهاية', () => G.showDeals(), '', !open); }, onCoop: () => menu.onCoop(), onGear: () => gearUI.show(mySave, () => { gearUI.hide(); lobby.show(); }), onSettings: () => menu.openSet('lobby'), onCredits: () => screens.credits(() => lobby.show()), onFilm: async () => { await film(); menu.onLobby(); }, onBack: () => { start({ attract: true, seed: 7 }); menu.title(); }, onNew: () => { if (G.newAsk && performance.now() - G.newAsk < 6000) { SAVE.newGame(); menu.refresh(); G.newAsk = 0; } else { G.newAsk = performance.now(); } lobby.show(); if (G.newAsk) lobby.ask('اضغط «لعبة جديدة» مرة ثانية للتأكيد.'); }, onReload: () => { menu.refresh(); lobby.show(); } });
   menu.onLobby = async () => { const my = ++opening; try { await audio.init(); audio.resume(); } catch { } if (my !== opening) return; if (!(game?.show instanceof LobbyStage)) await open({ attract: true, show: 'lobby', level: 'base', stage: Math.max(1, SAVE.stage()), hq: baseOpts().hq, people: SAVE.loop(data).people, char: 'layla' }, { over: 'المقر', name: 'صالة التجهيز', rule: 'اختر من يدخل، وبأي سلاح.' }); if (my === opening) lobby.show(game.show); };
-  menu.onResume = () => { input.lock(); game.paused = false; menu.hideAll(); };
+  // back to the fight. After Esc the browser refuses the mouse for about a second, so ask again until it is given,
+  // and keep the world still until then: nobody is shot while the mouse is not theirs
+  let back = 0;
+  const regain = (then) => {
+    const my = ++back, t0 = performance.now(), H = document.getElementById('ready'), free = () => game?.forced || input.touch || !input.c.requestPointerLock; menu.hideAll(); H.textContent = 'استعد…';
+    const end = () => { H.classList.add('hidden'); then(); }, step = () => {
+      if (my !== back || !game) { H.classList.add('hidden'); return; } if (input.locked || free()) return end(); const t = performance.now() - t0; if (t > 180) H.classList.remove('hidden');
+      if (t > 2600) { H.textContent = 'اضغط على الشاشة لتتابع'; if (!document.hidden) { input.onRegain = () => { input.onRegain = null; regain(then); }; } return; }
+      input.lock(); setTimeout(step, 170);
+    }; input.lock(); if (free()) end(); else setTimeout(step, 60);
+  };
+  menu.onResume = () => { if (game.net) { input.lock(); game.paused = false; menu.hideAll(); return; } regain(() => { game.paused = false; audio.hush?.(false); }); };
+  menu.onRetry = () => { const o = { ...game.o }, sp = game.sim.mission?.space?.id; audio.hush?.(false); if (sp && SAVE.DISTRICTS[o.level]) o.space = sp; menu.onPlay(o); };
+  menu.onHall = () => { audio.hush?.(false); menu.hideAll(); menu.onLobby(); }; menu.onLooks = () => { menu.hideAll(); document.body.classList.add('inmenu'); G.upShow?.(); };
+  // what the pause screen says about this place
+  menu.info = () => {
+    if (!game) return null; const o = game.o, sim = game.sim, M = sim.mission, P = sim.player(game.pid), d = SAVE.DISTRICTS[o.level], mm = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    const c = card(o) || {}, x = { place: d ? [`${d.n}: ${d.name}`, M?.space?.name].filter(Boolean).join('، ') : [c.over, c.name].filter(Boolean).join(': ') || 'ساحة التدريب', rule: d ? d.rule : (c.rule || 'جرّب واكسر').replace(/[«».]/g, ''), col: { d1: '#ff5a2e', d2: '#d9a441', d3: '#7fb6d8', d4: '#8fe0e8', d5: '#b48cff', base: '#7fe07a', scav: '#6f9be8', day: '#ffb95a', night: '#6f9be8' }[o.level], goal: M?.goal?.text || (o.level === 'scav' ? 'املأ حقيبتك، ثم عُد إلى باب السينما قبل الفجر.' : ''), hall: !game.net, stats: [] };
+    if (o.level !== 'base') { x.stats.push(['الوقت', mm(sim.time ?? sim.t ?? 0)], ['نسخ مكسورة', P?.kills || 0], ['سقطات', sim.stats.deaths]); if (P?.shards != null) x.stats.push(['شظايا معك', Math.round(P.shards)]); }
+    if (!game.net && o.level !== 'base') { x.retry = d ? 'أعد هذا المكان من بدايته' : 'أعد المحاولة من البداية'; x.risk = d ? 'ما كسرته في هذا الحيّ بعد آخر نهاية لن يُحفظ.' : o.level === 'scav' ? 'ما في الحقيبة الآن سيضيع.' : 'هذه المحاولة لن تُحسب.'; }
+    return x;
+  };
   menu.onDiff = (d) => { if (game && !game.net && !game.o.attract && !game.o.diff) { game.sim.opts.difficulty = d; game.sim.setMods(); } };
   menu.onQuit = () => { if (game.net) { game.net.leave(); G.coop.end(); return; } start({ attract: true, seed: 7 }); menu.title(); };
   // a finished district: stats card, then again or back to the menu
@@ -510,7 +541,7 @@ async function boot() {
   // the base: the screen picks a district, Nour's bench opens the tree, the door starts the night that waits
   const tree = G.tree = new Tree(document.getElementById('ui'), data, () => audio.play('ui_click', null, { vol: 0.4 }));
   const pauseFor = () => { game.paused = true; input.unlock?.(); document.exitPointerLock?.(); };
-  const resume = () => { menu.hideAll(); input.lock(); game.paused = false; };
+  const resume = () => regain(() => { game.paused = false; });
   tree.onClose = () => { if (tree.src !== SAVE && G.coop) { G.coop.show(' '); return; } if (game && !game.o.attract && !game.ended) resume(); else menu.title(); };
   tree.onBuy = () => audio.play('reward', null, { vol: 0.5 });
   // what the gates of the city show: districts open or broken, places that can be searched tonight
@@ -543,7 +574,7 @@ async function boot() {
   const mySave = { get: () => ({ loop: SAVE.loop(data), bank: SAVE.load().bank }), act: (a) => SAVE.gearAct(data, a) };
   G.loop.o.onGear = () => gearUI.show(mySave, () => { menu.refresh(); G.loop.show(); });
   // Tab at night: the bag. Alone, the world waits; with friends it does not
-  const bag = (on) => { const v = game?.scview; if (!v || on === !!G.bagOpen) return; G.bagOpen = on; if (on) { document.exitPointerLock?.(); if (!game.net) game.paused = true; v.bag(true, (k) => { if (game.net) game.net.send({ t: 'drop', k }); else { game.sim.scav.drop(game.sim.player(game.pid), k); v.drawBag(game.sim.player(game.pid)); } }); } else { v.bag(false); game.paused = false; input.lock(); } };
+  const bag = (on) => { const v = game?.scview; if (!v || on === !!G.bagOpen) return; G.bagOpen = on; if (on) { document.exitPointerLock?.(); if (!game.net) game.paused = true; v.bag(true, (k) => { if (game.net) game.net.send({ t: 'drop', k }); else { game.sim.scav.drop(game.sim.player(game.pid), k); v.drawBag(game.sim.player(game.pid)); } }); } else { v.bag(false); if (game.net) input.lock(); else resume(); } };
   addEventListener('keydown', (e) => { if (e.code === 'Tab' && game?.scview && !game.o.attract && !game.ended && (!game.paused || G.bagOpen)) { e.preventDefault(); if (!e.repeat) bag(!G.bagOpen); } else if (e.code === 'Escape' && G.bagOpen) { e.preventDefault(); bag(false); } });
   addEventListener('bagclose', () => bag(false));
   menu.onLoop = () => { menu.hideAll(); G.loop.show(); };
@@ -578,12 +609,19 @@ async function boot() {
   addEventListener('keydown', (e) => { if (['Space', 'Enter', 'Escape'].includes(e.code)) game?.skipCine(); });
   // F2: the visual-upgrades panel (each upgrade on/off to compare); the game holds still while it is open
   upPanel(() => { G.upOpen = true; if (game && !game.o.attract) game.paused = true; input.unlock?.(); document.exitPointerLock?.(); },
-    () => { G.upOpen = false; if (game && !game.o.attract && !game.ended) { menu.hideAll(); input.lock(); game.paused = false; } });
+    () => { G.upOpen = false; if (game?.o.show === 'lobby') lobby.show(); else if (game && !game.o.attract && !game.ended) { audio.hush?.(false); resume(); } });
+  G.upShow = () => dispatchEvent(new KeyboardEvent('keydown', { code: 'F2' }));
   G.up = { set: setUp, list: upList, u: UP, hdri: hdriInfo };
   // co-op: a match can start long after this player's last click, so the mouse may need one more
+  // Esc steps back one screen; on the pause screen it returns to the game (the first Esc, which frees the mouse, opened it)
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'Escape' || e.repeat || e.defaultPrevented) return; const seen = (id) => { const x = document.getElementById(id); return x && !x.classList.contains('hidden') && x.offsetParent !== null || x && getComputedStyle(x).display !== 'none' && !x.classList.contains('hidden'); };
+    if (G.upOpen || G.bagOpen) return; for (const [m, b] of [['m-keys', 'b-back2'], ['m-set', 'b-back'], ['m-gear', 'g-back'], ['m-creds', 'cr-back']]) if (seen(m)) { if (m === 'm-keys' && menu.asked) return; e.preventDefault(); document.getElementById(b).click(); return; }
+    if (seen('m-pause') && performance.now() - menu.pausedAt > 250) { e.preventDefault(); menu.click(); menu.onResume(); }
+  });
   input.onNoLock = () => { if (game?.net && !game.paused) G.coop.net('اضغط على الشاشة لتتحكم'); };
-  input.onCanvasClick = () => { if (game?.net && !game.paused && !game.ended) { G.coop.net(''); input.lock(); } };
-  input.onUnlock = () => { if (G.upOpen || G.bagOpen) return; if (game && !game.o.attract && !game.o.bot && !game.ended) { game.paused = true; menu.pause(); } };
+  input.onCanvasClick = () => { if (input.onRegain) { input.onRegain(); return; } if (game?.net && !game.paused && !game.ended) { G.coop.net(''); input.lock(); } };
+  input.onUnlock = () => { if (G.upOpen || G.bagOpen) return; if (game && !game.o.attract && !game.o.bot && !game.ended) { if (menu.m.pause.classList.contains('hidden') === false || document.body.classList.contains('inmenu')) return; back++; document.getElementById('ready').classList.add('hidden'); input.onRegain = null; game.paused = true; if (!game.net) audio.hush?.(true); menu.pause(); } };
   input.onPause = input.onUnlock;
   const touch = G.touch = new Touch(input, { force: qs.get('touch') === '1', playing: () => game && !game.o.attract && !game.ended && !G.upOpen && !G.bagOpen && !document.body.classList.contains('inmenu') && (!game.paused || (game.net && document.querySelector('#m-pause.hidden'))) && !game.forced, bag: () => game?.scview, act: { pause: () => input.onUnlock(), bag: () => bag(!G.bagOpen), cam: () => input.onCam() } });
   input.onTouchLock = () => touch.full(); addEventListener('blur', () => touch.clear()); document.addEventListener('visibilitychange', () => { if (document.hidden && touch.on && game && !game.paused) input.onUnlock(); }); (function tf() { touch.frame(); requestAnimationFrame(tf); })();

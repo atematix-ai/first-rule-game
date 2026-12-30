@@ -1,6 +1,7 @@
 // The night search on screen: the drawers, safes and crates (they open and stay open), tonight's job, the
 // dropped bags, the way home, and the search panel: time to dawn, the bag and its weight, what F would do here.
 // Bodies and doors are instanced per kind, so fifty containers cost about twenty draws.
+import { icon } from '../ui/icons.js';
 import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -118,9 +119,13 @@ export class ScavView {
   // the bag, opened with Tab: what is in it, its weight, and dropping things to make room
   bag(on, drop) { if (on === !!this.bagV) return; if (!on) { this.bagV.remove(); this.bagV = null; return; } this.dropF = drop; this.bagV = document.createElement('div'); this.bagV.className = 'bagv'; this.bagV.append(document.createElement('div')); document.getElementById('hudroot').append(this.bagV); this.bagK = ''; this.drawBag(this.sim.player(this.pid)); }
   drawBag(P) {
-    const D = this.sim.D, E = this.bagV.firstChild, mk = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; }; E.textContent = ''; if (!P) return; E.append(mk('h3', 'الحقيبة'), mk('small', `${(bagKg(D, P.bag || {}) + lootKg(D, P.loot || [])).toFixed(1)} من ${bagRoom(D, P)} كغ. ما ترميه يبقى على الأرض.`));
-    const row = (k, name, kg, id, col) => { const r = mk('div', null, 'row'); if (id) { const i = mk('img'); i.src = `./assets/ui/gear/${id}.webp`; i.alt = ''; r.append(i); } const b = mk('b', name); if (col) b.style.color = col; const x = mk('button', 'ارمِه'); x.onclick = () => this.dropF(k); r.append(b, mk('small', kg.toFixed(1) + ' كغ'), x); E.append(r); };
-    for (const t of P.loot || []) { const it = fromToken(D, t); row(t, gearName(D, t), kgOf(D, it), it.id, D.gear.rarity[rarOf(D, it)].color); } for (const [k, n] of Object.entries(P.bag || {})) if (n > 0) row(k, `${D.loot.items[k].name} ×${n}`, D.loot.items[k].kg * n); if (!E.querySelector('.row')) E.append(mk('p', 'لا شيء بعد.')); const x = mk('button', 'أغلق'); x.onclick = () => dispatchEvent(new Event('bagclose')); E.append(x);
+    const D = this.sim.D, E = this.bagV.firstChild, mk = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }; E.textContent = ''; if (!P) return;
+    const kg = bagKg(D, P.bag || {}) + lootKg(D, P.loot || []), room = bagRoom(D, P), H = mk('header'), W = mk('div', 'wt'), bar = mk('i'), G = mk('div', 'tiles'), u = mk('u'); u.style.width = Math.min(100, kg / room * 100) + '%'; bar.append(u); W.append(mk('b', '', kg.toFixed(1)), mk('span', '', `من ${room} كغ`), bar); W.classList.toggle('full', kg > room - 1);
+    const shut = mk('button', 'shut', 'أغلق'); shut.onclick = () => dispatchEvent(new Event('bagclose')); H.append(mk('h3', '', 'الحقيبة'), W, shut); E.append(H, G);
+    const tile = (k, name, w, use, art, col, n) => { const r = mk('div', 'tile'); if (col) r.style.setProperty('--r', col); r.append(art); if (n > 1) r.append(mk('em', '', n)); r.append(mk('b', '', name), mk('small', '', use || ''), mk('span', 'kg', w.toFixed(1) + ' كغ')); const x = mk('button', '', 'ارمِه'); x.setAttribute('aria-label', `ارمِ ${name}`); x.onclick = () => this.dropF(k); r.append(x); G.append(r); };
+    for (const t of P.loot || []) { const it = fromToken(D, t), q = D.gear.rarity[rarOf(D, it)], i = mk('img'); i.src = `./assets/ui/gear/${it.id}.webp`; i.alt = ''; tile(t, gearName(D, t), kgOf(D, it), q.name, i, q.color, 1); }
+    for (const [k, n] of Object.entries(P.bag || {})) if (n > 0) tile(k, D.loot.items[k].name, D.loot.items[k].kg * n, D.loot.items[k].use, icon(k), null, n);
+    if (!G.children.length) G.append(mk('p', 'none', 'الحقيبة فارغة. فتّش الأدراج والخزائن والصناديق في الأماكن المفتوحة.')); E.append(mk('footer', '', 'ما ترميه يبقى على الأرض، ويمكن لغيرك أن يأخذه.'));
   }
   dispose() { this.bagV?.remove(); this.g.scene.remove(this.root); this.root.traverse((o) => { o.geometry?.dispose?.(); }); this.el.remove(); }
 }

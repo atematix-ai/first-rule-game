@@ -405,3 +405,11 @@ export class Actors {
     B.hips.position.y += (0.95 + hipsY - B.hips.position.y) * Math.min(1, dt * 12);
   }
 }
+
+// one body on its own, not driven by the match: the fallen rulers and the crowd of the acted scenes
+export function figure(def, scale = 1) {
+  const t = def.id; GEO[t] ||= buildGeometry(t); MAT[t] ||= material(def);
+  const bones = BONES.map(([name, , o]) => { const b = new THREE.Bone(); b.name = name; b.position.set(...o); return b; }); BONES.forEach(([, p], i) => { if (p >= 0) bones[p].add(bones[i]); });
+  const mesh = new THREE.SkinnedMesh(GEO[t], MAT[t]); mesh.add(bones[0]); mesh.bind(new THREE.Skeleton(bones)); mesh.castShadow = true; mesh.frustumCulled = false; mesh.userData.u = new THREE.Vector4(0, 0, 1e4, 0); mesh.userData.u2 = new THREE.Vector4(0, 0, 0, 0);
+  const holder = new THREE.Group(); holder.add(mesh); holder.scale.setScalar(scale); return { holder, mesh, bones: Object.fromEntries(bones.map((b) => [b.name, b])), p: [0, 0, 0] };
+}

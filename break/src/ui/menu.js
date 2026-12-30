@@ -10,28 +10,33 @@ export class Menu {
   constructor(root, ctx) {
     this.ctx = ctx; this.root = root;
     root.insertAdjacentHTML('beforeend', `
-      <div class="menu" id="m-title">
-        <div class="logo"><div class="t">القاعدة الأولى</div><div class="s">اكسرها</div></div>
-        <div class="tag">النظام وضع قاعدة لكل حيّ. اقتل صاحبها، واسرقها، واستعملها سلاحًا.</div>
-        <div class="btns"><button id="b-d1" class="main">ابدأ — الحيّ الأول: السوق</button><button id="b-lobby">صالة التجهيز</button><button id="b-loop">الليل والنهار</button><button id="b-tree" class="hidden">شجرة التطوير</button><div class="dist" id="b-dist"></div><button id="b-coop">العب مع الأصدقاء</button><button id="b-play">ساحة التدريب</button><button id="b-set">الإعدادات</button><button id="b-keys">التحكم</button></div>
-        <div class="foot">الأحياء الخمسة وزعماؤها وثلاث نهايات، وحلقة الليل والنهار. التقدّم يُحفظ في هذا المتصفح.</div>
+      <div class="menu front" id="m-title">
+        <div class="logo"><div class="t">القاعدة الأولى</div><div class="s">اكسرها</div><div class="tag">النظام وضع قاعدة لكل حيّ. اقتل صاحبها، واسرقها، واستعملها سلاحًا.</div></div>
+        <div class="btns"><button id="b-lobby" class="main">ادخل القاعة</button><button id="b-d1"></button><button id="b-loop">الليل والنهار</button><button id="b-coop">العب مع الأصدقاء</button><button id="b-play">ساحة التدريب</button><button id="b-tree" class="hidden">شجرة التطوير</button><button id="b-set">الإعدادات</button><button id="b-keys">التحكم</button></div>
+        <div class="dist" id="b-dist"></div>
+        <div class="foot">التقدّم يُحفظ في هذا المتصفح.</div>
       </div>
-      <div class="menu hidden" id="m-pause"><div class="h">متوقف</div><div class="btns"><button id="b-resume" class="main">تابع</button><button id="b-set2">الإعدادات</button><button id="b-keys2">التحكم</button><button id="b-quit">القائمة</button></div></div>
-      <div class="menu hidden card" id="m-set"><div class="h">الإعدادات</div>
+      <div class="menu hidden pz" id="m-pause"><div class="pl"><div class="h">متوقف</div><div class="btns"><button id="b-resume" class="main">تابع</button><button id="b-retry">أعد هذا المكان من بدايته</button><button id="b-set2">الإعدادات</button><button id="b-keys2">التحكم</button><button id="b-up2">ترقيات الشكل</button><button id="b-hall">اخرج إلى القاعة</button><button id="b-quit">القائمة الرئيسية</button></div><p class="ask" role="status"></p></div>
+        <div class="info"><div class="wh"></div><q></q><div class="gl"></div><dl></dl></div></div>
+      <div class="menu hidden card" id="m-set"><div class="h">الإعدادات</div><div class="sets">
+        <fieldset><legend>الصورة</legend>
         <label>الجودة <select id="s-q"><option value="low">منخفضة (الأسرع)</option><option value="lite">خفيفة</option><option value="mid">متوسطة</option><option value="high">عالية</option></select> <small id="s-qn"></small></label>
-        <label>الصعوبة <select id="s-diff"><option value="easy">سهل</option><option value="normal">عادي</option><option value="hard">صعب</option></select> <small>للّعب الفردي. في الغرف يختارها المضيف.</small></label>
-        <label>حساسية الفأرة <input id="s-sens" type="range" min="0.2" max="3" step="0.05"></label>
         <label>مجال الرؤية <input id="s-fov" type="range" min="65" max="100" step="1"></label>
+        <label>الكاميرا <select id="s-cam"><option value="1">من عين اللاعب</option><option value="3">من خلف الكتف</option></select></label>
+        <label>اهتزاز الكاميرا <input id="s-shake" type="checkbox"></label></fieldset>
+        <fieldset><legend>الصوت</legend>
         <label>الصوت <input id="s-vol" type="range" min="0" max="1" step="0.05"></label>
         <label>الموسيقى <input id="s-mus" type="range" min="0" max="1" step="0.05"></label>
         <label>المؤثرات <input id="s-sfx" type="range" min="0" max="1" step="0.05"></label>
-        <label>حجم الحوار <select id="s-sub"><option value="1">عادي</option><option value="1.3">كبير</option><option value="1.6">أكبر</option></select></label>
-        <label>اهتزاز الكاميرا <input id="s-shake" type="checkbox"></label>
-        <label>اعكس الفأرة <input id="s-inv" type="checkbox"></label>
-        <label>الكاميرا <select id="s-cam"><option value="1">من عين اللاعب</option><option value="3">من خلف الكتف</option></select></label>
+        <label>حجم الحوار <select id="s-sub"><option value="1">عادي</option><option value="1.3">كبير</option><option value="1.6">أكبر</option></select></label></fieldset>
+        <fieldset><legend>اليد</legend>
+        <label>حساسية الفأرة <input id="s-sens" type="range" min="0.2" max="3" step="0.05"></label>
+        <label>اعكس الفأرة <input id="s-inv" type="checkbox"></label></fieldset>
+        <fieldset><legend>اللعب</legend>
+        <label>الصعوبة <select id="s-diff"><option value="easy">سهل</option><option value="normal">عادي</option><option value="hard">صعب</option></select> <small>للّعب الفردي. في الغرف يختارها المضيف.</small></label>
         <label>علامة فوق الأعداء <input id="s-mark" type="checkbox"></label>
-        <label>إرشادات البداية <input id="s-tut" type="checkbox"></label>
-        <div class="btns"><button id="b-back">رجوع</button></div></div>
+        <label>إرشادات البداية <input id="s-tut" type="checkbox"></label></fieldset>
+        </div><div class="btns"><button id="b-back">رجوع</button></div></div>
       <div class="menu hidden card" id="m-keys"><div class="h">التحكم</div>
         <table class="keys" id="k-tab"></table>
         <div class="note">يد التحكم مدعومة أيضًا. اضغط على مفتاح في الجدول لتغييره.<br>على الهاتف: النصف الأيسر للحركة، والأيمن للنظر، والأزرار على الشاشة للباقي. اضغط على اسم السلاح لتغييره، وعلى أيقونة القوة لاستعمالها.</div>
@@ -47,7 +52,9 @@ export class Menu {
     $('b-tree').onclick = () => { click(); this.onTree?.(); };
     this.click = click; this.refresh();
     $('b-resume').onclick = () => { click(); this.onResume?.(); };
-    $('b-quit').onclick = () => { click(); this.onQuit?.(); };
+    const sure = (id, f) => { const b = $(id), t = b.textContent; b.onclick = () => { click(); if (this.risk && this.askd !== id) { this.unask(); this.askd = id; this.unasked = () => { b.textContent = t; b.classList.remove('sure'); }; b.textContent = 'اضغط مرة أخرى للتأكيد'; b.classList.add('sure'); this.q('.ask').textContent = this.risk; return; } this.unask(); f(); }; };
+    this.sure = sure; sure('b-retry', () => this.onRetry?.()); sure('b-hall', () => this.onHall?.()); $('b-up2').onclick = () => { click(); this.onLooks?.(); };
+    $('b-quit').onclick = () => { click(); this.unask(); this.onQuit?.(); };
     const openSet = (from) => () => { click(); $('s-cam').value = TP.on ? '3' : '1'; this.back = from; this.only('set'); };
     const openKeys = (from) => () => { click(); this.back = from; this.only('keys'); };
     $('b-set').onclick = openSet('title'); $('b-set2').onclick = openSet('pause');
@@ -83,9 +90,9 @@ export class Menu {
   // the continue button and the row of districts (closed ones are shown, locked)
   refresh() {
     const s = SAVE.load(), nx = SAVE.next(s), D = SAVE.DISTRICTS[nx], started = Object.keys(s.done).length > 0;
-    this.cont = nx; const b = document.getElementById('b-d1'); b.textContent = `${started ? 'تابع' : 'ابدأ'} — ${D.n}: ${D.name}`;
-    if (SAVE.stage(s) >= 1 && !this.inBase) { this.cont = 'base'; const n = SAVE.pendingNight(s); b.textContent = `تابع — المقر: سينما النصر${n ? ' · الليلة ' + n + ' تنتظر' : ''}`; }
-    { const l = s.loop; document.getElementById('b-loop').textContent = l ? `الليل والنهار — ${l.phase === 'day' ? 'النهار' : 'الليلة'} ${l.day}` : 'الليل والنهار — ابحث ليلًا، ودافع نهارًا'; }
+    this.cont = nx; const b = document.getElementById('b-d1'); b.textContent = `${started ? 'تابع القصة' : 'ابدأ القصة'}: ${D.name}`;
+    if (SAVE.stage(s) >= 1 && !this.inBase) { this.cont = 'base'; const n = SAVE.pendingNight(s); b.textContent = `المقر: سينما النصر${n ? '، الليلة ' + n + ' تنتظر' : ''}`; }
+    { const l = s.loop; document.getElementById('b-loop').textContent = l ? `الليل والنهار: ${l.phase === 'day' ? 'النهار' : 'الليلة'} ${l.day}` : 'الليل والنهار'; }
     document.getElementById('b-tree').classList.toggle('hidden', SAVE.stage(s) < 1 && !s.bank);
     const row = document.getElementById('b-dist'); row.innerHTML = '';
     for (const id of SAVE.ORDER) {
@@ -98,8 +105,16 @@ export class Menu {
   }
   only(k) { if (this.asked) { this.asked(); this.keys(); } for (const [n, e] of Object.entries(this.m)) e.classList.toggle('hidden', n !== k); document.body.classList.add('inmenu'); }
   title() { this.only('title'); }
-  pause() { this.only('pause'); }
+  // the pause screen: where you are, the rule of the place, what to do next, and how it is going.
+  // x = { place, rule, col, goal, stats: [[name, value]], risk, retry, hall }
+  q(c) { return this.m.pause.querySelector(c); }
+  unask() { this.askd = null; this.unasked?.(); this.unasked = null; this.q('.ask').textContent = ''; }
+  pause(x = this.info?.()) {
+    this.pausedAt = performance.now(); this.unask(); this.only('pause'); if (!x) return; const P = this.m.pause; P.style.setProperty('--c', x.col || '#e0c890'); this.risk = x.risk || ''; this.q('.wh').textContent = x.place || ''; this.q('q').textContent = x.rule || ''; this.q('.gl').textContent = x.goal || ''; this.q('.gl').classList.toggle('hidden', !x.goal);
+    const L = this.q('dl'); L.textContent = ''; for (const [a, b] of x.stats || []) { const d = document.createElement('div'), t = document.createElement('dt'), v = document.createElement('dd'); t.textContent = a; v.textContent = b; d.append(t, v); L.append(d); }
+    document.getElementById('b-retry').classList.toggle('hidden', !x.retry); if (x.retry) document.getElementById('b-retry').textContent = x.retry; document.getElementById('b-hall').classList.toggle('hidden', !x.hall); this.sure('b-retry', () => this.onRetry?.());
+  }
   // a match with friends cannot be paused, only left
-  online(on) { this.m.pause.querySelector('.h').textContent = on ? 'المهمة مستمرة' : 'متوقف'; document.getElementById('b-quit').textContent = on ? 'غادر الغرفة' : 'القائمة'; }
+  online(on) { this.m.pause.querySelector('.h').textContent = on ? 'المهمة مستمرة' : 'متوقف'; document.getElementById('b-quit').textContent = on ? 'غادر الغرفة' : 'القائمة الرئيسية'; }
   hideAll() { for (const e of Object.values(this.m)) e.classList.add('hidden'); document.body.classList.remove('inmenu'); }
 }

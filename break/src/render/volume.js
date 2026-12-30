@@ -126,7 +126,7 @@ function pickLamps(gfx) {
   for (let k = 0; k < 4; k++) {
     const B = best[k], P = VOL.LP.array[k], C = VOL.LC.array[k];
     if (!B) { P.set(0, -1e4, 0, 1); C.set(0, 0, 0, 0); continue; }
-    P.set(B.p.x, B.p.y, B.p.z, B.l.distance || 30); C.set(B.l.color.r * B.l.intensity, B.l.color.g * B.l.intensity, B.l.color.b * B.l.intensity, 0);
+    P.set(B.p.x, B.p.y, B.p.z, B.l.distance || 30); { const I = B.l.intensity * (B.l.userData.air ?? 1); C.set(B.l.color.r * I, B.l.color.g * I, B.l.color.b * I, 0); }
   }
 }
 // a little more dust where there is a roof (by the space the camera is in; eased, so a doorway doesn't pop)

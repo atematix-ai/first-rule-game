@@ -40,14 +40,14 @@ function render() {
 }
 export function upPanel(onOpen, onClose) {
   el = document.createElement('div'); el.className = 'uppanel'; el.dir = 'ltr';
-  el.innerHTML = `<div class="uh">Visual upgrades <small>F2 to close · compare on/off</small></div><div class="ul"></div>
-    <div class="ub"><button data-a="all1">All on</button><button data-a="all0">All off</button></div>`;
+  el.innerHTML = `<div class="uh" dir="rtl">ترقيات الشكل <small>شغّل كل ترقية أو أطفئها وقارن. F2 للإغلاق.</small></div><div class="ul"></div>
+    <div class="ub"><button data-a="all1">الكل يعمل</button><button data-a="all0">الكل مغلق</button><button data-a="shut">إغلاق</button></div>`;
   el.style.cssText = 'position:fixed;top:16px;left:16px;z-index:50;background:#0b0d12ee;color:#eee;font:13px/1.4 system-ui,sans-serif;padding:12px 14px;border-radius:10px;min-width:260px;display:none;box-shadow:0 6px 24px #0008';
   const css = document.createElement('style');
   css.textContent = '.uppanel .uh{font-weight:600;margin-bottom:8px}.uppanel .uh small{display:block;font-weight:400;opacity:.6}.uppanel label{display:block;padding:4px 0;cursor:pointer}.uppanel label small{display:block;opacity:.55;margin-left:22px}.uppanel button{margin:8px 6px 0 0;background:#222833;color:#eee;border:1px solid #3a4250;border-radius:6px;padding:4px 10px;cursor:pointer}';
   document.head.appendChild(css); document.body.appendChild(el);
   el.addEventListener('change', (e) => { const id = e.target.dataset?.id; if (id) setUp(id, e.target.checked); });
-  el.addEventListener('click', (e) => { const a = e.target.dataset?.a; if (a) for (const x of LIST) setUp(x.id, a === 'all1'); });
+  el.addEventListener('click', (e) => { const a = e.target.dataset?.a; if (a === 'shut') { dispatchEvent(new KeyboardEvent('keydown', { code: 'F2' })); return; } if (a) for (const x of LIST) setUp(x.id, a === 'all1'); });
   addEventListener('keydown', (e) => {
     if (e.code !== 'F2') return; e.preventDefault();
     const open = el.style.display === 'none'; el.style.display = open ? '' : 'none'; render();

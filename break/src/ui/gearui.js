@@ -6,6 +6,7 @@ import { gearName } from './loopui.js';
 import { placeOf } from '../core/daynight.js';
 import { MAXLV, cheaper, costOf, lv } from '../core/hq.js';
 import { act, defOf, kgOf, nameOf, priceOf, rarOf, sellOf, stockFor, gunStats, WEAR, worn } from '../core/gear.js';
+import { icon } from './icons.js';
 const mk = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const SLOTS = [['k', 'مسدّسك'], ['a', 'السلاح الأول'], ['b', 'السلاح الثاني'], ['c', 'السلاح الثالث'], ['m', 'سلاح اليد'], ['vest', 'السترة'], ['pack', 'الحقيبة']];
 const WHY = { nofit: 'لا مكان لها هنا.', full: 'المخزن ممتلئ. بع شيئًا أو فكّكه أولًا.', poor: 'ينقصك ما يلزم.', sold: 'بيعت هذه القطعة.', noslot: 'لا تركب هنا.', max: 'وصلت إلى أعلى مستوى.', gone: 'لم تعد هذه القطعة موجودة.', bad: 'تعذّر تنفيذ ذلك.', inmatch: 'لا يمكن تغيير العتاد أثناء المهمة.' };
@@ -20,7 +21,7 @@ export function statsOf(D, it) {
 export class GearUI {
   constructor(root, data, o) {
     this.D = data; this.o = o; this.tab = 'store'; const e = this.e = mk('div', 'menu hidden card gear'); e.id = 'm-gear'; root.append(e);
-    e.innerHTML = '<div class="gh"><div class="h">المخزن</div><div class="tabs" role="tablist"></div><div class="purse"></div></div><div class="gb"><div class="wearp"></div><div class="mid"></div><aside class="det"></aside></div><div class="gm" role="status"></div><div class="btns row"><button class="main" id="g-back">رجوع</button></div>';
+    e.innerHTML = '<div class="gh"><button id="g-back">رجوع</button><div class="tabs" role="tablist"></div><div class="purse"></div></div><div class="gb"><div class="wearp"></div><div class="mid"></div><aside class="det"></aside></div><div class="gm" role="status"></div>';
     for (const [id, n] of [['store', 'العتاد'], ['shop', 'التاجر'], ['work', 'الورشة'], ['hq', 'المقر'], ['tale', 'الحكايات']]) { const b = mk('button', 'tab', n); b.setAttribute('role', 'tab'); b.onclick = () => { o.click(); this.tab = id; this.sel = this.selS = null; this.draw(); }; b.dataset.id = id; this.q('.tabs').append(b); }
     this.q('#g-back').onclick = () => { o.click(); this.hide(); this.onBack?.(); };
     addEventListener('pointermove', (ev) => this.dragMove(ev)); addEventListener('pointerup', (ev) => this.dragEnd(ev)); addEventListener('pointercancel', () => this.dragStop());
@@ -36,7 +37,7 @@ export class GearUI {
   pick(it, shop = null) { this.sel = it.u ?? null; this.selS = shop; this.draw(); }
   draw() {
     if (!this.open) return; const D = this.D, { loop: L, bank } = this.L = this.src.get(); for (const b of this.q('.tabs').children) b.setAttribute('aria-selected', b.dataset.id === this.tab);
-    const P = this.q('.purse'); P.textContent = ''; P.append(mk('b', '', `${bank} ◆`)); for (const k in D.gear.goods) P.append(mk('span', '', `${D.loot.items[k].name} ${L.stash[k] || 0}`));
+    const P = this.q('.purse'); P.textContent = ''; P.append(mk('b', '', `${bank} ◆`)); for (const k in D.gear.goods) { const s = mk('span', L.stash[k] ? '' : 'nil'); s.title = D.loot.items[k].name; s.setAttribute('aria-label', `${D.loot.items[k].name} ${L.stash[k] || 0}`); s.append(icon(k), mk('b', '', L.stash[k] || 0)); P.append(s); }
     const W = this.q('.wearp'); W.textContent = ''; for (const [s, n] of SLOTS) { const it = worn(L, s), d = mk('div', 'ws' + (it && it.u === this.sel ? ' sel' : '')); d.dataset.s = s; d.append(mk('small', '', n)); if (it) { const b = this.itemEl(it, 'w'); b.onclick = () => this.pick(it); this.dragOn(b, it); d.append(b); } else d.append(mk('i', '', 'فارغ')); W.append(d); }
     const M = this.q('.mid'); M.textContent = ''; this[this.tab](M, L, bank); this.detail(L, bank);
   }
@@ -49,12 +50,12 @@ export class GearUI {
   // ---- tab 2: the merchant
   shop(M, L, bank) {
     const D = this.D, got = L.shop.day === L.day ? L.shop.got : [], S = stockFor(D, L.day, lv(L, 'stall')), g = mk('div', 'shelf'); M.append(mk('small', 'hint', `بضاعة ${L.phase === 'night' ? 'الليلة' : 'النهار'} ${L.day}. تتغيّر كل يوم. اختر قطعة من مخزنك لتبيعها.`));
-    for (const o of S) { const b = o.it ? this.itemEl(o.it, 'sh') : mk('button', 'gi sh good'); if (!o.it) b.append(mk('u', '', `${o.n}×`)); b.append(mk('span', '', o.it ? nameOf(D, o.it) : D.loot.items[o.good].name), mk('b', bank < o.price ? 'no' : '', got.includes(o.i) ? 'بيعت' : `${o.price} ◆`)); b.disabled = got.includes(o.i); if (this.selS?.i === o.i) b.classList.add('sel'); b.onclick = () => (o.it ? this.pick(o.it, o) : this.do({ op: 'buy', i: o.i })); g.append(b); }
+    for (const o of S) { const b = o.it ? this.itemEl(o.it, 'sh') : mk('button', 'gi sh good'); if (!o.it) b.append(icon(o.good), mk('u', '', `${o.n}`)); b.append(mk('span', '', o.it ? nameOf(D, o.it) : D.loot.items[o.good].name), mk('b', bank < o.price ? 'no' : '', got.includes(o.i) ? 'بيعت' : `${o.price} ◆`)); b.disabled = got.includes(o.i); if (this.selS?.i === o.i) b.classList.add('sel'); b.onclick = () => (o.it ? this.pick(o.it, o) : this.do({ op: 'buy', i: o.i })); g.append(b); }
     M.append(g); const f = mk('div', 'sellg'); f.append(mk('small', '', 'بع من المواد:')); for (const k in D.gear.goods) { const n = L.stash[k] || 0, c = Math.min(5, n), b = mk('button', '', `${D.loot.items[k].name} ×${c || 5} = ${Math.max(c >= 3 ? 1 : 0, Math.floor(D.gear.goods[k] * (c || 5) * D.gear.sell))} ◆`); b.disabled = !n; b.onclick = () => this.do({ op: 'sell', good: k, n: c }); f.append(b); } M.append(f, mk('small', 'hint', 'عتادك:')); this.store(M, L);
   }
   // ---- tab 3: the workshop
   work(M, L, bank) {
-    const D = this.D, g = mk('div', 'recs'); for (const R0 of D.gear.recipes) { const R = { ...R0, need: cheaper(D, L, R0.need) }, id = R.mod || R.vest || R.pack, b = mk('button', 'rec'), ok = Object.entries(R.need).every(([k, n]) => (L.stash[k] || 0) >= n); if (id) { const i = mk('img'); i.src = picOf({ id }); i.alt = ''; b.append(i); } b.append(mk('b', '', R.name), mk('small', '', need(D, R.need))); b.disabled = !ok; b.onclick = () => this.do({ op: 'craft', id: R.id }); g.append(b); }
+    const D = this.D, g = mk('div', 'recs'); for (const R0 of D.gear.recipes) { const R = { ...R0, need: cheaper(D, L, R0.need) }, id = R.mod || R.vest || R.pack, b = mk('button', 'rec'), ok = Object.entries(R.need).every(([k, n]) => (L.stash[k] || 0) >= n); if (id) { const i = mk('img'); i.src = picOf({ id }); i.alt = ''; b.append(i); } else b.append(icon(R.good || Object.keys(R.give || R.out || {})[0] || 'parts')); b.append(mk('b', '', R.name), mk('small', '', need(D, R.need))); b.disabled = !ok; b.onclick = () => this.do({ op: 'craft', id: R.id }); g.append(b); }
     M.append(mk('small', 'hint', 'اصنع من المواد التي جمعتها، أو اختر قطعة لترقيتها وتركيب ملحقاتها.'), g); this.store(M, L);
   }
   // ---- tab 5: the stories people ask for, and the notes found so far

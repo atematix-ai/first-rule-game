@@ -22,6 +22,9 @@ import { DECO5 } from './decos5.js';
 import { DECO6 } from './decos6.js';
 import { DECO7 } from './decos7.js';
 import { DECO8 } from './decos8.js';
+import { buildWalls, dressed, swapWall, wallsTick } from './facades.js';
+import { sea as seaWaves, cityGround } from './waters.js';
+import { dressDoors, swings, swing } from './doors.js';
 import { volumeLook, volumeTick } from './volume.js';
 Object.assign(DECO, DECO2, DECO3, DECO4, DECO5, DECO6, DECO7, DECO8);
 // meshes that belong to one upgrade switch: shown or hidden with it
@@ -99,7 +102,7 @@ export class WorldView {
     const groups = {};
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     const PL = ['#c9b48f', '#b9c2b8', '#c7a79a', '#d8d2c4', '#8fa3b3', '#c99a6a'].map((c) => new THREE.Color(c));
-    this.groupBoxes = {};
+    this.groupBoxes = {}; const walls = [], swap = {};
     for (const b of this.sim.level.parts) {
       if (b.visualOnly) continue;
       if (b.sign) { (this.groupBoxes[b.grp] ||= []).push(b); continue; }
@@ -117,6 +120,8 @@ export class WorldView {
       for (const a of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(a)) geo.deleteAttribute(a);
       q.setFromAxisAngle(up, b.yaw || 0); m4.compose(new THREE.Vector3(b.x, b.y, b.z), q, new THREE.Vector3(1, 1, 1));
       geo.applyMatrix4(m4); this.tint(geo, b, PL);
+      // upgrade 39: the same wall twice, with drawn windows (as before) and plain, with built ones
+      const D = dressed(b, this.sim.level); if (D) { walls.push({ b, d: D }); if (D.mat !== k) { (swap[k + '|0'] ||= []).push(geo); (swap[D.mat + '|1'] ||= []).push(geo.clone()); continue; } }
       (groups[k] ||= []).push(geo);
       if (b.mat === 'container') this.containerTrim(b);
     }
@@ -124,6 +129,8 @@ export class WorldView {
       const mesh = new THREE.Mesh(mergeGeometries(list), mat(k));
       mesh.castShadow = k !== 'asphalt'; mesh.receiveShadow = true; this.root.add(mesh);
     }
+    buildWalls(this, walls);
+    for (const [key, list] of Object.entries(swap)) { const [k, n] = key.split('|'), mesh = new THREE.Mesh(mergeGeometries(list), mat(k)); mesh.castShadow = mesh.receiveShadow = true; this.root.add(mesh); swapWall(mesh, n === '1'); }
   }
   tint(geo, b, PL) {
     const sh = b.shade ?? (Math.abs(Math.sin(b.x * 12.9 + b.z * 78.2) * 43758) % 1);
@@ -191,6 +198,7 @@ export class WorldView {
       obj.visible = !parts.every((p) => p.off); this.root.add(obj);
       this.groups[name] = { obj, pivot: pivot.clone(), size: box.getSize(new THREE.Vector3()), fire: parts.some((p) => p.m === 'fire') };
     }
+    dressDoors(this); // upgrade 40
     if (this.clockFace) this.buildClockHands(this.clockFace);
   }
   buildClockHands(d) {
@@ -208,7 +216,7 @@ export class WorldView {
     const o = G.obj, rnd = (a) => (Math.random() - 0.5) * a;
     if (act === 'appear') { o.visible = true; G.anim = { kind: 'appear', t: 0 }; }
     else if (act === 'remove') o.visible = false;
-    else if (act === 'open') G.anim = G.fire ? { kind: 'douse', t: 0 } : { kind: 'open', t: 0 };
+    else if (act === 'open') G.anim = G.fire ? { kind: 'douse', t: 0 } : { kind: swings(G) ? 'swing' : 'open', t: 0 };
     else if (act === 'fall') {
       const fl = this.sim.world.floorAt(G.pivot.x, G.pivot.z, 0.5, G.pivot.y - 0.2) ?? G.pivot.y - 12;
       const topple = G.size.y > Math.max(G.size.x, G.size.z) * 0.8;
@@ -226,6 +234,7 @@ export class WorldView {
       const G = this.anims[i], A = G.anim, o = G.obj; if (!A) { this.anims.splice(i, 1); continue; } A.t += dt; let done = false;
       if (A.kind === 'appear') { const k = Math.min(1, A.t / 0.35); o.position.y = G.pivot.y - (1 - k) * 1.5; done = k >= 1; }
       else if (A.kind === 'open') { const k = Math.min(1, A.t / 1.4); o.position.y = G.pivot.y + (k * k * (3 - 2 * k)) * (G.size.y + 0.4); if (k >= 1) { o.visible = false; done = true; } }
+      else if (A.kind === 'swing') done = swing(G, A.t);
       else if (A.kind === 'douse') { const k = Math.min(1, A.t / 0.8); o.scale.set(1, Math.max(0.001, 1 - k), 1); if (k >= 1) { o.visible = false; done = true; } }
       else if (A.kind === 'fall') {
         const k = Math.min(1, A.t / (A.topple ? 1.1 : 0.9));
@@ -296,7 +305,7 @@ export class WorldView {
         geo.applyMatrix4(m4); list.push(geo);
       }
     } else if (bd === 'sea') { // floating port: far skyline low on the horizon, the sea far below
-      { const g = new THREE.PlaneGeometry(3000, 3000, 1, 1); g.rotateX(-Math.PI / 2); const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set([0.08, 0.2, 0.26], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); const sea = new THREE.Mesh(g, mat('water')); sea.position.set(cx, this.look.seaY ?? -40, cz); this.root.add(sea); }
+      { const g = new THREE.PlaneGeometry(3000, 3000, 1, 1); g.rotateX(-Math.PI / 2); const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set([0.08, 0.2, 0.26], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); const sea = new THREE.Mesh(g, mat('water')); sea.position.set(cx, this.look.seaY ?? -40, cz); this.root.add(sea); seaWaves(sea); }
       for (let i = 0; i < 60; i++) {
         const a = rng.range(Math.PI * 0.9, Math.PI * 2.1), r = rng.range(260, 330), w = rng.range(10, 22), h = rng.range(8, 40);
         const geo = new THREE.BoxGeometry(w, h, w); geo.translate(cx + Math.cos(a) * r, -30 + h / 2, cz + Math.sin(a) * r); list.push(geo);
@@ -308,6 +317,7 @@ export class WorldView {
       const geo = new THREE.BoxGeometry(w, h, d); geo.translate(cx + Math.cos(a) * r, h / 2 - 1, cz + Math.sin(a) * r);
       list.push(geo);
     }
+    if (bd === 'ring') cityGround(this.root, this.sim.level, cx, cz);
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 });
     const own = bd === 'folded' && upOn('corelook') ? { p: attribute('lp', 'vec3'), n: attribute('ln', 'vec3') } : {};
     if (FAST.on) { const F = fastWindows(vec3(0.16, 0.15, 0.15), { glow: this.night ? 2 : 0.5, ...own }); m.userData.fast = F; }
@@ -373,7 +383,7 @@ export class WorldView {
     this.cityMesh.position.set(-c[0], -c[1], -c[2]); piv.add(this.cityMesh); this.flipT = 0;
   }
   update(dt, t, cam) {
-    volumeTick(this.sim, cam, dt); // upgrade 10: thicker dust under a roof
+    wallsTick(cam, this.g.qName || this.g.q?.name); volumeTick(this.sim, cam, dt); // upgrade 10: thicker dust under a roof
     this.stepAnims(dt);
     if (this.flipPiv && this.flipT < 1) { this.flipT = Math.min(1, this.flipT + dt / 2.6); const k = this.flipT * this.flipT * (3 - 2 * this.flipT); this.flipPiv.rotation.z = k * Math.PI; }
     if (this.skyTint && this.tintTo) { const c = this.skyTint.value, k = Math.min(1, dt * 1.5); c.r += (this.tintTo[0] - c.r) * k; c.g += (this.tintTo[1] - c.g) * k; c.b += (this.tintTo[2] - c.b) * k; }

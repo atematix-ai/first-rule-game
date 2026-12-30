@@ -9,6 +9,7 @@ import { gunModel } from './view.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BONES, BI, bindPos } from './actors.js';
 import { defineUp, upOn } from './upgrades.js';
+import { liveMove, liveTrunk } from './livemove.js';
 import { U_NORMALS, procBumpOn, lod } from './mats.js';
 import { lod as swap } from './lite.js';
 import { addSSS, U_SSS, SKIN, edgeThin } from './sss.js';
@@ -30,6 +31,7 @@ export const LOOK = {
   warden: { model: 'salim', skin: '#b08a6c', jacket: ['#3c3630', 0.85, 0, 0.4], accent: '#ffb02e', hair: '#1c1612', pants: '#2a2622', shoes: '#141414', wear: 'heavy', scale: 1.07, build: 1.16 },
   medic: { model: 'nour', skin: '#c89c80', jacket: ['#4a5054', 0.8, 0, 0.5], accent: '#7fe07a', hair: '#2a1c12', pants: '#33383c', shoes: '#1a1a1c', scarf: '#d8dcd8', wear: 'medic', scale: 0.97 },
   nurse: { model: 'nour', skin: '#a87854', jacket: ['#c8d0cc', 0.8, 0, 0.5], accent: '#c0392b', hair: '#1c1410', pants: '#5a6a70', scarf: '#5a7a86', scale: 0.96 },
+  nour0: { model: 'nour', bare: 'scarf', iris: '#5a5a2e', skin: '#c89a7a', jacket: ['#3a5a6a', 0.8, 0, 0.5], accent: '#7fd8ff', hair: '#3a2416', pants: '#3a5a6a', pants4: '#2c3440', scarf: '#d8d0b8', scale: 0.97 }, // without her scarf (one scene)
   trader: { model: 'abu', skin: '#8a5e44', jacket: ['#5a2a30', 0.85, 0, 0.7], accent: '#d4a017', hair: '#4a443c', pants: '#3a3026', scale: 0.98, build: 1.1 },
   smith: { model: 'salim', skin: '#7a4e36', jacket: ['#4a4038', 0.85, 0, 0.4], accent: '#ff7a2a', hair: '#8a857c', pants: '#2c2a28', scale: 1.02, build: 1.15 },
   surv0: { model: 'layla', skin: '#b88a6a', jacket: ['#6a4a5a', 0.85, 0, 0.6], accent: '#c8a0b0', hair: '#1a1210', pants: '#3a3640', scale: 0.96 },
@@ -55,7 +57,7 @@ defineUp('human3', '30 · الناس: وجوه وملابس', { desc: 'وجوه 
 // Version 4 (switch "realhuman"): real human anatomy. Eleven people built from the free MakeHuman body, each with their own
 // bones, face, skin, hair and clothes (tools/people/build.py -> assets/people). Files load when a person first appears.
 defineUp('realhuman', '31 · أشخاص حقيقيون', { desc: 'أجسام ووجوه بشرية كاملة: بشرة وعيون وشعر وملابس مصوّرة، وعتاد للحرّاس على مقاس الجسم' });
-const REALS = ['layla', 'salim', 'nour', 'yassin', 'abu', 'adam', 'manA', 'manB', 'womanC', 'womanD', 'manE'], CASTING = { guardA: 'manA', guardB: 'manB', guardC: 'womanC', warden: 'manA', medic: 'womanC', nurse: 'womanD', trader: 'manE', smith: 'manE', surv0: 'layla', surv1: 'abu', surv2: 'yassin', surv3: 'womanD', surv4: 'salim', surv5: 'layla', adam: 'adam' };
+const REALS = ['layla', 'salim', 'nour', 'yassin', 'abu', 'adam', 'manA', 'manB', 'womanC', 'womanD', 'manE'], CASTING = { guardA: 'manA', guardB: 'manB', guardC: 'womanC', warden: 'manA', medic: 'womanC', nour0: 'nour', nurse: 'womanD', trader: 'manE', smith: 'manE', surv0: 'layla', surv1: 'abu', surv2: 'yassin', surv3: 'womanD', surv4: 'salim', surv5: 'layla', adam: 'adam' };
 // Upgrade 32 (switch "newfaces"): the leader and Salim with other, European faces, hair and eyes. Residents who shared
 // their old faces keep them.
 defineUp('newfaces', '32 · ملامح ليلى وسليم', { desc: 'وجهان جديدان بملامح أجنبية: بشرة فاتحة وعيون ملوّنة وشعر أشقر وبنيّ' });
@@ -64,11 +66,15 @@ const FACES = { layla: ['layla2', { skin: '#d8ac90', hair: '#a8895e' }], salim: 
 defineUp('resfaces', '36 · وجوه السكان', { desc: 'خمسة سكان بوجوههم هم، بدل وجوه الأبطال. يظهر عند دخول المقرّ' });
 const RES = { surv0: ['resA', '#c79a7c'], surv1: ['resB', '#cfa58c'], surv2: ['resC', '#6a4630'], surv4: ['resD', '#c08e6c'], surv5: ['resE', '#8a6046'] };
 const REAL = {}; let LOWQ = false, realFail = false, oldAsk = null;
-const realOf = (who) => { const b = who.split('+')[0]; if (face2(who)) return FACES[b][0]; if (RES[b] && upOn('resfaces')) return RES[b][0]; return CASTING[b] || (REALS.includes(b) ? b : 'layla'); };
+defineUp('guardgear', '38 · عتاد الحرّاس', { desc: 'خوذة بسكك جانبية وسمّاعة وميكروفون، وسترة بأشرطة ومخازن وحزام وقراب وواقيات. يظهر عند دخول المكان' });
+const GEAR2 = ['manA', 'manB', 'womanC'], gearOf = (m) => (GEAR2.includes(m) && upOn('guardgear') ? m + '2' : m);
+const realOf = (who) => { const b = who.split('+')[0]; if (face2(who)) return FACES[b][0]; if (RES[b] && upOn('resfaces')) return RES[b][0]; return CASTING[b] ? gearOf(CASTING[b]) : (REALS.includes(b) ? b : 'layla'); };
+export const loadWho = (list) => (upOn('people') && upOn('realhuman') ? Promise.all(list.map((w) => loadReal(realOf(w)))) : Promise.resolve()); // so nobody walks into a scene late
 export function loadReal(m) {
+  const pic = GEAR2.includes(m.slice(0, -1)) ? m.slice(0, -1) : m; // the fuller gear is on the same pictures
   return (REAL[m] ||= { ask: (async () => {
     const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'), L = new THREE.TextureLoader();
-    const tex = async (k) => { const t = await L.loadAsync(`assets/people/${LOWQ ? 's/' : ''}${m}_${k}.webp`); t.flipY = false; t.anisotropy = LOWQ ? 2 : 4; if (k === 'col') t.colorSpace = THREE.SRGBColorSpace; return t; };
+    const tex = async (k) => { const t = await L.loadAsync(`assets/people/${LOWQ ? 's/' : ''}${pic}_${k}.webp`); t.flipY = false; t.anisotropy = LOWQ ? 2 : 4; if (k === 'col') t.colorSpace = THREE.SRGBColorSpace; return t; };
     const [G, col, nrm, orm] = await Promise.all([new GLTFLoader().loadAsync(`assets/people/${m}.glb`), tex('col'), tex('nrm'), tex('orm')]);
     let mesh; G.scene.traverse((o) => { if (o.isSkinnedMesh) mesh = o; });
     Object.assign(REAL[m], { geo: mesh.geometry, bones: mesh.skeleton.bones.map((b) => [b.name, b.parent?.isBone ? b.parent.name : null, b.position.toArray()]), x: G.parser.json.extras, T: { col, nrm, orm }, ready: true });
@@ -85,7 +91,7 @@ async function loadParts(url, extra) {
 const FACE = ['jaw', 'lid', 'eyeR', 'eyeL'];
 export async function loadPeople(url, low = false) { LOWQ = low; if (!upOn('people') || !upOn('realhuman')) return loadOld();
   // armed Guardians must never be missing from the picture, so their files are in before anything starts; the others follow
-  await Promise.all([realOf('layla'), 'manA', 'manB', 'womanC'].map(loadReal)); (async () => { for (const m of [realOf('salim'), 'nour', 'yassin']) await loadReal(m); })(); return true;
+  await Promise.all([realOf('layla'), gearOf('manA'), gearOf('manB'), gearOf('womanC')].map(loadReal)); (async () => { for (const m of [realOf('salim'), 'nour', 'yassin']) await loadReal(m); })(); return true;
 }
 const loadOld = () => (oldAsk ||= loadOlder('assets/models/human.glb', LOWQ)); // versions 1 to 3, only when a switch asks for them
 async function loadOlder(url, low) {
@@ -222,13 +228,14 @@ function dyed(who) {
 }
 function realGeo(who) {
   const L = { ...(LOOK[who] || LOOK.layla), ...(face2(who)?.[1]), ...(LOOK[who]?.dye) }, R = REAL[realOf(who)], src = R.geo, n = src.attributes.position.count, S = R.x.slots, sc = src.attributes.color, g = new THREE.BufferGeometry(), F = Float32Array;
-  const lin = (h) => { C.set(h).convertSRGBToLinear(); return [C.r, C.g, C.b]; }, two = (h) => lin(h).map((v) => v * 2), sk = lin(L.skin || BASE.skin[0]).map((v, i) => 1 + (Math.min(2, v / R.x.skin[i]) - 1) * 0.85), W = { jacket: L.jacket[0], pants: L.pants4 || L.pants, shoes: L.shoes, hair: L.hair, beard: L.hair, scarf: L.scarf, accent: L.accent, medx: '#c0392b', med: '#c8ccc8', kit: L.kit };
+  const g2 = L.wear && /^(manA|manB|womanC)2$/.test(realOf(who)), KIT = g2 && { heavy: ['#6e5f4a', '#1b1b1c', '#46403a'], medic: ['#8f9790', '#24292c', '#55606a'], guard: ['#7d7760', '#1c2023', '#434d59'] }[L.wear] || null; if (KIT && !L.dye) L.jacket = [KIT[2], ...L.jacket.slice(1)];
+  const lin = (h) => { C.set(h).convertSRGBToLinear(); return [C.r, C.g, C.b]; }, two = (h) => lin(h).map((v) => v * 2), sk = lin(L.skin || BASE.skin[0]).map((v, i) => 1 + (Math.min(2, v / R.x.skin[i]) - 1) * 0.85), W = { jacket: L.jacket[0], pants: L.pants4 || L.pants, shoes: L.shoes, hair: L.hair, beard: L.hair, scarf: L.scarf, accent: L.accent, medx: '#c0392b', med: '#c8ccc8', kit: KIT?.[0] || L.kit, kit2: KIT?.[1], visor: KIT && '#a8481a' };
   const K = S.map((s) => ({ t: s === 'skin' ? sk : s === 'eye' ? [1, 1, 1] : s === 'plain' ? [0.7, 0.7, 0.7] : two(W[s] || (BASE[s] || BASE.shirt)[0]), m: s === 'skin' ? [0.52, 0, 0, 1] : s === 'eye' ? [0.1, 0, 0, 0] : s === 'jacket' ? [L.jacket[1], 0, L.jacket[3] * 0.5, 0] : s === 'visor' ? [0.08, 0.3, 0, 0] : s === 'beard' || s === 'hair' ? [0.6, 0, 0.1, 0] : s === 'kit2' || s === 'kit' ? [0.75, 0, 0.1, 0] : [(BASE[s] || BASE.shirt)[1], 0, (BASE[s] || BASE.shirt)[3] * 0.4, 0] }));
   const col = new F(n * 4), mat = new F(n * 4), slot = new Uint8Array(n); for (let i = 0; i < n; i++) { const k = K[(slot[i] = Math.round(sc.getY(i) * 255 / 16))]; col.set(k.t, i * 4); col[i * 4 + 3] = sc.getX(i); mat.set(k.m, i * 4); }
   const plain = (a, s) => { const o = new F(n * s); for (let i = 0; i < n; i++) for (let k = 0; k < s; k++) o[i * s + k] = a.getComponent(i, k); return new THREE.BufferAttribute(o, s); };
   g.setAttribute('position', src.attributes.position); g.setAttribute('normal', plain(src.attributes.normal, 3)); g.setAttribute('uv', plain(src.attributes.uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.setAttribute('mat', new THREE.BufferAttribute(mat, 4));
   const si = new Uint16Array(n * 4); for (let i = 0; i < n * 4; i++) si[i] = src.attributes.skinIndex.array[i]; g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', plain(src.attributes.skinWeight, 4));
-  const aid = [S.indexOf('med'), S.indexOf('medx')], ix = src.index.array; g.setIndex(L.wear === 'medic' ? [...ix] : [...ix].filter((_, i) => !aid.includes(slot[ix[i - i % 3]]))); g.userData.uvkey = true; return g;
+  const aid = [S.indexOf('med'), S.indexOf('medx')], ix = src.index.array; g.setIndex(L.wear === 'medic' ? [...ix] : [...ix].filter((_, i) => { const s = slot[ix[i - i % 3]]; return !aid.includes(s) && !(L.bare && S[s] === L.bare); })); g.userData.uvkey = true; return g;
 }
 const MAT = {};
 function peopleMat(v = ver() === 3 ? 3 : 2, R = null) {
@@ -301,7 +308,7 @@ export class People {
     let pitch = o.aim || 0; if (o.at3) { const d = Math.hypot(o.at3[0] - A.pos.x, o.at3[2] - A.pos.z); pitch = Math.atan2(o.at3[1] + 1.1 - (A.pos.y + 1.4), Math.max(1, d)); }
     A.rdy = (A.rdy ?? 0) + ((o.ready || melee ? 1 : 0) - (A.rdy ?? 0)) * Math.min(1, dt * 9); A.kick = Math.max(0, (A.kick || 0) - dt * 9); const r = A.rdy;
     A.holder.updateMatrixWorld(true); B.chest.getWorldPosition(W1); A.holder.worldToLocal(W1);
-    const y0 = W1.y + (pistol ? 0.13 : 0.1), pv = W2.set(0.07 + 0.06 * (pistol ? 0 : 1), y0, W1.z - 0.02), pt = pitch * (1 - r) - r * (pistol ? 0.75 : 0.55), yw = r * 0.5;
+    const y0 = W1.y + (pistol ? 0.13 : 0.1), pv = W2.set(0.07 + 0.06 * (pistol ? 0 : 1) + (A.M?.side || 0), y0 + (A.M?.up || 0), W1.z - 0.02), pt = pitch * (1 - r) - r * (pistol ? 0.75 : 0.55), yw = r * 0.5 + (A.M?.lag || 0);
     QG.setFromEuler(EG.set(pt, yw, -r * 0.25, 'YXZ')); const reach = pistol ? 0.42 - 0.12 * r : melee ? 0.34 : 0.27, off = W3.set(0, pistol ? 0 : -0.07, -reach + A.kick * 0.045).applyQuaternion(QG);
     G.root.position.copy(pv).add(off); G.root.quaternion.copy(QG); G.root.visible = true; G.root.updateMatrixWorld(true); A.mz.copy(G.muzzle || G.grip).applyMatrix4(G.gun.matrixWorld);
     this.arm(A, 'R', W4.copy(G.grip).applyMatrix4(G.gun.matrixWorld), 1); if (!melee || G.two) { W4.copy(G.fore || G.grip).applyMatrix4(G.gun.matrixWorld); W4.y -= low4; this.arm(A, 'L', W4, -1); };
@@ -319,8 +326,9 @@ export class People {
     const H = A.holder, B = A.B; A.t += dt; const far = this.g.cam ? this.g.cam.position.distanceTo(A.pos) : 0, near = [5, 9, 14][this.g.q?.detail ?? 2]; swap(A.mesh, far, near, A.vr === 4 ? 0.016 : 0.024); if (A.gun) A.gun.root.traverse((m) => { if (m.isMesh) swap(m, far, near, 0.011); });
     const k = Math.min(1, dt * 12);
     if (o.fast) A.pos.set(...o.p); else A.pos.lerp(TMP.set(...o.p), Math.min(1, dt * 20)); H.position.copy(A.pos);
-    let dy = (o.yaw ?? A.yaw) - A.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; A.yaw += dy * Math.min(1, dt * (o.fast ? 24 : 8));
+    let dy = (o.yaw ?? A.yaw) - A.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; dy *= Math.min(1, dt * (o.fast ? 24 : 8)); A.yaw += dy;
     const v = o.v || [0, 0, 0], sp = Math.hypot(v[0], v[2]);
+    const M = A.M = liveMove(A, o, dt, sp, dy); // upgrade 41
     // stride locked to ground speed: the phase moves by distance, so a planted foot stays planted
     const stride = 1.5 + Math.min(1, sp / 7) * 0.9; A.phase += sp * dt / stride * Math.PI;
     const run = Math.min(1, sp / 6), walk = Math.min(1, sp / 1.8), s = Math.sin(A.phase), c = Math.cos(A.phase);
@@ -360,6 +368,7 @@ export class People {
       } else { T.foreR[0] += g * 0.3 * on; T.armR[0] += A.gest * 0.3 * on; }
       T.head[0] += Math.sin(A.t * 4.3) * 0.06 * on; T.head[1] = (A.gest - 0.5) * 0.25 * on; T.chest[1] += g2 * 0.05 * on;
     }
+    if (o.set) { for (const n in o.set) T[n] = [...o.set[n]]; if (o.hips != null) hipsY = o.hips; if (talk > 0) { T.head = [...(T.head || [0, 0, 0])]; T.head[0] += Math.sin(A.t * 4.3) * 0.05 * talk; } } // a pose given joint by joint (the acted scenes)
     if (o.aim != null && pose !== 'down') { set('armR', Math.PI / 2 + o.aim, 0, 0); set('foreR', 0.05, 0, 0); set('armL', Math.PI / 2 + o.aim - 0.1, 0, 0.55); set('foreL', 0.5, 0, 0); T.chest[1] -= 0.3; T.neck[1] = 0.25; }
     if (o.gun) { for (const n of ['armR', 'foreR', 'handR', 'armL', 'foreL', 'handL']) delete T[n]; }
     if (o.hit) { T.chest[0] -= 0.25 * o.hit; T.spine[1] += 0.25 * o.hit; T.head[0] -= 0.2 * o.hit; } // a hit rocks the body
@@ -371,14 +380,15 @@ export class People {
     const ikLegs = G && !(cr > 0.05) && !o.air && pose !== 'sit' && pose !== 'down' && pose !== 'lean' && !(walk < 0.1 && !o.pose && !G.walking);
     if (ikLegs) { for (const n of ['thighR', 'shinR', 'footR', 'thighL', 'shinL', 'footL']) { B[n].rotation.set(G.legs[n], 0, 0); delete T[n]; } }
     if (G) { if (pose !== 'sit' && pose !== 'down') hipsY = G.walking ? G.hipsY : hipsY; this.face(A, o, dt, T); }
+    hipsY -= liveTrunk(M, T, ikLegs || !!o.air);
     if (cr > 0.05 && !o.air && pose !== 'down') { const c1 = cr, fw = Math.sin(A.phase) * walk * 0.35; hipsY = 0.95 - 0.5 * c1; T.thighR = [1.75 * c1 + fw, 0, -0.1 * c1]; T.shinR = [-2.05 * c1, 0, 0]; T.footR = [0.3 * c1, 0, 0]; T.thighL = [0.75 * c1 - fw, 0, 0.1 * c1]; T.shinL = [-1.75 * c1, 0, 0]; T.footL = [1.0 * c1, 0, 0]; T.spine[0] += 0.3 * c1; T.head[0] -= 0.2 * c1; if (o.slide) { T.thighL = [1.35, 0, 0]; T.shinL = [-0.15, 0, 0]; T.spine[0] -= 0.75; hipsY = 0.36; } }
     const hr = G && G.walking && pose !== 'sit' && pose !== 'down' ? G.hipsRot : [0, 0, 0], kh = Math.min(1, dt * 10);
-    B.hips.rotation.y += (hr[1] - B.hips.rotation.y) * kh; B.hips.rotation.z += (hr[2] - B.hips.rotation.z) * kh;
+    B.hips.rotation.y += (hr[1] + M.hip - B.hips.rotation.y) * kh; B.hips.rotation.z += (hr[2] - B.hips.rotation.z) * kh;
     if (A.vr === 4) for (const n of ['spine', 'chest', 'neck', 'head']) if (T[n]) T[n][0] *= -1; // the poses mean "forward" by plus; on this rig forward is minus (the older models leaned back)
     for (const n in T) { const bn = B[n]; if (!bn) continue; bn.rotation.x += (T[n][0] - bn.rotation.x) * k; bn.rotation.y += (T[n][1] - bn.rotation.y) * k; bn.rotation.z += (T[n][2] - bn.rotation.z) * k; }
     B.hips.position.y += (hipsY - B.hips.position.y) * (G && G.walking ? 1 : Math.min(1, dt * 8));
     A.pitch = (A.pitch || 0) + (pitchH - (A.pitch || 0)) * Math.min(1, dt * 6);
-    H.rotation.set(A.pitch, A.yaw, roll, 'YXZ');
+    H.rotation.set(A.pitch + M.lean, A.yaw, roll + M.roll, 'YXZ');
     if (o.gun && pose !== 'down') this.hold(A, o, dt); else if (A.gun) A.gun.root.visible = false;
   }
   // A step cycle matched to the ground speed: one cycle is two steps, so a foot in stance moves back under the
@@ -386,9 +396,9 @@ export class People {
   gait(A, o, dt, T, sp) {
     const TAU = Math.PI * 2, run = Math.min(1, Math.max(0, (sp - 2.2) / 3.5)), g = Math.min(1, sp / 0.9), walking = sp > 0.15;
     const S = 0.5 + Math.min(1, sp / 7) * 0.9, beta = 0.62 - 0.24 * run, lift = 0.07 + 0.12 * run;
-    if (walking) A.ph2 = ((A.ph2 || 0) + sp * dt / (2 * S)) % 1;
+    if (walking) A.ph2 = ((A.ph2 || 0) + (A.M?.back || 1) * sp * dt / (2 * S) + 1) % 1;
     const ph = A.ph2 || 0, half = S * beta, legs = {}, n = {}, sw = {};
-    let hipsY = 0.935 - 0.06 * run;
+    let hipsY = 0.935 - 0.06 * run - (A.M?.bend || 0);
     for (const [side, off] of [['R', 0], ['L', 0.5]]) {
       const u = (ph + off) % 1; let z, y, pitch = 0;
       if (u < beta) { z = -half + (u / beta) * 2 * half; y = 0; sw[side] = 0; }

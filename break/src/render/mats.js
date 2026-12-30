@@ -37,6 +37,7 @@ export const wuv = Fn(() => {
 
 const N3 = (s) => positionWorld.mul(s);
 import { defineUp } from './upgrades.js';
+import { floorShine, puddleDark, quickWater, U_WATER } from './waters.js';
 import { addPhoto, photoFast, PHOTO_NAMES } from './photo.js';
 import { FAST, fastWindows } from './fast.js';
 import { realFacade, facadeTint, paneLight, addMatter, addWetLights, U_FACADE, U_MATTER } from './real.js';
@@ -510,6 +511,7 @@ function quick(name) {
   const Q = QUICK[name] || {}, base = name.replace('win', ''), own = Q.c ? vec3(...Q.c) : Q.t ? vec3(...Q.t).mul(VC()) : VC(), m = std(Q.o || {}); let F = { color: photoFast(base, name.startsWith('plaster') ? own.mul(vec3(0.6, 0.57, 0.52)) : own) || own, shine: Q.s || 0 };
   if (name === 'facade' || name.endsWith('win')) F = { ...fastWindows(name === 'facade' ? vec3(0.2, 0.18, 0.165) : F.color, { W: 2.6, H: 3.3 }), shine: 0 };
   if (name === 'sterile') { const u = wuv(), f = fract(u), l = step(min(min(f.x, oneMinus(f.x)), min(f.y, oneMinus(f.y))), 0.01); F.emissive = vec3(0.6, 0.07, 0.05).mul(l); }
+  { const P = { marble: 0.55, tile: 0.12, stone: 0.06, wood: 0.05, asphalt: 0.02, roofslab: 0.02, deck: 0.04, concrete: 0.02, sterile: 0.5, dialface: 0.25, panel: 0 }[name]; if (P) { F.emissive = (F.emissive || vec3(0)).add(floorShine(ENV.wet, P)); F.color = F.color.mul(puddleDark(ENV.wet)); } else if (name === 'water') { F.emissive = quickWater(); F.color = VC().mul(oneMinus(U_WATER.mul(0.8))); } } // upgrade 42
   m.userData.fast = F; m.name = name; return m;
 }
 // upgrade 7: the floor-type surfaces that can be flat and shiny (water reflects a little less straight on)

@@ -9,7 +9,7 @@ import { vec2, vec3, vec4, float, uniform, texture, vertexColor, normalWorld, po
 
 export const FAST = { on: false };
 const N = 4, SKY = uniform(new THREE.Color(0.5, 0.5, 0.5)), GND = uniform(new THREE.Color(0.2, 0.2, 0.2)), SUN = uniform(new THREE.Vector3(0, 1, 0)), SUNC = uniform(new THREE.Color(0, 0, 0));
-const LP = Array.from({ length: N }, () => uniform(new THREE.Vector4(0, -999, 0, 1))), LC = Array.from({ length: N }, () => uniform(new THREE.Color(0, 0, 0)));
+export const LP = Array.from({ length: N }, () => uniform(new THREE.Vector4(0, -999, 0, 1))), LC = Array.from({ length: N }, () => uniform(new THREE.Color(0, 0, 0)));
 
 // light on a surface of colour c; shine 0..1 adds the sky at low angles and a sun glint (glass, water, wet and polished ground)
 export function lit(c, shine = 0) {
