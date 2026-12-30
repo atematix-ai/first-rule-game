@@ -9,8 +9,8 @@ import { cleanEnd, newEnd, perkV, settleContract } from './endless.js';
 import { cleanStory, settleStory } from './story.js';
 import { addItem, applyGear, bagRoom, cleanGear, fromToken, kgOf, newGear, priceOf, worn } from './gear.js';
 
-export const GOODS = ['scrap', 'parts', 'food', 'med', 'armor'];
-export const newLoop = () => newGear({ v: 2, day: 1, phase: 'night', stash: { scrap: 6, parts: 0, food: 1, med: 1, armor: 0 }, people: 0, best: 0, runs: 0, hq: {}, jobs: { day: 0, night: [], dayl: [] }, xp: 0, q: {}, notes: [], end: newEnd() });
+export const GOODS = ['scrap', 'parts', 'food', 'med', 'armor', 'ap', 'fire'], ROUNDS = ['ap', 'fire'];
+export const newLoop = () => newGear({ v: 2, day: 1, phase: 'night', stash: { scrap: 6, parts: 0, food: 1, med: 1, armor: 0, ap: 0, fire: 0 }, people: 0, best: 0, runs: 0, hq: {}, jobs: { day: 0, night: [], dayl: [] }, xp: 0, q: {}, notes: [], end: newEnd() });
 const int = (x, lo, hi, d) => (Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.floor(x))) : d);
 // an old, damaged or hand-edited record becomes a usable one
 export function cleanLoop(l, D) {
@@ -25,6 +25,7 @@ export function cleanLoop(l, D) {
 export function kitFor(D, loop, phase = loop.phase) {
   const K = D.loot.kit, U = D.loot.use, s = loop.stash;
   const kit = { bag: { med: Math.min(K.med, s.med), armor: Math.min(K.armor, s.armor) }, free: 0, meal: s.food >= U.mealFood, guns: {}, weapons: [], scrap: 0, parts: 0 };
+  for (const k of ROUNDS) { const n = Math.min(K.rounds, s[k] || 0); if (n) kit.bag[k] = n; }
   for (const w of ['k', 'a', 'b', 'c', 'm']) { const g = worn(loop, w); if (g) { kit.guns[g.id] = { r: g.r, m: { ...g.m } }; if (w !== 'k') kit.weapons.push(g.id); } }
   const V = worn(loop, 'vest'), B = worn(loop, 'pack'); if (V && V.d > 0) kit.vest = { id: V.id, r: V.r }; if (B) kit.pack = { id: B.id, r: B.r };
   kit.free = Math.max(fxOf(D, loop, 'clinic', 'free'), kit.bag.med ? 0 : K.freeMed); kit.bag.med += kit.free; if (kit.meal) kit.mealHp = U.mealHp + fxOf(D, loop, 'kitchen', 'meal');
@@ -53,7 +54,7 @@ export const bagKg = (D, bag) => { let kg = 0; for (const k in bag) kg += (D.loo
 export function settle(D, loop, kit, r) {
   const o = JSON.parse(JSON.stringify(loop)), gain = {}; o.runs++;
   const add = (k, n) => { if (!n) return; const b = o.stash[k]; o.stash[k] = Math.max(0, Math.min(9999, b + n)); if (o.stash[k] !== b) gain[k] = (gain[k] || 0) + o.stash[k] - b; };
-  add('med', -(kit.bag.med - kit.free)); add('armor', -(kit.bag.armor || 0)); if (kit.meal) add('food', -D.loot.use.mealFood);
+  add('med', -(kit.bag.med - kit.free)); add('armor', -(kit.bag.armor || 0)); for (const k of ROUNDS) add(k, -(kit.bag[k] || 0)); if (kit.meal) add('food', -D.loot.use.mealFood);
   if (r.phase === 'day') { add('scrap', -kit.scrap); add('parts', -kit.parts); }
   const kept = {}; for (const k of GOODS) kept[k] = r.won || r.phase !== 'night' ? int(r.bag?.[k], 0, 999, 0) : 0;
   if (r.phase === 'night') for (const k of GOODS) kept[k] += int(r.store?.[k], 0, 999, 0);

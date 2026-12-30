@@ -28,8 +28,8 @@ export function lit(c, shine = 0) {
 }
 
 // a wall with windows, some lit: no rooms, no textures
-export function fastWindows(wall, { W = 2.2, H = 3.1, glow = 1.6, share = 0.4 } = {}) {
-  const p = positionWorld, a = normalWorld.abs(), u = select(a.x.greaterThan(a.z), p.z, p.x), cu = floor(u.div(W)), cy = floor(p.y.div(H)), fu = fract(u.div(W)), fy = fract(p.y.div(H));
+export function fastWindows(wall, { W = 2.2, H = 3.1, glow = 1.6, share = 0.4, p = positionWorld, n = normalWorld } = {}) {
+  const a = n.abs(), u = select(a.x.greaterThan(a.z), p.z, p.x), cu = floor(u.div(W)), cy = floor(p.y.div(H)), fu = fract(u.div(W)), fy = fract(p.y.div(H));
   const win = step(0.2, fu).mul(step(fu, 0.8)).mul(step(0.24, fy)).mul(step(fy, 0.8)).mul(step(a.y, 0.5)), r = hash(cu.mul(17.1).add(cy.mul(131.7)).add(floor(p.x.add(p.z).div(37)).mul(7.3)).add(4096));
   return { color: mix(wall, vec3(0.05, 0.06, 0.08), win), emissive: vec3(1, 0.7, 0.4).mul(win.mul(step(1 - share, r)).mul(r.mul(0.6).add(0.3)).mul(glow * 0.4)) };
 }

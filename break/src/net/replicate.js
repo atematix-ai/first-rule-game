@@ -24,8 +24,8 @@ function encPlayer(P) {
   return { c: P.char?.id || null, p: v2(b.p), v: b.v.map((x) => Math.round(x * 10) / 10), y: q2(b.yaw), pt: q2(b.pitch), g: b.onGround ? 1 : 0, sl: b.sliding ? 1 : 0, ey: q2(b.eye), bh: q2(b.h), hp: Math.ceil(P.hp), mh: P.maxHp, al: P.alive ? 1 : 0, dn: P.down ? 1 : 0, dt: P.down ? Math.ceil(P.downT) : 0, rv: P.down ? q2(P.reviveP) : 0, w: P.arsenal.cur, k: P.kills, z: P.zip ? 1 : 0 };
 }
 // the owner's full record, precise enough to replay their unconfirmed inputs on top of it
-const BODY = ['onGround', 'coyote', 'jumpBuf', 'sliding', 'slideT', 'slideCd', 'dashT', 'dash', 'dashRech', 'dashMax', 'airJumps', 'maxAirJumps', 'stepDist', 'airTime', 'speed', 'h', 'wantH', 'eye', 'yaw', 'pitch', 'r', 'landed'];
-const ME = ['hp', 'maxHp', 'alive', 'down', 'downT', 'reviveP', 'respawnT', 'heat', 'invuln', 'shards', 'kills', 'wallT', 'slamming', 'hurtT', 'armor', 'medCd', 'useP'];
+const BODY = ['onGround', 'coyote', 'jumpBuf', 'sliding', 'slideT', 'slideCd', 'dashT', 'dash', 'dashRech', 'dashMax', 'airJumps', 'maxAirJumps', 'stepDist', 'airTime', 'speed', 'h', 'wantH', 'eye', 'yaw', 'pitch', 'r', 'landed', 'cov', 'covX', 'covZ', 'covLow', 'covOut', 'covD', 'covS', 'covT', 'duckT'];
+const ME = ['hp', 'maxHp', 'alive', 'down', 'downT', 'reviveP', 'respawnT', 'heat', 'invuln', 'shards', 'kills', 'wallT', 'slamming', 'hurtT', 'armor', 'medCd', 'useP', 'rd'];
 const ARS = ['cur', 'fireT', 'reloadT', 'reloading', 'pumpT', 'spin', 'heat', 'vent', 'charge', 'switchT', 'kickT', 'beamT', 'discOut', 'buffered', 'ads'];
 const q5 = (x) => (typeof x === 'number' ? (x === Infinity ? 'inf' : Math.round(x * 1e5) / 1e5) : x ?? null);
 export function encMe(sim, P) {

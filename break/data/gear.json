@@ -35,10 +35,10 @@
  },
  "vests": { "vest": { "name": "سترة واقية", "size": [2, 2], "kg": 4, "price": 90, "armor": [40, 55, 70, 90], "wear": 6 } },
  "packs": { "pack": { "name": "حقيبة ظهر", "size": [2, 2], "kg": 1.5, "price": 85, "room": [4, 7, 10, 14] } },
- "goods": { "scrap": 3, "parts": 8, "food": 6, "med": 12, "armor": 26 },
+ "goods": { "scrap": 3, "parts": 8, "food": 6, "med": 12, "armor": 26, "ap": 1, "fire": 1.5 },
  "sell": 0.35,
  "recipes": [
-  { "id": "med", "name": "ضمادتان", "need": { "scrap": 2, "food": 1 }, "out": { "med": 2 } },
+  { "id": "ap", "name": "12 طلقة خارقة", "need": { "scrap": 3, "parts": 1 }, "out": { "ap": 12 } }, { "id": "fire", "name": "12 طلقة حارقة", "need": { "scrap": 5, "med": 1 }, "out": { "fire": 12 } }, { "id": "med", "name": "ضمادتان", "need": { "scrap": 2, "food": 1 }, "out": { "med": 2 } },
   { "id": "armor", "name": "لوح درع", "need": { "scrap": 5, "parts": 1 }, "out": { "armor": 1 } },
   { "id": "parts", "name": "قطعة غيار", "need": { "scrap": 5 }, "out": { "parts": 1 } },
   { "id": "brake", "name": "مخفّف ارتداد", "need": { "scrap": 6, "parts": 2 }, "mod": "brake" },

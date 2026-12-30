@@ -43,6 +43,8 @@ export function stepWeapons(sim, P, inp, dt) {
   // switching
   if (inp.wslot != null && A.owned[inp.wslot] && A.owned[inp.wslot] !== A.cur) switchWeapon(sim, P, A.owned[inp.wslot]);
   if (pr.next || pr.prev) { const i = A.owned.indexOf(A.cur), n = A.owned.length; switchWeapon(sim, P, A.owned[(i + (pr.next ? 1 : -1) + n) % n]); }
+  // special rounds: the key goes round the kinds that are in the bag, and back to plain ones
+  if (pr.ammo && P.bag) { const L = Object.keys(sim.D.rounds).filter((k) => P.bag[k] > 0), i = L.indexOf(P.rd); P.rd = L[i + 1] || null; sim.emit({ t: 'rounds', who: P.id, id: P.rd, none: !L.length }); }
   // kick (always available)
   if (pr.melee && A.kickT <= 0) doKick(sim, P);
   // heat / spin for the saw
@@ -92,13 +94,14 @@ function fire(sim, P, W, S) {
   let spread = W.spread + (W.spreadMove || 0) * moving + (b.onGround ? 0 : W.spreadAir || 0);
   if (b.sliding && P.ups.has('slideshot')) spread *= 0.2;
   if (S.semi) spread *= 0.55; if (A.ads > 0) spread *= 1 - (1 - (W.adsSpread ?? (W.pellets > 1 ? 0.72 : 0.45))) * A.ads;
-  const ends = [];
+  const ends = []; let R = null;
+  if (P.rd && P.bag && W.kind === 'hitscan' && !W.charge) { if (P.bag[P.rd] > 0) { R = sim.D.rounds[P.rd]; P.bag[P.rd]--; } if (!(P.bag[P.rd] > 0)) { sim.emit({ t: 'rounds', who: P.id, id: null, out: P.rd }); P.rd = null; } }
   sim.stats.shots++;
   if (W.kind === 'hitscan') {
     const hitE = new Map();
     for (let k = 0; k < (W.pellets || 1); k++) {
       const dd = coneDir(d, spread * DEG, sim.rng);
-      ends.push(traceShot(sim, P, W, eye, dd, hitE));
+      ends.push(traceShot(sim, P, W, eye, dd, hitE, R));
     }
     // knockback once per enemy (sum of pellets) so the shotgun launches
     for (const [e, n] of hitE) if (e.alive || e.state === 'air') { /* applied in traceShot via knock share */ }
@@ -110,30 +113,31 @@ function fire(sim, P, W, S) {
   const steady = A.ads > 0 ? 1 - 0.25 * A.ads : 1;
   P.rec[0] += steady * W.recoil.pitch * DEG * (0.85 + sim.rng.next() * 0.3);
   P.rec[1] += steady * W.recoil.yaw * DEG * (sim.rng.next() * 2 - 1);
-  sim.emit({ t: 'shot', who: P.id, w: W.id, p: eye, d, ends, spin: A.spin, q: W.quiet ? 1 : 0 });
+  sim.emit({ t: 'shot', who: P.id, w: W.id, p: eye, d, ends, spin: A.spin, q: W.quiet ? 1 : 0, ...(R ? { r: R.id } : {}) });
   if (!W.silent) sim.noise(eye, (W.id === 'roar' || W.id === 'rail' ? 45 : 32) * (W.quiet || 1), P.id, W.id);
   // low gravity: every shot pushes you back (rocket-jump by shooting the floor)
   if (sim.rule?.id === 'lowgrav') { const k = (W.push ?? Math.min(9, (W.dmg || 10) * (W.pellets || 1) / 22)) * (b.onGround ? 0.35 : 1); b.v[0] -= d[0] * k; b.v[1] -= d[1] * k; b.v[2] -= d[2] * k; if (d[1] < -0.5 && k > 2) b.onGround = false; }
 }
 
 // one hitscan ray, possibly piercing; returns end point [x,y,z,kind]
-function traceShot(sim, P, W, o, d, hitE) {
+function traceShot(sim, P, W, o, d, hitE, R = null) {
   const maxR = W.range * 1.5;
   let wh = sim.world.raycast(o[0], o[1], o[2], d[0], d[1], d[2], maxR);
   let wallT = wh ? wh.t : maxR;
   const skip = new Set(); let last = null;
-  for (let n = 0; n < (W.pierceAll ? 20 : W.pierceN || 1); n++) {
+  for (let n = 0; n < (W.pierceAll ? 20 : (W.pierceN || 1) + (R?.pierce || 0)); n++) {
     const h = rayEnemies(sim, o, d, wallT, skip);
     if (!h) break;
     skip.add(h.e.id); last = h;
     const dist = h.t, fo = W.falloff ? falloff(dist, W.falloff) : 1;
     const p = [o[0] + d[0] * dist, o[1] + d[1] * dist, o[2] + d[2] * dist];
     const knock = (W.knock || 0) / (W.pellets || 1) * (W.pellets > 1 ? 1.6 : 1) * (dist < 6 ? 1.4 : 1);
-    damageEnemy(sim, h.e, W.dmg * fo, { by: P.id, w: W.id, dir: d, knock, up: W.pellets > 1 && dist < 5 ? 0.55 : 0, head: h.head, headMult: W.head * (P.char?.passive?.critMult || 1), p, how: W.id, ignoreShield: W.noShield });
+    damageEnemy(sim, h.e, W.dmg * fo * (R ? R.dmg : 1), { by: P.id, w: W.id, dir: d, knock, up: W.pellets > 1 && dist < 5 ? 0.55 : 0, head: h.head, headMult: W.head * (P.char?.passive?.critMult || 1), p, how: W.id, ignoreShield: W.noShield || R?.shield });
+    if (R?.burn && h.e.alive && !h.e.boss) ignite(sim, h.e, P.id);
     if (W.burn && h.e.alive && !h.e.boss && (P.loadN = (P.loadN || 0) + 1) % W.burn === 0) ignite(sim, h.e, P.id);
     hitE.set(h.e, (hitE.get(h.e) || 0) + 1);
     sim.stats.hits++;
-    if (!W.pierceAll && n >= (W.pierceN || 1) - 1) return [...p, 2];
+    if (!W.pierceAll && n >= (W.pierceN || 1) + (R?.pierce || 0) - 1) return [...p, 2];
   }
   if (wh && W.pierceWalls && Math.min(wh.box.hx, wh.box.hz, wh.box.hy) * 2 <= W.pierceWalls) {
     sim.emit({ t: 'impact', p: [wh.x, wh.y, wh.z], n: [wh.nx, wh.ny, wh.nz], mat: wh.box.mat, w: W.id });

@@ -103,15 +103,17 @@ export function b_plaza(A, sp, rng) {
     A.deco('pole', s * (hw - 1.2), 0, 18, { h: 6 }); A.light(s * (hw - 1.6), 5.6, 18, 0xffc080, 12, 14);
   }
   // the far street (z = d) is open: the clones come from there and from the alleys
-  A.box(0, 6, d + 7, w + 20, 12, 2, 'facade');
-  for (const x of [-12, -4, 6, 14]) A.deco('balcony', x, 4.2, d + 6, { yaw: PI, w: 2.6 });
+  if (!sp.open) A.box(0, 6, d + 7, w + 20, 12, 2, 'facade');
+  if (!sp.open) for (const x of [-12, -4, 6, 14]) A.deco('balcony', x, 4.2, d + 6, { yaw: PI, w: 2.6 });
   // cover in the square: the dry fountain in the middle, a kiosk, a burnt bus across the far street, low walls
   A.deco('fountain', 0, 0, 18, { r: 3.2 }); A.box(0, 0.5, 18, 6, 1, 6, 'stone', { col: '#9a8f80', round: 1 });
   A.block(-9, 0, 10, 3, 2.6, 2.2, 'paint', { col: '#2f6a5a' }); A.deco('kiosk', -9, 0, 10, {});
-  A.block(4, 0, d - 3, 10, 3.0, 2.8, 'metal', { col: '#3a3a40', yaw: 0.15 }); A.deco('box', 4, 3.05, d - 3, { w: 9.4, h: 0.1, d: 2.6, col: '#1a1a1c', mat: 'metal', yaw: 0.15 });
+  A.block(4, 0, d - 3, 10, 3.0, 2.8, 'paint', { col: '#2c2a2c', yaw: 0.15 }); A.deco('box', 4, 3.05, d - 3, { w: 9.4, h: 0.1, d: 2.6, col: '#1a1a1c', mat: 'metal', yaw: 0.15 });
+  if (sp.open) { const c = Math.cos(0.15), s = Math.sin(0.15), at = (x, y, z, o) => A.deco('box', 4 + x * c + z * s, y, d - 3 - x * s + z * c, { yaw: 0.15, ...o }); for (const f of [-1, 1]) { for (let i = 0; i < 6; i++) at(-3.9 + i * 1.5, 2.05, f * 1.41, { w: 1.2, h: 0.9, d: 0.05, col: '#07090b', mat: 'paint' }); at(0, 1.25, f * 1.41, { w: 9.9, h: 0.16, d: 0.04, col: '#7a4a24', mat: 'paint' }); for (const x of [-3.3, 3.1]) at(x, 0.42, f * 1.3, { w: 0.95, h: 0.84, d: 0.3, col: '#0c0c0d', mat: 'paint' }); } } // the burnt bus
   for (const [x, z, l, y] of [[-11, 30, 4, 0.3], [11, 9, 4, -0.2], [9, 28, 3, 0.5]]) A.block(x, 0, z, l, 1.1, 0.5, 'concrete', { yaw: y });
   A.deco('pole', -5, 0, 4, { h: 5 }); A.deco('pole', 5, 0, 4, { h: 5 });
   A.light(0, 6, 3, 0xffd8a0, 22, 18); A.light(0, 7, 26, 0xa0c0ff, 10, 22);
+  if (!defend) { A.deco('neon', -hw - 5.95, 3.3, 24.5, { yaw: PI / 2, text: 'حارة السينما', col: '#ffb050' }); A.light(-hw - 4, 3, 24.5, 0xffb060, 6, 8); A.mark('use', -hw - 4, 0, 24.5, { id: 'place', d: 'quarter', r: 2.8 }); }
   if (!defend) { A.mark('player', 0, 0, 6, { yaw: PI }); A.mark('checkpoint', 0, 0, 6, { yaw: PI, r: 2 }); A.mark('use', 0, 0, 1.6, { id: 'indoor', r: 2.2, label: 'الباب: ادخل السينما' }); return; }
   A.mark('player', 0, 0, 5, { yaw: PI }); A.mark('player', 2, 0, 5, { yaw: PI }); A.mark('checkpoint', 0, 0, 5, { yaw: PI, r: 2 });
   A.mark('door', 0, 0, 1.2, {});

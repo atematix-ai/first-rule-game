@@ -4,6 +4,7 @@
  "look": { "sky": "opera_night", "backdrop": "ring", "fill": 1.5 },
  "spaces": [
   { "id": "hall", "gen": "b_hall", "at": [0, 0, 0], "size": { "w": 24, "d": 34, "h": 11 } },
-  { "id": "plaza", "gen": "b_plaza", "at": [0, 0, 1.0], "size": { "w": 34, "d": 40 } }
+  { "id": "plaza", "gen": "b_plaza", "at": [0, 0, 1.0], "size": { "w": 34, "d": 40 }, "open": true },
+  { "id": "streets", "gen": "b_streets", "at": [0, 0, 45.0] }
  ]
 }

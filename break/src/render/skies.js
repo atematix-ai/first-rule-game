@@ -3,10 +3,28 @@
 // district is restyled by data, never by code. Colours are linear RGB.
 import * as THREE from 'three/webgpu';
 import { vec3, mix, smoothstep, positionWorld, positionView, cameraPosition, mx_fractal_noise_float, uniform, time, oneMinus, max, fog, reference, exp } from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { setGrade } from './gfx.js';
 import { FAST } from './fast.js';
 import { hdriSky, reapplySky } from './hdri.js';
+import { volumeLook } from './volume.js';
 import { setMirrorSky, balance, onRelight } from './real.js';
+import { defineUp, upOn } from './upgrades.js';
+
+// Upgrades 33 and 34: another sky for two districts, taken when the district is opened. Off: the presets below as they were.
+defineUp('corelook', '33 · الحيّ الخامس: سماء القواعد', { desc: 'عاصفة نيلية فوق أفق من جمر، وحلقات القاعدة تدور في السماء، وأبراج مطوية بنوافذ مستقيمة. يظهر عند دخول الحيّ' });
+defineUp('portlook', '34 · الميناء: شمس أهدأ', { desc: 'وهج أقلّ حول الشمس وسماء أعمق، فتظهر التفاصيل عند النظر إليها. يظهر عند دخول الحيّ' });
+const RESTYLE = {
+  core: ['corelook', {
+    lo: [0.075, 0.08, 0.125], hi: [0.007, 0.009, 0.022], glow: [0.7, 0.27, 0.09], glowH: 0.2, clouds: 0.85, cloudCol: [0.035, 0.04, 0.07], cloudLift: 0.02, rings: [1.0, 0.62, 0.3],
+    sunCol: [1.0, 0.93, 0.82], sunPow: 260, halo: 0.14, fog: [0.085, 0.07, 0.085], fogDensity: 0.0085, hemi: [0x8094c8, 0x33190a, 0.72], light: [0xffe4c4, 2.7],
+    env: [[0.2, 0.17, 0.2], [0.06, 0.07, 0.13], [0.5, 0.2, 0.08]], envI: 0.6, grade: { contrast: 1.2, sat: 1.06, shadow: [0.88, 0.97, 1.12], high: [1.1, 1.0, 0.88], exposure: 0.86 }, air: 0.28,
+  }],
+  port_day: ['portlook', {
+    lo: [0.4, 0.55, 0.76], hi: [0.07, 0.2, 0.5], glow: [0.2, 0.17, 0.12], cloudCol: [0.78, 0.8, 0.84], cloudLift: 0.22, sunPow: 900, sunGain: 9, halo: 0.16,
+    fog: [0.36, 0.47, 0.62], grade: { contrast: 1.2, sat: 1.12, shadow: [0.88, 0.96, 1.1], high: [1.04, 1.0, 0.94] }, air: 0.45,
+  }],
+};
 
 export const SKIES = {
   // D1 — night rain over the market: low clouds lit orange by the city, a cold moon, lightning
@@ -68,9 +86,24 @@ export const SKIES = {
 
 const v3 = (a) => vec3(a[0], a[1], a[2]);
 
+// the same rings as thin arcs, for the fast path: the sky's shader stays as cheap as it was
+function ringMeshes(c) {
+  const R = 345, geo = [[], []];
+  for (let k = 1; k < 10; k++) {
+    const a = (k + 0.5) / 9, n = 2 + k % 3, fade = Math.min(1, (a - 0.12) / 0.12) * (1 - Math.max(0, Math.min(1, (a - 0.75) / 0.4))) * 0.4; if (fade <= 0.01) continue;
+    for (let i = 0; i < n; i++) {
+      const g = new THREE.RingGeometry(R * Math.sin(a) - 1, R * Math.sin(a) + 1, Math.ceil(72 / n), 1, i * Math.PI * 2 / n + k * 2.4, Math.PI * 2 / n * 0.58).toNonIndexed(); g.translate(0, 0, -R * Math.cos(a));
+      const v = new Float32Array(g.attributes.position.count * 3); for (let q = 0; q < v.length; q++) v[q] = c[q % 3] * fade; g.setAttribute('color', new THREE.BufferAttribute(v, 3)); geo[k % 2].push(g);
+    }
+  }
+  const tilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0.6, -0.8));
+  return geo.map((list, s) => { const m = new THREE.MeshBasicNodeMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }), o = new THREE.Mesh(mergeGeometries(list), m), h = new THREE.Group(); h.quaternion.copy(tilt); h.add(o); o.frustumCulled = false; o.onBeforeRender = () => { o.rotation.z = performance.now() * (s ? 1 : -1) * 2e-5; }; return h; });
+}
+
 // returns { sky, lightning, tint } after adding dome, fog, env, hemi and the directional light to the scene
 export function buildSkyPreset(W, id) {
-  const g = W.g, S = g.scene, K = SKIES[id] || SKIES.night_rain, L = W.look || {};
+  const g = W.g, S = g.scene, RS = RESTYLE[id], K = { ...(SKIES[id] || SKIES.night_rain), ...(RS && upOn(RS[0]) ? RS[1] : {}) }, L = W.look || {};
+  if (K.air) volumeLook(id, (L.air ?? 1) * K.air); // less light hanging in the air than the place had
   const lightning = uniform(0), tint = uniform(new THREE.Color(0, 0, 0));
   const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
   const d = positionWorld.normalize(), y = d.y;
@@ -87,8 +120,14 @@ export function buildSkyPreset(W, id) {
   col = col.add(vec3(sunColU).mul(sd.pow(K.sunPow).mul(K.sunGain).add(sd.pow(10).mul(K.halo * (FAST.on ? 0.45 : 1)))).mul(oneMinus(cm.mul(0.6))));
   if (K.lightning) col = col.add(vec3(0.5, 0.6, 1).mul(lightning).mul(cloud.mul(1.4)));
   if (K.tinted) col = col.add(tint.mul(glowH.mul(0.9).add(cloud.mul(0.25))));
+  if (K.rings && !FAST.on) { // the rule written on the sky: broken rings round one point over the city, turning slowly
+    const c = d.dot(vec3(0, 0.6, -0.8)).acos(), a = d.x.div(max(d.y.mul(0.8).add(d.z.mul(0.6)).abs(), 0.05)).atan(), n = c.mul(9), k = n.floor(), f = n.fract().sub(0.5).abs();
+    const line = oneMinus(smoothstep(0.0, 0.035, f)), gap = smoothstep(-0.25, 0.1, a.mul(k.mod(3).add(2)).add(time.mul(k.mod(2).mul(2).sub(1)).mul(0.05)).add(k.mul(2.4)).sin());
+    col = col.add(v3(K.rings).mul(line).mul(gap).mul(smoothstep(0.15, 0.3, c)).mul(oneMinus(smoothstep(0.75, 1.15, c))).mul(oneMinus(cm.mul(0.75))).mul(0.55));
+  }
   skyMat.colorNode = col;
   const sky = new THREE.Mesh(new THREE.SphereGeometry(360, 32, 16), skyMat); sky.frustumCulled = false; S.add(sky);
+  if (K.rings && FAST.on) sky.add(...ringMeshes(K.rings));
   S.background = null; setMirrorSky(K, sunU, sunColU);
   const fc = L.fog || K.fog;
   const F = S.fog = new THREE.FogExp2(new THREE.Color(fc[0], fc[1], fc[2]), L.fogDensity || K.fogDensity);

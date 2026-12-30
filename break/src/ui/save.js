@@ -24,7 +24,8 @@ export function cleanSave(s) {
   s = isObj(s) ? s : {}; const num = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0), list = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string'))] : []), recs = (o, ok) => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([k, v]) => ok(k) && isObj(v)));
   s.done = recs(s.done, (k) => ORDER.includes(k)); for (const d of Object.values(s.done)) { d.time = num(d.time); d.deaths = num(d.deaths); } s.nights = recs(s.nights, (k) => /^[1-4]$/.test(k));
   s.open = ORDER.filter((d, i) => i === 0 || list(s.open).includes(d) || !!s.done[ORDER[i - 1]]); s.endings = list(s.endings).filter((e) => ENDINGS[e]); s.ups = list(s.ups); s.heard = list(s.heard); s.bank = num(s.bank); s.scrap = num(s.scrap);
-  if (s.last != null && !ORDER.includes(s.last)) delete s.last; if (s.char != null && typeof s.char !== 'string') delete s.char; return s;
+  if (s.last != null && !ORDER.includes(s.last)) delete s.last; if (s.char != null && typeof s.char !== 'string') delete s.char;
+  if (s.fits != null && !isObj(s.fits)) delete s.fits; if (s.dyes != null) s.dyes = isObj(s.dyes) ? Object.fromEntries(Object.entries(s.dyes).filter(([, v]) => Array.isArray(v))) : {}; return s;
 }
 export function load() {
   let s = read(KEY); if (!s) { s = read(BAK); if (s && typeof localStorage !== 'undefined') try { const bad = localStorage.getItem(KEY); if (bad) localStorage.setItem(KEY + '_bad', bad); } catch { } } // a broken record: the last good copy

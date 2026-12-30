@@ -1,7 +1,7 @@
 {
  "_doc": "غنائم الليل. items = وزن كل غرض بالكيلو واسمه واستعماله. gear = احتمال قطعة عتاد (data/gear.json). containers = زمن البحث بالثواني، وعدد السحبات، والضجيج بالمتر، وجدول الأوزان [غرض، وزن السحب، أقل، أكثر]. bag = سعة الشنطة. kit = أقصى ما يخرج معك من المخزن.",
  "bag": 24,
- "kit": { "med": 3, "armor": 2, "freeMed": 1 },
+ "kit": {"med": 3, "armor": 2, "freeMed": 1, "rounds": 24 },
  "use": { "medHeal": 55, "medCd": 4, "armorHp": 60, "armorSoak": 0.6, "armorDelay": 1.5, "mealHp": 20, "mealFood": 3, "partDoor": 0.06, "partMax": 5, "scrapPer": 6, "scrapMax": 160 },
  "items": {
   "scrap": { "name": "خردة", "kg": 0.6, "use": "تبني بها أبراج النهار وفخاخه" },
@@ -9,7 +9,7 @@
   "food": { "name": "طعام", "kg": 0.6, "use": "كل 3 وجبةٌ قبل الخروج تزيد صحتك" },
   "med": { "name": "ضمادة", "kg": 0.5, "use": "اضغط H لتداوي نفسك" },
   "armor": { "name": "لوح درع", "kg": 3, "use": "تلبسه وحدك ويمتص الضربات" },
-  "ammo": { "name": "ذخيرة", "kg": 0, "use": "تدخل أسلحتك فورًا" },
+  "ap": { "name": "طلقات خارقة", "kg": 0.02, "use": "تخترق الدروع وتمرّ من جسم إلى جسم" }, "fire": { "name": "طلقات حارقة", "kg": 0.02, "use": "تشعل من تصيبه" }, "ammo": { "name": "ذخيرة", "kg": 0, "use": "تدخل أسلحتك فورًا" },
   "shard": { "name": "شظايا", "kg": 0, "use": "عملة شجرة التطوير" }
  },
  "containers": {
@@ -20,9 +20,9 @@
   "cabinet": { "name": "خزانة أدوية", "time": 1.4, "rolls": 2, "noise": 5, "table": [["med", 8, 1, 2], ["shard", 2, 6, 14]] },
   "register": { "name": "درج النقود", "time": 1.6, "rolls": 1, "noise": 9, "table": [["shard", 1, 14, 26]] },
   "toolbox": { "name": "صندوق عدّة", "gear": 0.1, "time": 1.4, "rolls": 2, "noise": 8, "table": [["parts", 6, 1, 2], ["scrap", 5, 2, 4]] },
-  "locker": { "name": "خزانة عسكرية", "gear": 0.35, "time": 2.0, "rolls": 2, "noise": 9, "weapon": 0.3, "table": [["ammo", 5, 2, 2], ["armor", 4, 1, 1], ["med", 2, 1, 1]] },
-  "safe": { "name": "خزنة", "gear": 0.5, "time": 5.0, "rolls": 3, "noise": 26, "weapon": 0.45, "table": [["shard", 5, 25, 45], ["armor", 2, 1, 1], ["parts", 2, 2, 3]] },
-  "drop": { "name": "إمداد النظام", "gear": 0.8, "time": 3.0, "rolls": 4, "noise": 20, "weapon": 0.6, "table": [["armor", 3, 1, 1], ["parts", 3, 2, 3], ["med", 2, 1, 2], ["shard", 3, 20, 40]] }
+  "locker": { "name": "خزانة عسكرية", "gear": 0.35, "time": 2.0, "rolls": 2, "noise": 9, "weapon": 0.3, "table": [ ["ap", 2, 8, 14], ["fire", 2, 8, 14],["ammo", 5, 2, 2], ["armor", 4, 1, 1], ["med", 2, 1, 1]] },
+  "safe": { "name": "خزنة", "gear": 0.5, "time": 5.0, "rolls": 3, "noise": 26, "weapon": 0.45, "table": [ ["ap", 1, 10, 16], ["fire", 1, 10, 16],["shard", 5, 25, 45], ["armor", 2, 1, 1], ["parts", 2, 2, 3]] },
+  "drop": { "name": "إمداد النظام", "gear": 0.8, "time": 3.0, "rolls": 4, "noise": 20, "weapon": 0.6, "table": [ ["ap", 2, 12, 20], ["fire", 2, 12, 20],["armor", 3, 1, 1], ["parts", 3, 2, 3], ["med", 2, 1, 2], ["shard", 3, 20, 40]] }
  },
  "weapons": ["bar", "hive", "roar", "pulse", "maul", "saw", "stake", "sticky", "disc", "arc", "rail"]
 }

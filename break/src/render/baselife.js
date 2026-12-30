@@ -19,8 +19,13 @@ export class BaseLife {
     // the people who came after: whoever runs a station that is up, and the survivors who were brought home
     const add = (id, who, nm, spot, pose, face, wait) => { const p = spots[spot], q = spots[face]; if (!p) return; const yaw = q ? Math.atan2(-(q[0] - p[0]), -(q[2] - p[2])) : 0; this.folk.push({ id, who, nm, p: [...p], yaw, pose, talk: 0, at: null, home: [...p], hy: yaw, hp: pose, wait }); };
     for (const [k, R] of Object.entries(this.C.roles)) if (!R.st || this.hq[R.st] > 0) add('r' + k, k, R.name, R.spot, R.pose, R.face, 60 + this.folk.length * 11);
-    const S0 = [['aisle3', 'stand', 'door'], ['fire', 'sit', 'camp'], ['aisle2', 'stand', 'front'], ['front', 'talk', 'aisle2'], ['rack', 'lean', 'door'], ['aisle', 'stand', 'bench']];
-    for (let i = 0; i < Math.min(6, o.people || 0); i++) add('s' + i, 'surv' + i, this.C.survivors[i], S0[i][0], S0[i][1], S0[i][2], 8 + i * 9);
+    // the hour of the day decides where the residents are: by day at work by the stations and the door, by night round the fire and the seats
+    const lit = this.hq.city?.night === false, S0 = lit ? [['aisle3', 'stand', 'door'], ['rack', 'work', 'door'], ['door', 'stand', 'aisle3'], ['front', 'talk', 'aisle2'], ['kitchen2', 'work', 'kitchen'], ['aisle', 'stand', 'bench']] : [['aisle3', 'stand', 'door'], ['fire', 'sit', 'camp'], ['aisle2', 'stand', 'front'], ['front', 'talk', 'aisle2'], ['rack', 'lean', 'door'], ['aisle', 'stand', 'bench']], NP = Math.min(6, o.people || 0);
+    this.lit = lit; for (let i = 0; i < NP; i++) add('s' + i, 'surv' + i, this.C.survivors[i], S0[i][0], S0[i][1], S0[i][2], 8 + i * 9);
+    // neighbours who never left the street: they go from corner to corner (more of them by day)
+    const T0 = [['st_cafe', 'talk', 'st_kiosk'], ['st_market', 'stand', 'st_wall'], ['st_corner', 'lean', 'st_cafe'], ['st_tram', 'stand', 'st_corner'], ['st_kiosk', 'stand', 'st_cafe']];
+    (this.C.street || []).slice(0, lit ? 5 : 3).forEach((nm, i) => { const n0 = this.folk.length; add('t' + i, 'surv' + (5 - i), nm, ...T0[i], 6 + i * 7); if (this.folk.length > n0) this.folk[n0].street = true; });
+    this.corners = ['st_cafe', 'st_corner', 'st_tram', 'st_market', 'st_kiosk', 'st_wall'].filter((k) => spots[k]);
     this.stops = ['aisle', 'aisle2', 'aisle3', 'front', 'rack', 'door', 'fire', 'seats', 'clinic'].filter((k) => spots[k]);
   }
   // a day in the base: now and then somebody walks to another corner, stays a while and comes back
@@ -31,13 +36,13 @@ export class BaseLife {
       const s = Math.min(d, v * dt) / d; f.p[0] += dx * s; f.p[2] += dz * s; f.p[1] = this.sim.world.floorAt(f.p[0], f.p[2], 0.2, f.p[1] + 0.6) ?? q[1]; f.v = [dx / d * v, 0, dz / d * v]; f.yaw = Math.atan2(-dx, -dz); return;
     }
     if (this.cur || f.talk > 0 || (f.main && this.pendingTalk())) return; f.wait -= dt; if (f.wait > 0) return;
-    const to = f.away ? f.home : this.spots[this.stops[Math.floor(Math.random() * this.stops.length)]]; if (!f.away && this.folk.some((o) => o !== f && Math.hypot(o.p[0] - to[0], o.p[2] - to[2]) < 1.2)) { f.wait = 5; return; }
+    const go = f.street ? this.corners : this.stops, to = f.away && !f.street ? f.home : this.spots[go[Math.floor(Math.random() * go.length)]]; if (!f.away && this.folk.some((o) => o !== f && Math.hypot(o.p[0] - to[0], o.p[2] - to[2]) < 1.2)) { f.wait = 5; return; }
     const path = this.sim.nav.path(f.p, to); f.away = !f.away; if (!path || path.length < 2) { f.away = false; f.wait = 60; return; } f.path = [...path.slice(1), [...to]]; f.pi = 0; f.pose = null; f.at = null;
   }
   pendingTalk() { return this.done0 > 0 && (this.D.base?.talks || []).some((T) => T.stage === this.stage && !this.done.has(T.id)); }
   // what somebody has to say right now: the lines that fit, each once, then round again
   line(f) {
-    const n = this.done0, h = this.hq, day = this.o.day || 1, key = f.who.startsWith('surv') ? 'any' : f.who, L = this.C.lines.filter((l) => l.who === key && n >= (l.s0 ?? 0) && n <= (l.s1 ?? 9) && (!l.st || (h[l.st] || 0) >= l.lv) && day >= (l.day || 0) && (this.o.people || 0) >= (l.people || 0) && (!l.lost || this.o.lost));
+    const n = this.done0, h = this.hq, day = this.o.day || 1, key = f.street ? 'street' : f.who.startsWith('surv') ? 'any' : f.who, L = this.C.lines.filter((l) => l.who === key && n >= (l.s0 ?? 0) && n <= (l.s1 ?? 9) && (!l.st || (h[l.st] || 0) >= l.lv) && day >= (l.day || 0) && (this.o.people || 0) >= (l.people || 0) && (!l.lost || this.o.lost) && (!l.ph || (l.ph === 'day') === !!this.lit) && (!l.by || l.by === f.nm));
     if (!L.length) return null; let R = L.filter((l) => !this.said.has(l.t)); if (!R.length) { for (const l of L) this.said.delete(l.t); R = L; } const l = R[Math.floor(Math.random() * R.length)]; this.said.add(l.t); return l.t;
   }
   // the person the player is closest to turns their head to look (people notice you)
@@ -65,12 +70,14 @@ export class BaseLife {
       }
       if (this.cur) for (const f of this.folk) if (f.talk > 0 || C.T.lines.some((l) => l[0] === f.who)) { const sp = this.folk.find((q) => q.who === C.T.lines[C.i]?.[0]); f.look = sp && sp !== f ? [sp.p[0], sp.p[1] + 1.5, sp.p[2]] : f.lookAt; }
     }
-    this.people.update(dt, this.folk.map((f) => ({ id: f.id, who: f.who, p: f.p, yaw: f.yaw, pose: f.pose === 'stand' ? null : f.pose, v: f.v, talk: Math.min(1, f.talk), at: f.look || f.at })));
+    this.people.update(dt, this.folk.filter((f) => Math.hypot(f.p[0] - b.p[0], f.p[2] - b.p[2]) < 55).map((f) => ({ id: f.id, who: f.who, p: f.p, yaw: f.yaw, pose: f.pose === 'stand' ? null : f.pose, v: f.v, talk: Math.min(1, f.talk), at: f.look || f.at })));
     // things to use
     let near = null;
     let label = '';
     for (const m of this.uses) { if (!this.actions[m.id] || Math.hypot(m.p[0] - b.p[0], m.p[2] - b.p[2]) >= (m.r || 2) || Math.abs(m.p[1] - b.p[1]) > 2.5) continue; const l = this.o.label ? this.o.label(m) : m.label; if (l) { near = m; label = l; } }
     if (!near && !this.cur) { let bd = 2.1; for (const f of this.folk) { const d = Math.hypot(f.p[0] - b.p[0], f.p[2] - b.p[2]); if (d < bd && Math.abs(f.p[1] - b.p[1]) < 1.5) { bd = d; near = f; label = this.o.wants?.(f.who) ? `اسمع ما عند ${f.nm || NAMES[f.who]}` : `تحدّث إلى ${f.nm || NAMES[f.who]}`; } } }
+    // the next gate of the story, marked on the way (also from inside the cinema)
+    if (hud) { const c = this.hq.city, d = c && c.open.find((x) => !c.done.includes(x)), m = d && this.uses.find((u) => u.id === 'gate' && u.d === d); hud.extGoal = m ? { p: m.p, text: b.p[2] < 1 ? 'المدينة خلف باب السينما: بوابة الحيّ التالي' : 'بوابة الحيّ التالي' } : null; }
     if (hud) hud.extPrompt = near ? `[F] ${label}` : '';
     const use = !!inp?.use; if (use && !this.prevUse && near) { if (near.who && this.o.wants?.(near.who)) this.o.onQuest?.(near.who); else if (near.who) { const t = this.line(near); if (t) { hud?.onEvent({ t: 'say', who: near.nm || NAMES[near.who], text: t }); near.talk = Math.max(2, t.length * 0.05); this.o.onChat?.(near); } } else this.actions[near.id]?.(near); } this.prevUse = use;
   }

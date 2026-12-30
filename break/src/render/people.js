@@ -60,8 +60,11 @@ const REALS = ['layla', 'salim', 'nour', 'yassin', 'abu', 'adam', 'manA', 'manB'
 // their old faces keep them.
 defineUp('newfaces', '32 · ملامح ليلى وسليم', { desc: 'وجهان جديدان بملامح أجنبية: بشرة فاتحة وعيون ملوّنة وشعر أشقر وبنيّ' });
 const FACES = { layla: ['layla2', { skin: '#d8ac90', hair: '#a8895e' }], salim: ['salim2', { skin: '#cf9f82', hair: '#7a5230' }] }, face2 = (who) => upOn('newfaces') && FACES[who.split('+')[0]];
+// Upgrade 36 (switch "resfaces"): the residents no longer borrow the heroes' faces.
+defineUp('resfaces', '36 · وجوه السكان', { desc: 'خمسة سكان بوجوههم هم، بدل وجوه الأبطال. يظهر عند دخول المقرّ' });
+const RES = { surv0: ['resA', '#c79a7c'], surv1: ['resB', '#cfa58c'], surv2: ['resC', '#6a4630'], surv4: ['resD', '#c08e6c'], surv5: ['resE', '#8a6046'] };
 const REAL = {}; let LOWQ = false, realFail = false, oldAsk = null;
-const realOf = (who) => { const b = who.split('+')[0]; if (face2(who)) return FACES[b][0]; return CASTING[b] || (REALS.includes(b) ? b : 'layla'); };
+const realOf = (who) => { const b = who.split('+')[0]; if (face2(who)) return FACES[b][0]; if (RES[b] && upOn('resfaces')) return RES[b][0]; return CASTING[b] || (REALS.includes(b) ? b : 'layla'); };
 export function loadReal(m) {
   return (REAL[m] ||= { ask: (async () => {
     const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'), L = new THREE.TextureLoader();
@@ -168,8 +171,10 @@ function kitParts(k) {
 }
 const GEO = {}, C = new THREE.Color();
 // outfits (data/ranks.json): the same person in other cloth, named "layla+night"
-export function addFits(list) { for (const w of ['layla', 'salim', 'nour', 'yassin']) for (const f of list) if (f.jacket) LOOK[w + '+' + f.id] = { ...LOOK[w], model: w, jacket: [f.jacket, LOOK[w].jacket[1], 0, LOOK[w].jacket[3]], pants: f.pants, accent: f.accent }; }
+let DYE = null;
+export function addFits(list, dye) { DYE = dye; for (const w of ['layla', 'salim', 'nour', 'yassin']) for (const f of list) if (f.jacket) LOOK[w + '+' + f.id] = { ...LOOK[w], model: w, jacket: [f.jacket, LOOK[w].jacket[1], 0, LOOK[w].jacket[3]], pants: f.pants, accent: f.accent }; }
 function personGeo(who) {
+  dyed(who);
   const vr = ver(), two = vr > 1, three = vr === 3, key = who + vr + (vr === 4 && face2(who) ? 'f' : '');
   if (GEO[key]) return GEO[key]; if (vr === 4) return (GEO[key] = realGeo(who));
   const L = LOOK[who] || LOOK.layla, out = [];
@@ -210,8 +215,13 @@ function personGeo(who) {
 }
 // the model of version 4 in one person's colours: each vertex gets a tint for its picture (the cloth and hair pictures are
 // neutral, half as bright as white; skin is shifted from the picture's own tone toward the person's)
+// chosen colours over an outfit: "layla+night~2.0.5.1" (positions in data/ranks.json "dye"; 0 keeps the outfit's own)
+function dyed(who) {
+  if (!DYE || !who.includes('~') || LOOK[who]) return; const [a, d] = who.split('~'), base = LOOK[a] || LOOK[a.split('+')[0]] || LOOK.layla, [j, p, t, h] = d.split('.').map((n, i) => DYE[['jacket', 'pants', 'accent', 'hair'][i]][n - 1]);
+  const dye = { ...(j ? { jacket: [j, ...base.jacket.slice(1)] } : {}), ...(p ? { pants: p, pants4: p } : {}), ...(t ? { accent: t } : {}), ...(h ? { hair: h } : {}) }; LOOK[who] = { ...base, model: base.model || who.split('+')[0], ...dye, dye };
+}
 function realGeo(who) {
-  const L = { ...(LOOK[who] || LOOK.layla), ...(face2(who)?.[1]) }, R = REAL[realOf(who)], src = R.geo, n = src.attributes.position.count, S = R.x.slots, sc = src.attributes.color, g = new THREE.BufferGeometry(), F = Float32Array;
+  const L = { ...(LOOK[who] || LOOK.layla), ...(face2(who)?.[1]), ...(LOOK[who]?.dye) }, R = REAL[realOf(who)], src = R.geo, n = src.attributes.position.count, S = R.x.slots, sc = src.attributes.color, g = new THREE.BufferGeometry(), F = Float32Array;
   const lin = (h) => { C.set(h).convertSRGBToLinear(); return [C.r, C.g, C.b]; }, two = (h) => lin(h).map((v) => v * 2), sk = lin(L.skin || BASE.skin[0]).map((v, i) => 1 + (Math.min(2, v / R.x.skin[i]) - 1) * 0.85), W = { jacket: L.jacket[0], pants: L.pants4 || L.pants, shoes: L.shoes, hair: L.hair, beard: L.hair, scarf: L.scarf, accent: L.accent, medx: '#c0392b', med: '#c8ccc8', kit: L.kit };
   const K = S.map((s) => ({ t: s === 'skin' ? sk : s === 'eye' ? [1, 1, 1] : s === 'plain' ? [0.7, 0.7, 0.7] : two(W[s] || (BASE[s] || BASE.shirt)[0]), m: s === 'skin' ? [0.52, 0, 0, 1] : s === 'eye' ? [0.1, 0, 0, 0] : s === 'jacket' ? [L.jacket[1], 0, L.jacket[3] * 0.5, 0] : s === 'visor' ? [0.08, 0.3, 0, 0] : s === 'beard' || s === 'hair' ? [0.6, 0, 0.1, 0] : s === 'kit2' || s === 'kit' ? [0.75, 0, 0.1, 0] : [(BASE[s] || BASE.shirt)[1], 0, (BASE[s] || BASE.shirt)[3] * 0.4, 0] }));
   const col = new F(n * 4), mat = new F(n * 4), slot = new Uint8Array(n); for (let i = 0; i < n; i++) { const k = K[(slot[i] = Math.round(sc.getY(i) * 255 / 16))]; col.set(k.t, i * 4); col[i * 4 + 3] = sc.getX(i); mat.set(k.m, i * 4); }
@@ -279,7 +289,7 @@ export class People {
     const live = new Set(); if (!ver()) list = []; // an older model is still loading
     for (const [id, A] of this.map) if (A.vr !== ver() || (A.vr === 4 && A.m !== realOf(A.who))) { this.root.remove(A.holder); this.map.delete(id); } // the model switch flipped: rebuild
     for (const o of list) { let A = this.map.get(o.id); if (!A) { A = this.make(o.id, o.who); if (!A) continue; A.pos.set(...o.p); A.yaw = o.yaw || 0; } live.add(o.id); this.animate(A, o, dt); }
-    for (const [id, A] of this.map) if (!live.has(id)) { this.root.remove(A.holder); this.map.delete(id); }
+    for (const [id, A] of this.map) if (!live.has(id)) { this.root.remove(A.holder); this.map.delete(id); if (A.who.includes('~') && ![...this.map.values()].some((q) => q.who === A.who)) for (const k in GEO) if (k.startsWith(A.who)) { GEO[k].dispose(); delete GEO[k]; } } // colours that were only tried on
   }
   onEvent(ev) { if (ev.t === 'shot') { const A = this.map.get(ev.who); if (A) A.kick = 1; } else if (ev.t === 'eshot') { const A = this.map.get('g' + ev.e); if (A) A.kick = 1; } }
   muzzle(id) { const A = this.map.get(id); return A?.gun && A.holder.visible ? A.mz : null; }

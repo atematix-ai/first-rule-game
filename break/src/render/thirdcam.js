@@ -27,7 +27,8 @@ export class ThirdCam {
     // the shoulder: the chosen side, or the other one while a wall blocks this one
     const lat = 0.56 - 0.1 * ads, up = 0.16 - 0.06 * ads, dist = 2.7 - 1.35 * ads, at = (s, o = C) => o.copy(E).addScaledVector(R, lat * s).addScaledVector(U, up);
     this.autoT = (this.autoT || 0) - dt; if (this.autoT <= 0) { this.autoT = 0.15; const f = (s) => { at(s); const k = this.clear(E, C, 0.2); return k * 2 + this.clear(C, V2.copy(C).addScaledVector(D, 3), 0.1); }; const a = f(TP.side), o = f(-TP.side); this.auto = a < 2 && o > a + 0.8 ? -1 : 1; }
-    this.side += (TP.side * this.auto - this.side) * Math.min(1, dt * 8);
+    const cs = b.covOut ? Math.sign((R.x * b.covZ - R.z * b.covX) * b.covOut) || 1 : 0; // stepping out of cover: look past the edge it steps to
+    this.side += ((cs || TP.side * this.auto) - this.side) * Math.min(1, dt * 8);
     at(this.side); C.sub(E).multiplyScalar(this.clear(E, C, 0.2)).add(E); V2.copy(C).addScaledVector(D, -dist);
     const free = this.clear(C, V2, 0.22) * dist; this.back = free < this.back ? free : this.back + (free - this.back) * Math.min(1, dt * 6); C.addScaledVector(D, -this.back);
     cam.position.lerp(C, this.k); EU.setFromQuaternion(Q, 'YXZ'); const roll = EU.z; cam.lookAt(T); cam.rotateZ(roll * 0.5); if (this.k < 1) cam.quaternion.slerp(Q, 1 - this.k); cam.updateMatrixWorld();

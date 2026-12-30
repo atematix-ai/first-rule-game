@@ -4,6 +4,7 @@ export const LEVELS = ['arena', 'd1', 'd2', 'd3', 'd4', 'd5', 'base', 'night', '
 export async function loadData(read) {
   const D = {};
   await Promise.all(FILES.map(async (f) => { try { D[f.replace('.json', '')] = await read(f); } catch { D[f.replace('.json', '')] = null; } }));
+  D.rounds = D.weapons?.rounds || {};
   D.levels = {};
   await Promise.all(LEVELS.map(async (l) => { try { D.levels[l] = await read('districts/' + l + '.json'); } catch { /* not built yet */ } }));
   return D;

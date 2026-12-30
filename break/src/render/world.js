@@ -4,11 +4,13 @@ import { FAST, fastWindows } from './fast.js';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { cameraPosition, color, vec3, vec2, float, mix, smoothstep, normalWorld, positionWorld, floor, fract, mx_noise_float, mx_fractal_noise_float, step, uniform, time, sin, uv, abs, max, oneMinus, positionLocal, vertexColor, texture, hash, instanceIndex, normalize, length, atan, clamp } from 'three/tsl';
+import { cameraPosition, color, vec3, vec2, float, mix, smoothstep, normalWorld, positionWorld, floor, fract, mx_noise_float, mx_fractal_noise_float, step, uniform, time, sin, uv, abs, max, oneMinus, positionLocal, vertexColor, texture, hash, instanceIndex, attribute, normalize, length, atan, clamp } from 'three/tsl';
 import { mat, glowMat, glowVC, ENV, interiorWindows, facadeMat } from './mats.js';
 import { setWetLamps, balance } from './real.js';
 import { DECO, Kit, NeonAtlas, signDeco } from './decos.js';
 import { SKIES, buildSkyPreset } from './skies.js';
+import { openSky } from './shelter.js';
+import { mirrorPlaces } from './mirrors.js';
 import { shadowSetup, shadowFollow, recvScan } from './shadows.js';
 import { defineUp, upOn } from './upgrades.js';
 defineUp('halllight', '20 · نور السينما', { desc: 'ضوء دافئ هادئ يملأ صالة المقر، فتظهر المحطات والناس.' });
@@ -45,6 +47,7 @@ export class WorldView {
     ENV.wet.value = +this.look.wet || 0;
     this.atlas = new NeonAtlas(); this.mcache = {}; this.groups = {}; this.anims = []; this.emitters = [];
     this.buildSky(); this.buildStatic(); this.buildDecos(); this.buildCity(); this.buildProps();
+    mirrorPlaces(this.sim.level.parts);
     if (this.look.rain) this.buildRain();
     this.atlas.draw();
     shadowSetup(this); // upgrade 6, once everything that casts exists
@@ -201,7 +204,7 @@ export class WorldView {
     if (ev.t === 'thunder' && this.lightning) this.flashT = 0.6;
   }
   animGroup(id, act, ev) {
-    const G = this.groups[id]; if (!G) return;
+    const G = this.groups[id]; if (!G) return; this.cover?.change(id, act);
     const o = G.obj, rnd = (a) => (Math.random() - 0.5) * a;
     if (act === 'appear') { o.visible = true; G.anim = { kind: 'appear', t: 0 }; }
     else if (act === 'remove') o.visible = false;
@@ -239,13 +242,14 @@ export class WorldView {
     }
   }
   buildRain() {
-    const n = Math.round(2600 * this.g.q.particles);
+    const n = Math.round(2600 * this.g.q.particles); this.rainAt = uniform(new THREE.Vector3());
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     const i = instanceIndex.toFloat(), h1 = hash(i), h2 = hash(i.add(17.3)), h3 = hash(i.add(41.7));
     const R = 20, H = 18, fall = time.mul(1.15);
     const ox = h1.mul(2).sub(1).mul(R), oz = h2.mul(2).sub(1).mul(R), oy = fract(h3.sub(fall)).mul(H).sub(H * 0.4);
     const side = normalize(vec3(oz.negate(), 0, ox).add(vec3(0.001, 0, 0)));
-    m.positionNode = vec3(ox, oy, oz).add(side.mul(positionLocal.x.mul(0.018))).add(vec3(positionLocal.y.mul(0.12), positionLocal.y.mul(0.75), 0));
+    const drop = vec3(ox, oy, oz), sky = this.cover = openSky(this.sim.level.parts, this.rainAt.add(drop)); // upgrade 35: nothing falls under a roof
+    m.positionNode = drop.add(side.mul(positionLocal.x.mul(0.018)).add(vec3(positionLocal.y.mul(0.12), positionLocal.y.mul(0.75), 0)).mul(sky.node));
     const fade = oneMinus(smoothstep(8, R, length(vec2(ox, oz))));
     m.colorNode = vec3(0.55, 0.62, 0.78).mul(0.5).mul(fade).mul(uv().y);
     const mesh = this.rain = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), m, n); mesh.frustumCulled = false; mesh.renderOrder = 5;
@@ -287,6 +291,7 @@ export class WorldView {
       for (let i = 0; i < 140; i++) {
         const u = rng.range(-1, 1), v = rng.range(0, Math.PI * 1.25), R = 150, w = rng.range(8, 18), h = rng.range(10, 40);
         const geo = new THREE.BoxGeometry(w, h, w); geo.translate(0, h / 2, 0);
+        if (upOn('corelook')) { const lp = geo.attributes.position.clone(), k = i * 2.2 * 7; for (let q = 0; q < lp.count; q++) lp.setXYZ(q, lp.getX(q) + k, lp.getY(q), lp.getZ(q) + k); geo.setAttribute('lp', lp); geo.setAttribute('ln', geo.attributes.normal.clone()); } // the block's own directions: its windows stay upright on it
         const m4 = new THREE.Matrix4().makeRotationX(-v).setPosition(cx + u * 220, -60 + Math.sin(v) * R + 40, cz - 120 + Math.cos(v) * R * -1);
         geo.applyMatrix4(m4); list.push(geo);
       }
@@ -304,7 +309,9 @@ export class WorldView {
       list.push(geo);
     }
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 });
-    if (FAST.on) { const F = fastWindows(vec3(0.16, 0.15, 0.15), { glow: this.night ? 2 : 0.5 }); m.userData.fast = F; }
+    const own = bd === 'folded' && upOn('corelook') ? { p: attribute('lp', 'vec3'), n: attribute('ln', 'vec3') } : {};
+    if (FAST.on) { const F = fastWindows(vec3(0.16, 0.15, 0.15), { glow: this.night ? 2 : 0.5, ...own }); m.userData.fast = F; }
+      else if (own.p) { const F = fastWindows(vec3(0.1, 0.095, 0.1), { glow: 7, share: 0.34, ...own }); m.colorNode = F.color; m.emissiveNode = F.emissive; }
       else if (bd !== 'folded' && this.g.q.detail > 0) {
       // rooms behind every window (interior mapping): see mats.js interiorWindows
       const DK = { night_rain: 0, opera_night: 0, port_day: 1, dusty_day: 1, grey_day: 0.9, tower_dusk: 0.35, core: 0.2 };
@@ -371,7 +378,7 @@ export class WorldView {
     if (this.flipPiv && this.flipT < 1) { this.flipT = Math.min(1, this.flipT + dt / 2.6); const k = this.flipT * this.flipT * (3 - 2 * this.flipT); this.flipPiv.rotation.z = k * Math.PI; }
     if (this.skyTint && this.tintTo) { const c = this.skyTint.value, k = Math.min(1, dt * 1.5); c.r += (this.tintTo[0] - c.r) * k; c.g += (this.tintTo[1] - c.g) * k; c.b += (this.tintTo[2] - c.b) * k; }
     if (cam) {
-      if (this.rain) this.rain.position.set(cam.position.x, cam.position.y, cam.position.z);
+      if (this.rain) { this.rain.position.copy(cam.position); this.rainAt.value.copy(cam.position); }
       if (this.sky) this.sky.position.copy(cam.position);
       if (this.sun?.castShadow && !this.shadowHome && this.g.r.shadowMap.enabled) shadowSetup(this); // quality raised from low in-game
       if (this.fill) this.fill.intensity = upOn('halllight') ? this.look.fill : 0;

@@ -57,7 +57,7 @@ body.inmenu #hudroot{display:none}
 .hpbar div{position:absolute;top:0;bottom:0;right:0}
 #hpg{background:#fff6}#hpf{background:linear-gradient(90deg,#e8f2ee,#fff);z-index:1}#hpf.low{background:var(--hot)}
 .ammo{position:absolute;bottom:22px;left:28px;display:flex;align-items:baseline;gap:8px;text-shadow:0 2px 6px #000;direction:rtl}
-.ammo .wname{font-size:16px;color:var(--dim)}.ammo .mag{font:44px/1 "Rakkas",serif}.ammo .mag.low{color:var(--hot)}.ammo .res{font-size:18px;color:var(--dim)}
+.ammo .wname{font-size:16px;color:var(--dim)}.ammo .mag{font:44px/1 "Rakkas",serif}.ammo .mag.low{color:var(--hot)}.ammo .res{font-size:18px;color:var(--dim)}.ammo .rounds{font-size:15px}.ammo .rounds:empty{display:none}
 .powers{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);display:flex;gap:10px;direction:ltr}
 .pw{position:relative;width:52px;height:52px;border:1px solid #fff4;background:#0008;border-radius:10px;overflow:hidden}
 .pw .ic{position:absolute;inset:9px;color:var(--c);fill:var(--c)}.pw .ic svg{width:100%;height:100%}
@@ -86,6 +86,8 @@ body.inmenu #hudroot{display:none}
 .menu .dist button.d.lock{opacity:.35;cursor:default}
 .menu .foot{position:absolute;bottom:18px;color:var(--dim);font-size:13px;pointer-events:none}
 .menu.card{background:#05070acc}
+#m-set{display:grid;grid-template-columns:repeat(2,360px);gap:12px 56px;align-content:center;justify-content:center;overflow:auto}#m-set.hidden{display:none}#m-set .h,#m-set .btns{grid-column:1/-1;justify-self:center}@media(max-width:820px){#m-set{grid-template-columns:min(92vw,360px);align-content:start;padding:20px 0}}
+#m-set label small{font-size:12px;color:var(--dim);max-width:120px;line-height:1.4}#m-keys{justify-content:flex-start;padding:18px 0}
 .menu label{display:flex;justify-content:space-between;align-items:center;gap:20px;width:360px;font-size:17px}
 .menu select,.menu input[type=range]{width:180px}
 .keys{border-collapse:collapse;font-size:16px}.keys td{padding:6px 14px;border-bottom:1px solid #fff1;text-align:right}
@@ -276,6 +278,7 @@ body:has(.end.on) :is(.nightp,.scavp,.kitp){display:none}
 .lobby .who{grid-column:3;overflow:auto;background:#07090cb8;border-radius:10px;padding:14px 16px;align-self:start;max-height:100%}.lobby .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.menu.lobby .tabs button{padding:11px 4px;font-size:16px;border-color:color-mix(in srgb,var(--c) 45%,#0000)}.menu.lobby .tabs .on{background:var(--c);color:#0b0f13}
 .lobby h3{font:42px/1 "Rakkas",serif;margin:16px 0 4px}.lobby q{font:22px/1.4 "Ruqaa",serif;quotes:"«" "»"}.lobby .who p{margin:6px 0;color:#c9d2d1;font-size:15px}.lobby h4{margin:12px 0 7px;font-size:14px;color:var(--gold)}.lobby .need{display:block;min-height:1.6em;margin-top:5px;color:#d5dcda;font-size:14px}
 .lobby .fits{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}.lobby .fits button.on,.lobby .fits button{padding:0;aspect-ratio:1;border:2px solid #ffffff30;border-radius:50%}.lobby .fits .on{border-color:#fff;box-shadow:0 0 0 2px var(--gold)}.lobby .fits .lock{opacity:.32}
+.lobby .dyes{display:grid;gap:5px;margin-top:6px}.lobby .dye{display:flex;align-items:center;gap:5px}.lobby .dye small{flex:0 0 48px;color:var(--dim);font-size:12px}.menu.lobby .dye button,.menu.lobby .dye button.on{flex:0 0 22px;width:22px;height:22px;padding:0;border:2px solid #ffffff30;border-radius:50%;background:linear-gradient(135deg,#26303a 46%,#d5dcda 47%,#d5dcda 53%,#26303a 54%)}.menu.lobby .dye button.on{border-color:#fff;box-shadow:0 0 0 2px var(--gold)}
 .lobby .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}.menu.lobby .slots button{padding:8px 6px;display:flex;flex-direction:column;gap:5px;font-size:14px;border-color:#fff1;border-bottom:2px solid var(--r,#2a343b)}.lobby .slots small{color:var(--dim);font-size:12px;font-weight:400}.menu.lobby .slots .on{background:#26303a}.menu.lobby .gearb{width:100%;margin-top:10px;padding:12px;font-size:16px}
 .menu.lobby footer{grid-column:1/-1;flex-direction:row;justify-content:center;flex-wrap:wrap}.menu.lobby footer button{padding:10px 18px;font-size:15px}
 @media (max-width:900px){.lobby .pro{background:#05070ab0;border-radius:8px;padding:8px 12px}.menu.lobby footer{grid-row:5}.menu.lobby{grid-template:auto 34vh auto auto auto/1fr;align-items:start;justify-content:stretch;overflow:auto;padding:12px;background:linear-gradient(#0000 34vh,#05070ad8 46vh);touch-action:pan-y}.lobby .modes,.lobby .who{grid-column:1;max-height:none;overflow:visible}.lobby .who{grid-row:3}.lobby .modes{grid-row:4}.lobby .en{margin:0}}
@@ -314,3 +317,10 @@ body.touch .hp{bottom:auto;top:62px;right:auto;left:22px;font-size:20px}body.tou
 .death i{display:block;width:220px;height:4px;margin-top:8px;background:#fff3;border-radius:2px;overflow:hidden}
 .death u{display:block;height:100%;background:var(--hot);transform-origin:right;animation:deathbar 2.5s linear both}
 @keyframes deathin{from{opacity:0;transform:scale(1.04)}}@keyframes deathbar{from{transform:scaleX(0)}}
+
+/* first steps, key choice, enemy marks */
+.tut{position:absolute;top:21%;left:50%;transform:translate(-50%,-10px);max-width:min(86vw,560px);padding:10px 20px;background:#0a1016d9;border-inline-start:4px solid var(--gold);font-size:18px;line-height:1.7;color:#fff;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none}
+.tut.on{opacity:1;transform:translate(-50%,0)}.tut.ok{border-color:#6fcf97;color:#bff0cf}
+.keys .kb{min-width:74px;padding:4px 12px;font:15px/1.5 system-ui;color:var(--ink);background:#ffffff14;border:1px solid #fff4;border-radius:5px;cursor:pointer}.keys .kb:hover,.keys .kb:focus-visible{border-color:var(--gold)}.keys .kb.wait{border-color:var(--gold);color:var(--gold)}
+#m-keys{overflow:auto}#m-keys>*{flex:none}#m-keys .keys tbody{display:grid;grid-template-columns:repeat(2,minmax(0,430px));column-gap:46px}#m-keys .keys tr{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #fff1}#m-keys .keys td{border:0;padding:5px 10px}@media(max-width:820px){#m-keys .keys tbody{grid-template-columns:minmax(0,92vw)}}
+.emk{position:absolute;left:0;top:0;width:0;height:0;border:9px solid transparent;border-top:14px solid #ffe14a;filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 2px #000);display:none}

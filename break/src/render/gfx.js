@@ -6,6 +6,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { ssao } from 'three/addons/tsl/display/SSAONode.js';
 import { defineUp, upOn } from './upgrades.js';
 import { planarRender } from './planar.js';
+import { mirrorRender } from './mirrors.js';
 import { volumetric, volumeFrame } from './volume.js';
 import { motionBlur, motionFrame } from './motion.js';
 import { filmGrade } from './grade.js';
@@ -169,7 +170,7 @@ export class Gfx {
     // such as the velocity buffer's previous camera would stay stuck at the first frame: start one here instead
     if (this.still) this.r._nodes?.nodeFrame?.update?.();
     if (FAST.on) { fastFrame(this.scene, this.cam); this.pipe.render(); return; }
-    planarRender(this, this.sun); volumeFrame(this); motionFrame(this); this.pipe.render();
+    planarRender(this, this.sun); mirrorRender(this, this.sun); volumeFrame(this); motionFrame(this); this.pipe.render();
   }
   stats() { const i = this.r.info; return { calls: i.render.drawCalls, tris: i.render.triangles, gpu: this.gpu, q: this.qName }; }
   async capture(type = 'image/jpeg', qual = 0.9) {

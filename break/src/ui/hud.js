@@ -2,9 +2,11 @@
 // play: everything important is also shown as shape/colour (rule ring, damage arcs, cooldown fill).
 import { gunOf } from '../core/weapons.js';
 import { DISTRICTS, ENDINGS } from './save.js';
+import { kept } from './menu.js';
+import { keyed, keyName } from '../input/keys.js';
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, cls, html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; return e; };
-const KEYS = { burn: 'Q', silence: 'E', float: 'Z', mirror: 'X' };
+const KEYS = { burn: 'p1', silence: 'p2', float: 'p3', mirror: 'p4' };
 
 // the death screen: causes that are not an enemy's own blow, and a tip per enemy
 const DEATH = { rule: ['قاعدة الحيّ', 'راقب شريط القاعدة أعلى الشاشة، وتصرّف قبل أن يمتلئ.'], fall: ['السقوط', 'القفزة في الهواء والاندفاع يعيدانك إلى الحافة.'], reflect: ['ضربتك المرتدّة', 'الرصاص يرتدّ عن القشرة، أمّا القواعد المسروقة فلا ترتدّ.'],
@@ -44,7 +46,7 @@ export class Hud {
     this.e = { rb: $('#rb'), xh: $('#xh'), hm: $('#hm'), dmg: $('#dmg'), wave: $('#wave'), obj: $('#obj'), msg: $('#msg'), warn: $('#warn'), hpf: $('#hpf'), hpg: $('#hpg'), hpt: $('#hpt'), wname: $('#wname'), mag: $('#mag'), res: $('#res'), powers: $('#powers'), rulec: $('#rulec'), shards: $('#shards'), feed: $('#feed'), down: $('#downmsg'), fade: $('#fade') };
     this.pw = {};
     for (const p of data.powers.list) {
-      const d = el('div', 'pw locked', `<div class="ic" style="--c:${p.color}">${iconFor(p.id)}</div><div class="cd"></div><kbd>${KEYS[p.id]}</kbd>`);
+      const d = el('div', 'pw locked', `<div class="ic" style="--c:${p.color}">${iconFor(p.id)}</div><div class="cd"></div><kbd>${keyName(KEYS[p.id])}</kbd>`);
       d.title = p.name; this.e.powers.appendChild(d); this.pw[p.id] = d;
     }
     for (const k of ['mk', 'goal', 'boss', 'holdb', 'sub', 'card', 'prompt', 'cine', 'end']) this.e[k] = $('#' + k);
@@ -72,6 +74,8 @@ export class Hud {
       case 'hit': if (ev.who === this.pid && ev.how !== 'burn') { this.hmT = 0.12; this.e.hm.className = 'hm on' + (ev.kill ? ' kill' : '') + (ev.head ? ' head' : ''); } break;
       case 'kill': if (ev.by === this.pid) { this.hmT = 0.25; this.e.hm.className = 'hm on kill'; this.streak++; this.streakT = 2.5; if (this.streak >= 3) this.feed(`تحطيم ×${this.streak}`); } break;
       case 'pdmg': if (ev.who === this.pid) { this.damageArc(ev.from); this.lastHit = ev; } break;
+      case 'rounds': if (ev.who === this.pid) this.feed(ev.none ? 'لا ذخيرة خاصة معك' : ev.out ? `نفدت الطلقات ال${this.D.rounds[ev.out].name}` : ev.id ? `طلقات ${this.D.rounds[ev.id].name}` : 'طلقات عادية'); break;
+      case 'nocover': if (ev.who === this.pid) this.feed('لا جدار قريبًا تحتمي به'); break;
       case 'wave': this.e.wave.textContent = `الموجة ${ev.n}`; this.message(`<b>الموجة ${ev.n}</b>`, 1.6, 'big'); break;
       case 'waveclear': this.message('انتهت الموجة — التقط أنفاسك', 2); break;
       case 'reward': { const W = this.sim.W[ev.what], P = this.D.powers.list.find((p) => p.id === ev.what); const name = W?.name || P?.name || ({ dash3: 'اندفاع ثالث', djump: 'قفزة في الهواء', reloadkill: 'التعبئة بالقتل' })[ev.what] || ev.what; this.message(`<small>${P ? 'قاعدة مسروقة' : 'مكافأة'}</small><b>${name}</b>${P ? `<small>اضغط ${KEYS[P.id]}: ${P.feel || ''}</small>` : W ? `<small>${W.feel || ''}</small>` : ''}`, 4.5, 'reward'); break; }
@@ -129,7 +133,7 @@ export class Hud {
   update(dt, cam) {
     const P = this.sim.player(this.pid); if (!P) return;
     if (this.sim.cx) { const X = this.sim.cx, c = X.c; if (!this.cxEl) { this.cxEl = el('div', 'cxp', '<b></b><span></span>'); $('#hud').appendChild(this.cxEl); this.cxEl.firstChild.textContent = c.name; } const t = c.boss ? `سقطات متبقية للفريق: ${X.lives}` : `${c.goal}: ${X.k} من ${c.n}${X.met() ? ' ✓' : ''}`; if (t !== this.cxT) this.cxEl.lastChild.textContent = this.cxT = t; this.cxEl.classList.toggle('ok', X.met()); }
-    this.updateMission(dt, P, cam);
+    this.updateMission(dt, P, cam); this.marks(cam);
     const A = P.arsenal, W = gunOf(this.sim, P, A.cur), S = A.st[A.cur], ads = A.ads || 0;
     // crosshair spread
     const b = P.body, moving = Math.hypot(b.v[0], b.v[2]) / 8.6;
@@ -145,6 +149,7 @@ export class Hud {
     // ammo
     this.e.wname.textContent = W.name; const ml = W.kind === 'melee'; this.e.mag.textContent = ml ? '—' : A.reloading ? '…' : Math.floor(S.mag); this.e.res.textContent = ml ? '' : (S.reserve === Infinity ? '∞' : S.reserve) + (W.modes ? (S.semi ? ' · طلقة [B]' : ' · رشّ [B]') : '');
     this.e.mag.className = 'mag' + (S.mag <= Math.ceil(W.mag * 0.25) ? ' low' : '');
+    const rd = P.rd && P.bag?.[P.rd] > 0 ? this.D.rounds[P.rd] : null, rt = rd ? `${rd.name} ${P.bag[P.rd]}` : ''; if (rt !== this.rdT) { this.rdT = rt; if (!this.rdEl) { this.rdEl = el('span', 'rounds'); $('.ammo', this.root).appendChild(this.rdEl); } this.rdEl.textContent = rt; if (rd) this.rdEl.style.color = rd.col; }
     // powers
     for (const [id, d] of Object.entries(this.pw)) {
       const st = P.pw[id], def = this.D.powers.list.find((p) => p.id === id);
@@ -165,15 +170,27 @@ export class Hud {
     // wave objective
     const D = this.sim.director;
     if (D) { const alive = this.sim.enemies.filter((e) => e.alive).length; this.e.obj.textContent = D.state === 'fight' ? `بقيت ${alive + D.queue.length} نسخة` : `الموجة التالية بعد ${Math.ceil(D.t)}`; }
-    if (P.bag) { if (!this.kitEl) { this.kitEl = el('div', 'kitp'); $('#hud').appendChild(this.kitEl); } const h = `<span>ضمادات ${P.bag.med || 0}${document.body.classList.contains('touch') ? '' : ' [H]'}</span>` + (P.armor > 0 || P.bag.armor > 0 ? `<span class="ar">درع ${Math.ceil(P.armor || 0)}${P.bag.armor > 0 ? ' +' + P.bag.armor : ''}</span>` : ''); if (h !== this.kitH) this.kitEl.innerHTML = this.kitH = h; }
+    if (P.bag) { if (!this.kitEl) { this.kitEl = el('div', 'kitp'); $('#hud').appendChild(this.kitEl); } const h = `<span>ضمادات ${P.bag.med || 0}${document.body.classList.contains('touch') ? '' : ` [${keyName('heal')}]`}</span>` + (P.armor > 0 || P.bag.armor > 0 ? `<span class="ar">درع ${Math.ceil(P.armor || 0)}${P.bag.armor > 0 ? ' +' + P.bag.armor : ''}</span>` : ''); if (h !== this.kitH) this.kitEl.innerHTML = this.kitH = h; }
     this.e.shards.textContent = P.shards;
     this.msgT -= dt; if (this.msgT <= 0 && this.e.msg.classList.contains('on')) this.e.msg.classList.remove('on');
     this.streakT -= dt; if (this.streakT <= 0) this.streak = 0;
     if (P.down) this.e.down.textContent = `سقطت — ${Math.ceil(P.downT)} ثانية` + (P.reviveP > 0 ? ` · ${Math.round(P.reviveP * 100)}%` : '');
   }
 }
+// an optional yellow arrow over every enemy in plain sight (settings), for those who miss them in the dark
+Hud.prototype.marks = function (cam) {
+  const M = this.mks ||= [...Array(10)].map(() => $('#hud').appendChild(el('div', 'emk'))), b = this.sim.player(this.pid).body; let n = 0;
+  if (kept('mark', '0') === '1' && cam && !this.cineC) for (const e of this.sim.enemies) {
+    if (n >= M.length) break; if (!e.alive || e.cloak) continue; const q = e.body.p, y = q[1] + e.body.h + 0.35, dx = q[0] - b.p[0], dz = q[2] - b.p[2]; if (dx * dx + dz * dz > 2500) continue;
+    if (((this.mkT = (this.mkT || 0) + 1) + e.id) % 9 === 0 || e._see === undefined) e._see = this.sim.world.los(b.p[0], b.p[1] + b.eye, b.p[2], q[0], q[1] + e.body.h * 0.8, q[2]); if (!e._see) continue;
+    const m = cam.matrixWorldInverse.elements, pr = cam.projectionMatrix.elements, vx = m[0] * q[0] + m[4] * y + m[8] * q[2] + m[12], vy = m[1] * q[0] + m[5] * y + m[9] * q[2] + m[13], vz = m[2] * q[0] + m[6] * y + m[10] * q[2] + m[14]; if (vz > -0.3) continue;
+    const s = M[n++].style; s.display = 'block'; s.transform = `translate(${(((pr[0] * vx) / -vz + 1) / 2 * innerWidth - 9).toFixed(0)}px,${((1 - (pr[5] * vy) / -vz) / 2 * innerHeight - 16).toFixed(0)}px)`;
+  }
+  for (; n < M.length; n++) if (M[n].style.display !== 'none') M[n].style.display = 'none';
+};
 Hud.prototype.updateMission = function (dt, P, cam) {
-  const M = this.sim.mission;
+  const M = this.sim.mission || (this.extGoal ? { goal: this.extGoal } : null); // in the city: the way to the next gate
+  if (this.extGoal && this.extGoal.text !== this.extGoalT) this.e.goal.querySelector('b').textContent = this.extGoalT = this.extGoal.text;
   // subtitles fade out one by one
   let ch = false; for (const s of this.subs) s.t += dt; while (this.subs.length && this.subs[0].t > this.subs[0].dur) { this.subs.shift(); ch = true; } if (ch) this.drawSubs();
   if (!M) { const pr = this.extPrompt || ''; if (pr !== this.lastPr) { this.e.prompt.textContent = keyless(pr); this.e.prompt.className = 'prompt' + (pr ? ' on' : ''); this.lastPr = pr; } return; }
@@ -217,4 +234,4 @@ function iconFor(id) {
 }
 
 // on a phone the hints lose their key names: there is a button for it on the screen
-const keyless = (t) => (document.body.classList.contains('touch') ? t.replace(/\s*\[[A-Z]\]\s*/g, ' ').replace(/اضغط باستمرار F|اضغط F/g, 'اضغط الزر').trim() : t);
+const keyless = (t) => (document.body.classList.contains('touch') ? t.replace(/\s*\[[A-Z]\]\s*/g, ' ').replace(/اضغط باستمرار F|اضغط F/g, 'اضغط الزر').trim() : keyed(t));

@@ -1,6 +1,10 @@
 {
   "_doc": "8 أسلحة مختلفة في الإحساس. kind: hitscan|projectile|beam|disc. الإحساس: recoil (رفعة التصويب بالدرجة)، kick (رجوع السلاح للخلف بالمتر/الدوران)، shake (هزة الكاميرا)، fovKick، knock (دفعة العدو م/ث). where = فين بيلاقيه اللاعب.",
-  "list": [
+  "rounds": {
+  "ap": { "id": "ap", "name": "خارقة", "dmg": 1.15, "shield": true, "pierce": 1, "col": "#8ad0ff" },
+  "fire": { "id": "fire", "name": "حارقة", "dmg": 0.9, "burn": true, "col": "#ff8a3a" }
+ },
+ "list": [
     { "id": "knock", "name": "الطَرقة", "kind": "hitscan", "slot": 1, "where": "البداية",
       "auto": false, "rpm": 400, "dmg": 34, "head": 2.4, "pellets": 1, "spread": 0.35, "spreadMove": 1.0, "spreadAir": 2.5,
       "range": 90, "falloff": [35, 80, 0.6], "mag": 12, "reload": 0.95, "reserve": -1,

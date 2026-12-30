@@ -1,11 +1,12 @@
 // First-person movement controller: run, slide, jump (coyote + buffer), double jump (upgrade),
-// dash, ledge mantle. Pure logic. Emits events into sim.ev for camera/audio.
+// dash, ledge mantle, crouch-walk, cover (cover.js). Pure logic. Emits events into sim.ev for camera/audio.
+import { coverState, stepCover } from './cover.js';
 export function makeMover(M) {
   return {
     p: [0, 0, 0], v: [0, 0, 0], r: M.radius, h: M.height, stepH: M.stepH, onGround: false,
     yaw: 0, pitch: 0, coyote: 0, jumpBuf: 0, sliding: false, slideT: 0, slideCd: 0,
     dashT: 0, dash: M.dashCharges, dashRech: 0, mantle: null, eye: M.eye, airJumps: 0, maxAirJumps: 0,
-    stepDist: 0, held: {}, lastGroundY: 0, airTime: 0, speed: 0,
+    stepDist: 0, held: {}, lastGroundY: 0, airTime: 0, speed: 0, ...coverState(),
   };
 }
 
@@ -51,17 +52,21 @@ export function stepMover(b, inp, M, world, dt, ev, who) {
     b.slideT += dt;
     if (!inp.crouch || (b.slideT > M.slideTime && hs < M.slideMin) || hs < 2.5) endSlide(b, M);
   }
-  b.wantH = b.sliding ? M.slideHeight : M.height;
+  // ---- cover, and walking low while the crouch key is held
+  const cov = b.cov || pressed('cover') ? stepCover(b, inp, world, dt, ev, who, wx, wz) : false, up = inp.alt || inp.fire;
+  b.duckT = inp.crouch && !b.sliding && b.onGround && (b.duckT > 0 || pressed('crouch') && hs < 4.4) && !cov ? b.duckT + dt : 0;
+  const duck = cov ? b.covLow && !up && !b.covOut : b.duckT > 0.2;
+  b.wantH = b.sliding ? M.slideHeight : duck ? M.duckHeight : M.height;
   // ---- accelerate
   if (b.dashT > 0) {
     b.dashT -= dt; b.v[1] -= M.gravity * 0.25 * dt;
     if (b.dashT <= 0) { const k = M.runSpeed * 1.25 / Math.max(1, Math.hypot(b.v[0], b.v[2])); if (k < 1) { b.v[0] *= k; b.v[2] *= k; } }
-  } else if (b.onGround) {
+  } else if (cov) { /* the wall leads */ } else if (b.onGround) {
     const fr = b.sliding ? M.slideFriction : M.friction;
     // friction
     const sp = Math.hypot(b.v[0], b.v[2]);
     if (sp > 0) { const drop = sp * fr * dt; const ns = Math.max(0, sp - drop) / sp; b.v[0] *= ns; b.v[2] *= ns; }
-    if (!b.sliding) accel(b, wx, wz, b.ads > 0 ? M.runSpeed * (1 - 0.35 * b.ads) : M.runSpeed, M.groundAccel, dt);
+    if (!b.sliding) accel(b, wx, wz, duck ? M.duckSpeed : b.ads > 0 ? M.runSpeed * (1 - 0.35 * b.ads) : M.runSpeed, M.groundAccel, dt);
     else accel(b, wx, wz, 2, 8, dt); // a little steering while sliding
   } else {
     accel(b, wx, wz, M.airSpeed, M.airAccel, dt);
@@ -94,7 +99,7 @@ export function stepMover(b, inp, M, world, dt, ev, who) {
   // ---- footsteps
   b.speed = Math.hypot(b.v[0], b.v[2]);
   if (b.onGround && !b.sliding) { b.stepDist += b.speed * dt; if (b.stepDist > 2.3) { b.stepDist = 0; ev.push({ t: 'step', who, p: [...b.p] }); } }
-  b.eye += ((b.sliding ? M.slideEye : M.eye) - b.eye) * Math.min(1, dt * 14);
+  b.eye += ((b.sliding ? M.slideEye : duck || b.h < M.height && b.duckT > 0 ? M.duckEye : M.eye) - b.eye) * Math.min(1, dt * 14);
   if (b.sliding && wasGround && !b.onGround) endSlide(b, M);
 }
 
@@ -123,7 +128,7 @@ function tryMantle(b, M, world, ev, who, fx, fz) {
   ev.push({ t: 'mantle', who, up: top - b.p[1] });
   return true;
 }
-const KEYS = ['jump', 'crouch', 'dash', 'fire', 'alt', 'melee', 'reload', 'use', 'heal', 'p1', 'p2', 'p3', 'p4', 'swap', 'next', 'prev', 'mode'];
+const KEYS = ['jump', 'crouch', 'dash', 'fire', 'alt', 'melee', 'reload', 'use', 'heal', 'p1', 'p2', 'p3', 'p4', 'swap', 'next', 'prev', 'mode', 'cover', 'ammo'];
 // Call once per tick before any system reads inp._p (pressed this tick), then saveHeld after.
 export function computeEdges(b, inp) { const p = inp._p || (inp._p = {}); for (const k of KEYS) p[k] = !!inp[k] && !b.held[k]; return p; }
 export function saveHeld(b, inp) { for (const k of KEYS) b.held[k] = !!inp[k]; }

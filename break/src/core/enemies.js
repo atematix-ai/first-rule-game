@@ -153,7 +153,7 @@ function think(sim, e, dt) {
     }
   }
   const tp = T.body.p, d = Math.sqrt(dist2(tp, e.body.p));
-  const losT = e.losT = (sim.tick + e.id) % 6 === 0 ? sim.world.los(e.body.p[0], e.body.p[1] + e.body.h * 0.9, e.body.p[2], tp[0], tp[1] + 1.5, tp[2]) : e.losT;
+  const losT = e.losT = (sim.tick + e.id) % 6 === 0 ? sim.world.los(e.body.p[0], e.body.p[1] + e.body.h * 0.9, e.body.p[2], tp[0], tp[1] + (T.body.cov || T.body.duckT > 0.2 ? T.body.eye : 1.5), tp[2]) : e.losT;
   e.seeT = losT ? 0 : (e.seeT || 0) + dt;
   if (sim.scav && loseTrail(sim, e)) return;
   const panic = e.st.panic > 0 && def.id !== 'brute';

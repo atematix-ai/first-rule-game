@@ -479,7 +479,7 @@ const BUILD = {
     const m = std({ roughness: 0.35 }); m.colorNode = VC().mul(oneMinus(seam.mul(0.55))).mul(mx_noise_float(N3(0.5)).mul(0.04).add(0.97));
     m.normalNode = procBump(oneMinus(seam), float(0.004)); return m;
   },
-  mirror() { const m = std({ metalness: 1, roughness: 0.03 }); m.colorNode = VC(); return m; },
+  mirror() { const m = std({ metalness: 1, roughness: 0.03 }); m.colorNode = VC(); return FAST.on ? m : roomMirror(m, VC()); }, // upgrade 37
   glasswall() { const m = std({ metalness: 0.3, roughness: 0.04, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }); m.colorNode = VC(); m.envMapIntensity = 1.6; return m; },
   carpet() {
     const g = mx_noise_float(N3(55)).mul(.5).add(.5), u = wuv(), tile = fract(u.x.div(0.5)).sub(0.5).abs().max(fract(u.y.div(0.5)).sub(0.5).abs()), edge = smoothstep(0.46, 0.5, tile);
@@ -554,6 +554,7 @@ export function glowMat(c, k = 4) { const m = new THREE.MeshBasicNodeMaterial({ 
 // Facades must be axis-aligned (world x or z). dayK: 0 night (rooms lit warm, some dark), 1 day (rooms dim, glass reflects).
 import { cameraPosition as _camP, hash as _hash, sign as _sign, min as _min, abs as _abs, step as _step, floor as _floor, fract as _fract, mix as _mix, smoothstep as _ss, oneMinus as _om, max as _max } from 'three/tsl';
 import { addPlanar, U_MIRROR } from './planar.js';
+import { roomMirror } from './mirrors.js';
 import { addSSS, SSS_OF } from './sss.js';
 export function interiorWindows(o = {}) {
   const W = o.cellW || 2.2, H = o.cellH || 3.1, D = o.depth || 3.2, dayK = o.dayK ?? 0;

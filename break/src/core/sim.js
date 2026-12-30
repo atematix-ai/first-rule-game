@@ -33,6 +33,7 @@ export class Sim {
     // the survival loop: the day number picks the weather, the event and the waves (core/daynight.js)
     if (L.loop === 'day') { let pl = dayPlan(opts.day || 1); const we = opts.contract ? null : worldEvent(data, opts.day || 1); pl = bendDay({ ...pl, elite: eliteBase(opts.day || 1), world: we }, { ...(we?.fx || {}), ...(opts.contract?.fx || {}) }); L = { ...data.levels.night, ...L, look: { ...L.look, ...pl.look }, plan: pl, nights: { 1: pl } }; }
     if (L.loop === 'night') { const at = placeOf(data, opts.place), we = opts.contract ? null : worldEvent(data, opts.day || 1), pl = bendNight({ ...nightPlan(opts.day || 1, at), elite: eliteBase(opts.day || 1), world: we }, { ...(we?.fx || {}), ...(opts.contract?.fx || {}) }); L = { ...L, plan: pl, time: Math.round((L.time - at.far + (opts.extraTime || 0)) * (opts.contract?.fx.time || 1)), spaces: [{ id: at.id, gen: at.gen, at: [0, 0, 0], size: {} }], look: { ...L.look, ...pl.look } }; }
+    if (L.base && opts.hq?.city?.night === false) L = { ...L, look: { ...L.look, sky: 'dusty_day', fogDensity: 0.006 } }; // the city before a day's defence: daylight outside
     // the base grows with progress (stage = districts done); a night picks its event and look
     if (L.base || L.nights) {
       const nt = L.nights?.[opts.night || 1];
@@ -42,7 +43,7 @@ export class Sim {
     let bmin = [1e9, 1e9, 1e9], bmax = [-1e9, -1e9, -1e9];
     for (const s of this.level.spaces) for (let i = 0; i < 3; i++) { bmin[i] = Math.min(bmin[i], s.bounds.min[i]); bmax[i] = Math.max(bmax[i], s.bounds.max[i]); }
     this.bounds = { min: bmin, max: bmax };
-    this.nav = new Nav(this.world, this.bounds, L.loop === 'night');
+    this.nav = new Nav(this.world, this.bounds, L.loop === 'night'); if (L.base) { this.nav.eps = 1e-3; this.nav.maxIter = 60000; } // the streets of the city are long
     this.L = L; this.M0 = data.balance.move; this.M = { ...this.M0 }; this.g = 23;
     this.ruleBase = L.rule || null; this.rule = null; this.noiseLvl = 0; this.tollCd = 0;
     this.setRule(L.rule?.id === 'shift' ? L.rule.cycle[0] : L.rule?.id || null);
@@ -145,7 +146,7 @@ export class Sim {
   }
   // the co-op server wraps this one call (lag compensation, per-input dice); single player uses it as is
   stepArms(P, inp, dt) { if (this.L.base) return; stepWeapons(this, P, inp, dt); }
-  placeAt(P, m) { P.body.p = [...m.p]; P.body.v = [0, 0, 0]; P.body.yaw = m.yaw ?? P.body.yaw; P.body.mantle = null; }
+  placeAt(P, m) { P.body.p = [...m.p]; P.body.v = [0, 0, 0]; P.body.yaw = m.yaw ?? P.body.yaw; P.body.mantle = null; P.body.cov = P.body.covOut = 0; }
   respawn(P) {
     P.alive = true; P.down = false; P.hp = P.maxHp; P.invuln = 2; P.safeT = 2.5; P.heat = 0;
     this.placeAt(P, this.mission?.safeSpawn?.(this.checkpoint) || this.checkpoint);

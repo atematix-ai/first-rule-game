@@ -3,7 +3,7 @@
 // opts.playing() says when the pads are on screen; opts.act = { pause, bag, cam } are the small buttons on top.
 const BTN = [ // id, sign, place (from the right / bottom edge, in vmin), size, input name, hold
   ['fire', '◎', 7, 17, 19, 'fire'], ['aim', '⌖', 28, 9, 13, 'alt', 'toggle'], ['jump', '⤒', 6, 39, 14, 'jump'], ['dash', '»', 23, 25, 13, 'dash'], ['crouch', '⤓', 43, 7, 12, 'crouch'],
-  ['reload', '⟳', 23, 41, 11, 'reload'], ['melee', '✕', 39, 22, 11, 'melee'], ['heal', '✚', 38, 38, 11, 'heal'],
+  ['reload', '⟳', 23, 41, 11, 'reload'], ['melee', '✕', 39, 22, 11, 'melee'], ['heal', '✚', 38, 38, 11, 'heal'], ['cover', '▙', 54, 22, 11, 'cover'], ['ammo', '⁍', 54, 38, 10, 'ammo'],
 ];
 const SM = [['pause', 'Ⅱ'], ['bag', '▤'], ['cam', '⇄']];
 export class Touch {

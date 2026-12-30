@@ -6,7 +6,7 @@ const CELL = 0.5, LAYERS = 3, HEAD = 1.7, AGENT_R = 0.38;
 export class Nav {
   constructor(world, bounds, strict = false) {
     this.w = world; this.c = CELL;
-    this.eps = 0; // costs are kept as 32-bit floats: with no slack, rounding makes long searches visit cells again and again and give up. The old levels keep 0 (their fights are tuned with it); the big open quarter sets it
+    this.maxIter = 6000; this.eps = 0; // costs are kept as 32-bit floats: with no slack, rounding makes long searches visit cells again and again and give up. The old levels keep 0 (their fights are tuned with it); the big open quarter sets it
     this.x0 = Math.floor(bounds.min[0]) - 1; this.z0 = Math.floor(bounds.min[2]) - 1;
     this.nx = Math.ceil((bounds.max[0] - this.x0) / CELL) + 2; this.nz = Math.ceil((bounds.max[2] - this.z0) / CELL) + 2;
     this.h = new Float32Array(this.nx * this.nz * LAYERS).fill(NaN);
@@ -74,7 +74,7 @@ export class Nav {
   height(n) { return this.h[this.idx(n[0], n[1], n[2])]; }
   // A* from world pos to world pos. Returns array of [x,y,z] waypoints or null.
   path(from, to, o = {}) {
-    const stepUp = o.jumpUp ?? 0.55, dropDown = o.dropDown ?? 4, maxIter = o.maxIter ?? 6000;
+    const stepUp = o.jumpUp ?? 0.55, dropDown = o.dropDown ?? 4, maxIter = o.maxIter ?? this.maxIter;
     const s = this.snap(from[0], from[1], from[2]), g = this.snap(to[0], to[1], to[2], 10);
     if (!s || !g) return null;
     const N = this.nx * this.nz * LAYERS;

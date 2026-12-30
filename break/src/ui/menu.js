@@ -1,6 +1,8 @@
 // Title / pause / settings menus (Arabic). The title sits over a live fight (attract mode).
 import { TP, setTP } from '../render/thirdcam.js';
 import * as SAVE from './save.js';
+import { ACTIONS, keyName, resetKeys, setKey } from '../input/keys.js';
+import { setTutor, tutorOn } from './tutor.js';
 const QN = { low: 'منخفضة', mid: 'متوسطة', high: 'عالية' };
 const keep = (k, v) => { try { localStorage.setItem('set_' + k, v); } catch { } };
 export const kept = (k, d) => { try { return localStorage.getItem('set_' + k) ?? d; } catch { return d; } };
@@ -17,6 +19,7 @@ export class Menu {
       <div class="menu hidden" id="m-pause"><div class="h">متوقف</div><div class="btns"><button id="b-resume" class="main">تابع</button><button id="b-set2">الإعدادات</button><button id="b-keys2">التحكم</button><button id="b-quit">القائمة</button></div></div>
       <div class="menu hidden card" id="m-set"><div class="h">الإعدادات</div>
         <label>الجودة <select id="s-q"><option value="low">منخفضة (الأسرع)</option><option value="lite">خفيفة</option><option value="mid">متوسطة</option><option value="high">عالية</option></select> <small id="s-qn"></small></label>
+        <label>الصعوبة <select id="s-diff"><option value="easy">سهل</option><option value="normal">عادي</option><option value="hard">صعب</option></select> <small>للّعب الفردي. في الغرف يختارها المضيف.</small></label>
         <label>حساسية الفأرة <input id="s-sens" type="range" min="0.2" max="3" step="0.05"></label>
         <label>مجال الرؤية <input id="s-fov" type="range" min="65" max="100" step="1"></label>
         <label>الصوت <input id="s-vol" type="range" min="0" max="1" step="0.05"></label>
@@ -26,29 +29,13 @@ export class Menu {
         <label>اهتزاز الكاميرا <input id="s-shake" type="checkbox"></label>
         <label>اعكس الفأرة <input id="s-inv" type="checkbox"></label>
         <label>الكاميرا <select id="s-cam"><option value="1">من عين اللاعب</option><option value="3">من خلف الكتف</option></select></label>
+        <label>علامة فوق الأعداء <input id="s-mark" type="checkbox"></label>
+        <label>إرشادات البداية <input id="s-tut" type="checkbox"></label>
         <div class="btns"><button id="b-back">رجوع</button></div></div>
       <div class="menu hidden card" id="m-keys"><div class="h">التحكم</div>
-        <table class="keys">
-          <tr><td>الحركة</td><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td></tr>
-          <tr><td>قفز / تسلّق الحافة</td><td><kbd>Space</kbd></td></tr>
-          <tr><td>انزلاق (أثناء الركض)</td><td><kbd>Ctrl</kbd> أو <kbd>C</kbd></td></tr>
-          <tr><td>اندفاع</td><td><kbd>Shift</kbd></td></tr>
-          <tr><td>إطلاق</td><td>زر الفأرة الأيسر</td></tr>
-          <tr><td>إعادة التعبئة</td><td><kbd>R</kbd></td></tr>
-          <tr><td>ركلة</td><td><kbd>V</kbd></td></tr>
-          <tr><td>القواعد المسروقة</td><td><kbd>Q</kbd><kbd>E</kbd><kbd>Z</kbd><kbd>X</kbd></td></tr>
-          <tr><td>تغيير السلاح</td><td><kbd>1</kbd>–<kbd>8</kbd> أو العجلة</td></tr>
-          <tr><td>ضمادة</td><td><kbd>H</kbd></td></tr>
-          <tr><td>تصويب</td><td>زر الفأرة الأيمن باستمرار</td></tr>
-          <tr><td>طلقة / رشّ</td><td><kbd>B</kbd></td></tr>
-          <tr><td>الكاميرا: العين / خلف الكتف</td><td><kbd>T</kbd></td></tr>
-          <tr><td>فحص السلاح</td><td><kbd>I</kbd></td></tr>
-          <tr><td>تبديل الكتف</td><td><kbd>G</kbd></td></tr>
-          <tr><td>الحقيبة (في الليل)</td><td><kbd>Tab</kbd></td></tr>
-          <tr><td>بحث (باستمرار)، بناء، إنعاش رفيقك</td><td><kbd>F</kbd></td></tr>
-        </table>
-        <div class="note">يد التحكم مدعومة أيضًا.<br>على الهاتف: النصف الأيسر للحركة، والأيمن للنظر، والأزرار على الشاشة للباقي. اضغط على اسم السلاح لتغييره، وعلى أيقونة القوة لاستعمالها.</div>
-        <div class="btns"><button id="b-back2">رجوع</button></div></div>`);
+        <table class="keys" id="k-tab"></table>
+        <div class="note">يد التحكم مدعومة أيضًا. اضغط على مفتاح في الجدول لتغييره.<br>على الهاتف: النصف الأيسر للحركة، والأيمن للنظر، والأزرار على الشاشة للباقي. اضغط على اسم السلاح لتغييره، وعلى أيقونة القوة لاستعمالها.</div>
+        <div class="btns"><button id="b-kreset">أعد المفاتيح الأصلية</button><button id="b-back2">رجوع</button></div></div>`);
     const $ = (id) => document.getElementById(id);
     this.m = { title: $('m-title'), pause: $('m-pause'), set: $('m-set'), keys: $('m-keys') };
     const click = () => ctx.audio.play?.('ui_click', null, { vol: 0.4 });
@@ -77,7 +64,21 @@ export class Menu {
     const sb = $('s-sub'), sub = () => document.documentElement.style.setProperty('--subk', sb.value); sb.value = kept('subk', '1'); if (!sb.value) sb.value = '1'; sub(); sb.onchange = () => { sub(); keep('subk', sb.value); };
     const sk = $('s-shake'); sk.checked = kept('shake', '1') === '1'; ctx.gfx.shakeK = sk.checked ? 1 : 0; sk.onchange = () => { ctx.gfx.shakeK = sk.checked ? 1 : 0; keep('shake', sk.checked ? '1' : '0'); };
     const inv = $('s-inv'); inv.checked = ctx.input.invert = kept('inv', '0') === '1'; inv.onchange = () => { ctx.input.invert = inv.checked; keep('inv', inv.checked ? '1' : '0'); };
+    const df = $('s-diff'); df.value = kept('diff', 'normal'); if (!df.value) df.value = 'normal'; df.onchange = () => { keep('diff', df.value); this.onDiff?.(df.value); };
+    const mk = $('s-mark'); mk.checked = kept('mark', '0') === '1'; mk.onchange = () => keep('mark', mk.checked ? '1' : '0');
+    const tu = $('s-tut'); tu.checked = tutorOn(); tu.onchange = () => setTutor(tu.checked);
+    $('b-kreset').onclick = () => { click(); resetKeys(); this.keys(); }; this.keys();
     document.body.classList.add('inmenu');
+  }
+  // the table of controls; a key pressed on is asked for again
+  keys(wait) {
+    const T = document.getElementById('k-tab'); T.textContent = ''; const row = (a, b) => { const r = T.insertRow(); r.insertCell().textContent = a; r.insertCell().append(...b); }, kb = (t) => { const k = document.createElement('kbd'); k.textContent = t; return k; };
+    for (const [id, name] of ACTIONS) { const b = document.createElement('button'); b.className = 'kb' + (wait === id ? ' wait' : ''); b.textContent = wait === id ? 'اضغط مفتاحًا…' : keyName(id); b.setAttribute('aria-label', `${name}: ${keyName(id)}`); b.onclick = () => { this.click?.(); this.ask(id); }; row(name, [b]); }
+    row('إطلاق', ['زر الفأرة الأيسر']); row('تصويب', ['زر الفأرة الأيمن باستمرار']); row('تغيير السلاح', [kb('1'), '–', kb('8'), ' أو العجلة']); row('الحقيبة (في الليل)', [kb('Tab')]);
+  }
+  ask(id) {
+    this.asked?.(); this.keys(id);
+    const on = (e) => { e.preventDefault(); e.stopPropagation(); if (e.code !== 'Escape' && !setKey(id, e.code)) return; stop(); this.keys(); }, stop = this.asked = () => { removeEventListener('keydown', on, true); this.asked = null; }; addEventListener('keydown', on, true);
   }
   // the continue button and the row of districts (closed ones are shown, locked)
   refresh() {
@@ -95,7 +96,7 @@ export class Menu {
       row.appendChild(k);
     }
   }
-  only(k) { for (const [n, e] of Object.entries(this.m)) e.classList.toggle('hidden', n !== k); document.body.classList.add('inmenu'); }
+  only(k) { if (this.asked) { this.asked(); this.keys(); } for (const [n, e] of Object.entries(this.m)) e.classList.toggle('hidden', n !== k); document.body.classList.add('inmenu'); }
   title() { this.only('title'); }
   pause() { this.only('pause'); }
   // a match with friends cannot be paused, only left

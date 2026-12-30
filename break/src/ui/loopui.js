@@ -27,7 +27,7 @@ export class LoopUI {
     document.getElementById('l-go').disabled = night && !open;
     const J = q('.jobs'), dn = L.jobs[night ? 'night' : 'dayl']; J.textContent = ''; J.append(mk('b', '', 'لوحة المهام')); for (const j of jobsFor(D, L.day, L.phase)) J.append(mk('span', dn.includes(j.id) ? 'ok' : '', `${j.name} · ${j.pay} ◆${dn.includes(j.id) ? ' ✓' : ''}`));
     const S = q('.stash'); S.textContent = ''; for (const [k, n] of Object.entries(L.stash)) { const d = mk('div', 'it'); d.append(mk('i', '', n), mk('b', '', D.loot.items[k].name), mk('small', '', D.loot.items[k].use)); S.append(d); }
-    const out = [`${kit.bag.med} ضمادة`]; if (kit.bag.armor) out.push(`${kit.bag.armor} لوح درع`); if (kit.meal) out.push(`وجبة (+${kit.mealHp} صحة)`); if (!night) { if (kit.scrap) out.push(`${kit.scrap * U.scrapPer} نقطة بناء إضافية`); if (kit.parts || kit.door) out.push(`باب أقوى بـ ${Math.round((kit.parts * U.partDoor + (kit.door || 0)) * 100)}%`); }
+    const out = [`${kit.bag.med} ضمادة`]; if (kit.bag.armor) out.push(`${kit.bag.armor} لوح درع`); for (const k of ['ap', 'fire']) if (kit.bag[k]) out.push(`${kit.bag[k]} ${this.D?.loot?.items[k]?.name || (k === 'ap' ? 'طلقة خارقة' : 'طلقة حارقة')}`); if (kit.meal) out.push(`وجبة (+${kit.mealHp} صحة)`); if (!night) { if (kit.scrap) out.push(`${kit.scrap * U.scrapPer} نقطة بناء إضافية`); if (kit.parts || kit.door) out.push(`باب أقوى بـ ${Math.round((kit.parts * U.partDoor + (kit.door || 0)) * 100)}%`); }
     q('.kit').textContent = 'يخرج معك: ' + out.join('، ') + '.' + (L.people ? ` في المقر ${L.people} من الناجين.` : ''); document.getElementById('l-go').textContent = night ? 'اخرج إلى الليل' : 'افتح باب السينما';
     this.e.classList.remove('hidden'); document.body.classList.add('inmenu');
   }

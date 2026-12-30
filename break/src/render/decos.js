@@ -107,9 +107,9 @@ export const DECO = {
     for (const s of [-1, 1]) K.box(0.6, 1.55, 0.04, s * 0.98, 0, 0.32, 'ribbed', c, 0, s * 1.0, 0);
   },
   neon(K, o, A) {
-    K.box(2.5, 0.92, 0.08, 0, 0, 0.04, 'paint', '#161514');
-    K.text(A, o.text || '؟', 2.35, 0.73, 0, 0.02, 0.1, o.col || '#3ef2ff');
-    for (const [w, h, x, y] of [[2.5, 0.03, 0, 0.47], [2.5, 0.03, 0, -0.47], [0.03, 0.94, 1.25, 0], [0.03, 0.94, -1.25, 0]]) K.box(w, h, 0.03, x, y, 0.1, 'glow', new THREE.Color(o.col || '#3ef2ff').multiplyScalar(0.35));
+    const k = o.s || 1; K.box(2.5 * k, 0.92 * k, 0.08, 0, 0, 0.04, 'paint', '#161514');
+    K.text(A, o.text || '؟', 2.35 * k, 0.73 * k, 0, 0.02 * k, 0.1, o.col || '#3ef2ff', 0, o.steady ? 'neonsoft' : 'neon');
+    for (const [w, h, x, y] of [[2.5 * k, 0.03, 0, 0.47 * k], [2.5 * k, 0.03, 0, -0.47 * k], [0.03, 0.94 * k, 1.25 * k, 0], [0.03, 0.94 * k, -1.25 * k, 0]]) K.box(w, h, 0.03, x, y, 0.1, 'glow', new THREE.Color(o.col || '#3ef2ff').multiplyScalar(0.35));
   },
   eyearch(K, o) {
     const w = o.w || 7, h = o.h || 7.5, cy = h * 0.68, hw = w / 2 - 0.35;

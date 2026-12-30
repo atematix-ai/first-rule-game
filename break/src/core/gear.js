@@ -78,7 +78,7 @@ export function stockFor(D, day, stall = 0) {
   for (const id of guns.slice(0, 3 + stall)) out.push({ it: { k: 'gun', id, r: rollRarity(D, r, day), m: {} } });
   for (const id of mods.slice(0, 4 + stall)) out.push({ it: { k: 'mod', id } });
   out.push({ it: { k: 'vest', id: 'vest', r: rollRarity(D, r, day), d: G.vests.vest.wear } }); out.push({ it: { k: 'pack', id: 'pack', r: rollRarity(D, r, day) } });
-  for (const k in G.goods) out.push({ good: k, n: { scrap: 5, parts: 2, food: 3, med: 2, armor: 1 }[k] });
+  for (const k in G.goods) out.push({ good: k, n: { scrap: 5, parts: 2, food: 3, med: 2, armor: 1, ap: 12, fire: 12 }[k] });
   return out.map((o, i) => ({ ...o, i, price: o.it ? Math.round(priceOf(D, o.it) * (1 - stall * fxStall(D)) * (1 - (worldEvent(D, day)?.fx.price || 0))) : G.goods[o.good] * o.n }));
 }
 

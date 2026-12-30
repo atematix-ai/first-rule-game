@@ -10,3 +10,9 @@ export function fitOpen(D, rec, id) {
   return rankOf(D, L.xp).i >= (n.rank || 0) && (L.best || 0) >= (n.day || 0) && Object.keys(rec.done || {}).length >= (n.done || 0) && (rec.endings || []).length >= (n.end || 0);
 }
 export function needText(D, id) { const n = D.ranks.fits.find((x) => x.id === id).need; return n.rank ? `رتبة «${D.ranks.ranks[n.rank].name}»` : n.day ? `اصمد حتى النهار ${n.day}` : n.done ? `أنهِ ${n.done === 1 ? 'الحيّ الأول' : n.done + ' أحياء'}` : n.end ? 'أكمل القصة' : ''; }
+
+// Colours laid over an outfit: "night~2.0.5.1" is the outfit "night" with a jacket, trousers, trim and hair colour from the
+// lists in data/ranks.json (0 keeps the outfit's own). A client may only name positions in those lists.
+export const DYES = ['jacket', 'pants', 'accent', 'hair'];
+export function dyeOf(D, a) { const v = DYES.map((k, i) => { const n = Number(a?.[i]); return Number.isInteger(n) && n > 0 && n <= D.ranks.dye[k].length ? n : 0; }); return v.some(Boolean) ? '~' + v.join('.') : ''; }
+export function fitClean(D, rec, str) { const [id, d] = String(str).split('~'); return fitOpen(D, rec, id) ? id + dyeOf(D, (d || '').split('.')) : null; }

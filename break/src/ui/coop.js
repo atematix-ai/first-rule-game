@@ -1,9 +1,9 @@
 // The co-op screens: connect, room lobby (code, characters, mission), the team panel during a match,
 // and the "connection lost" notice. Text from other players is only ever set as plain text.
-import { fitOpen, needText } from '../core/rank.js';
+import { dyeOf, fitOpen, needText } from '../core/rank.js';
 import { NetClient } from '../net/client.js';
 import { cleanCode, cleanName } from '../net/protocol.js';
-import { DISTRICTS, NIGHTS, ORDER } from './save.js';
+import { DISTRICTS, NIGHTS, ORDER, load } from './save.js';
 
 const ERR = { noroom: 'لا توجد غرفة بهذا الرمز.', full: 'الغرفة ممتلئة (أربعة لاعبين).', started: 'بدأت المهمة في هذه الغرفة. انتظر حتى تنتهي.', notready: 'لم يستعدّ الجميع بعد.', locked: 'لم يصل صاحب الغرفة إلى هذه المهمة بعد.', serverfull: 'الخادم ممتلئ الآن. حاول بعد قليل.', slowdown: 'محاولات كثيرة. انتظر دقيقة.', version: 'نسخة اللعبة تختلف عن نسخة الخادم. أعد تحميل الصفحة.', replaced: 'فُتحت اللعبة بمقعدك من نافذة أخرى.', cantbuy: 'لا يمكن شراء هذه العقدة.', flood: 'أغلق الخادم الاتصال.', badmsg: 'أغلق الخادم الاتصال.' };
 const GONE = { kicked: 'أخرجك صاحب الغرفة.', crash: 'حدث خطأ في الخادم وأُغلقت الغرفة. ما جمعته قبل آخر حفظ محفوظ.', noroom: 'أُغلقت الغرفة.', noseat: 'انتهت مدة حجز مقعدك.' };
@@ -80,7 +80,7 @@ export class Coop {
       if (this.host && s.pid !== c.pid) { const k = mk('button', 'kick', 'أخرجه'); k.onclick = () => c.send({ t: 'kick', pid: s.pid }); d.append(k); }
     }
     for (const x of this.D.chars.slice(0, 4)) { const by = R.seats.find((s) => s.char === x.id), b = mk('button', 'chr' + (by?.pid === c.pid ? ' me' : ''), x.name); b.style.setProperty('--c', x.color); b.disabled = !!by; b.onclick = () => { this.o.click(); c.send({ t: 'char', char: x.id }); }; chars.append(b); }
-    const F0 = this.$('fits'), pr = c.profile, rec = pr && { loop: pr.loop, done: pr.done, endings: pr.endings }; F0.textContent = ''; if (rec) for (const f of this.D.ranks.fits) { const ok = fitOpen(this.D, rec, f.id), b = mk('button', ((this.mine?.fit || 'own') === f.id ? 'on' : '') + (ok ? '' : ' lock')), t = ok ? f.name : `${f.name}: ${needText(this.D, f.id)}`; b.title = t; b.setAttribute('aria-label', t); b.style.background = f.jacket ? `linear-gradient(135deg,${f.jacket} 50%,${f.pants} 50%)` : `linear-gradient(135deg,${CH[this.mine?.char]?.color || '#888'} 50%,#2a343b 50%)`; b.disabled = !ok; b.onclick = () => { this.o.click(); c.send({ t: 'fit', fit: f.id }); }; F0.append(b); }
+    const F0 = this.$('fits'), pr = c.profile, rec = pr && { loop: pr.loop, done: pr.done, endings: pr.endings }; F0.textContent = ''; if (rec) for (const f of this.D.ranks.fits) { const ok = fitOpen(this.D, rec, f.id), b = mk('button', ((this.mine?.fit || 'own').split('~')[0] === f.id ? 'on' : '') + (ok ? '' : ' lock')), t = ok ? f.name : `${f.name}: ${needText(this.D, f.id)}`; b.title = t; b.setAttribute('aria-label', t); b.style.background = f.jacket ? `linear-gradient(135deg,${f.jacket} 50%,${f.pants} 50%)` : `linear-gradient(135deg,${CH[this.mine?.char]?.color || '#888'} 50%,#2a343b 50%)`; b.disabled = !ok; b.onclick = () => { this.o.click(); c.send({ t: 'fit', fit: f.id + dyeOf(this.D, load().dyes?.[this.mine?.char]) }); }; F0.append(b); }
     this.$('deal').style.display = c.profile?.endings?.length ? '' : 'none';
     const L = this.$('level'), open = new Set(R.open); L.textContent = '';
     for (const id of ORDER) { const p = mk('option', '', DISTRICTS[id].name + (open.has(id) ? '' : ' — مغلق')); p.value = id; p.disabled = !open.has(id); L.append(p); }
