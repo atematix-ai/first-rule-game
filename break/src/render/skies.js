@@ -10,6 +10,7 @@ import { hdriSky, reapplySky } from './hdri.js';
 import { volumeLook } from './volume.js';
 import { setMirrorSky, balance, onRelight } from './real.js';
 import { defineUp, upOn } from './upgrades.js';
+import { NIGHT_SKIES } from './nightglow.js';
 
 // Upgrades 33 and 34: another sky for two districts, taken when the district is opened. Off: the presets below as they were.
 defineUp('corelook', '33 · الحيّ الخامس: سماء القواعد', { desc: 'عاصفة نيلية فوق أفق من جمر، وحلقات القاعدة تدور في السماء، وأبراج مطوية بنوافذ مستقيمة. يظهر عند دخول الحيّ' });
@@ -74,6 +75,7 @@ export const SKIES = {
     env: [[0.8, 0.6, 0.55], [0.25, 0.35, 0.6], [0.7, 0.35, 0.18]], envI: 0.7, abyss: 0.7,
     grade: { contrast: 1.22, sat: 1.12, shadow: [0.84, 0.92, 1.15], high: [1.12, 1.0, 0.86], exposure: 0.9 },
   },
+  ...NIGHT_SKIES, // upgrade 47: the port and the tower at night
   // D5 — the System's heart: the folded city hangs in a violet sky whose glow takes the colour of the current rule
   core: {
     lo: [0.2, 0.1, 0.3], hi: [0.03, 0.015, 0.07], glow: [0.4, 0.2, 0.55], glowH: 0.5, clouds: 0.8, cloudCol: [0.12, 0.05, 0.2], cloudLift: 0.1,

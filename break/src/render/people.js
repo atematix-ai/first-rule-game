@@ -2,6 +2,7 @@
 // on the clones' rig. Used for the allies in co-op and for the people living in the base.
 // Animation: a target pose per frame (walk/run cycle locked to the ground speed so the feet don't slide,
 // plus sit, talk, argue, work, cook, lean, stand, down) blended smoothly into the bones.
+import { foot } from './contact.js';
 import * as THREE from 'three/webgpu';
 import { normalWorld, attribute, vec3, vec4, float, mix, mx_noise_float, normalView, positionView, oneMinus, smoothstep, positionLocal, texture, normalMap, uv, select } from 'three/tsl';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -326,6 +327,7 @@ export class People {
     const H = A.holder, B = A.B; A.t += dt; const far = this.g.cam ? this.g.cam.position.distanceTo(A.pos) : 0, near = [5, 9, 14][this.g.q?.detail ?? 2]; swap(A.mesh, far, near, A.vr === 4 ? 0.016 : 0.024); if (A.gun) A.gun.root.traverse((m) => { if (m.isMesh) swap(m, far, near, 0.011); });
     const k = Math.min(1, dt * 12);
     if (o.fast) A.pos.set(...o.p); else A.pos.lerp(TMP.set(...o.p), Math.min(1, dt * 20)); H.position.copy(A.pos);
+    if (!o.air && far < 40) foot(A.pos);
     let dy = (o.yaw ?? A.yaw) - A.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; dy *= Math.min(1, dt * (o.fast ? 24 : 8)); A.yaw += dy;
     const v = o.v || [0, 0, 0], sp = Math.hypot(v[0], v[2]);
     const M = A.M = liveMove(A, o, dt, sp, dy); // upgrade 41

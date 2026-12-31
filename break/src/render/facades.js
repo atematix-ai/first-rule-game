@@ -40,6 +40,7 @@ function rooms() {
   }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.generateMipmaps = true; return t;
 }
+export const roomTex = () => (TEX ||= rooms());
 function paneMat() {
   if (PANE) return PANE; TEX ||= rooms(); const A = attribute('color', 'vec3'), n = normalWorldGeometry, V = normalize(positionWorld.sub(cameraPosition)), T = vec3(n.z, 0, n.x.negate()), into = max(dot(V, n).negate(), 0.25), P = uv();
   const cell = (i, x, y) => vec2(fract(i.mul(0.25)).mul(4).add(x).div(8), float(1).sub(floor(i.mul(0.25)).add(float(1).sub(y)).div(4)));
@@ -53,7 +54,7 @@ function paneMat() {
 }
 
 // ---- layout ---------------------------------------------------------------------------------------------------
-class Faces {
+export class Faces {
   constructor(parts) {
     this.box = parts.filter((b) => !b.visualOnly && b.mat !== 'inv' && !b.sign && !b.grp && !b.ramp && b.hy > 0.2).map((b) => ({ b, c: Math.cos(b.yaw || 0), s: Math.sin(b.yaw || 0), r: Math.hypot(b.hx, b.hz) })); this.grid = new Map();
     for (const q of this.box) for (let i = Math.floor((q.b.x - q.r) / 8); i <= Math.floor((q.b.x + q.r) / 8); i++) for (let j = Math.floor((q.b.z - q.r) / 8); j <= Math.floor((q.b.z + q.r) / 8); j++) { const k = i + ',' + j; if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(q); }
@@ -182,7 +183,7 @@ export function wallsTick(cam, q) {
   if (!FINE.length || !cam) return; const R = REACH[q] || 48, on = upOn('nearwalls'), p = cam.position; for (const m of FINE) { const c = m.userData.at, k = m.userData.k, d = Math.hypot(c[0] - p.x, c[1] - p.z) - m.userData.r, n = k === 'f' ? d < R : k === 'x' ? d >= R * 1.5 && d < (q === 'low' ? 80 : 240) : d < R * 1.5; if (n !== m.userData.near) { m.userData.near = n; seen(m, on); } }
 }
 export function buildWalls(view, list) {
-  ON.length = OFF.length = 0; FINE = []; const low = FAST.on, marks = view.sim.level.marks.filter((m) => m.p); if (!list.length) return; const F = new Faces(view.sim.level.parts), B = {}, day = DAY.includes(view.look?.sky), on = upOn('nearwalls');
+  ON.length = OFF.length = 0; FINE = []; const low = FAST.on, marks = view.sim.level.marks.filter((m) => m.p); if (!list.length) return; const F = new Faces(view.sim.level.parts), B = {}, day = DAY.includes(view.skyId), on = upOn('nearwalls');
   const W = new Wall((m, g, f, fine) => { const c = m === 'pane' ? 60 : low && fine === 2 ? CH * 3 : CH, k = (low && ['paintm', 'wood', 'ribbed', 'concrete', 'velvet'].includes(m) ? 'paint' : m) + '|' + Math.floor(f.x / c) + '|' + Math.floor(f.z / c) + '|' + (m === 'pane' ? '' : fine === 2 ? 'x' : fine ? 'f' : 'n'); if (low && fine === true) return; (B[k] ||= []).push(g); });
   for (const { b, d } of list) if (d.kind) for (const f of F.of(b)) if (f.L > 0.8 && faces(f, marks)) (d.kind === 'in' ? indoor(W, F, f, d.mat) : outdoor(W, F, f, d.mat === 'brick', day));
   for (const [k, L] of Object.entries(B)) { const [m, cx, cz, fine] = k.split('|'), mesh = new THREE.Mesh(mergeGeometries(L), m === 'pane' ? paneMat() : view.dmat(m)); mesh.castShadow = fine === 'n' && m !== 'pane' && m !== 'glow'; if (fine) { mesh.userData.near = true; mesh.userData.k = fine; const c = low && fine === 'x' ? CH * 3 : CH; mesh.userData.r = c * 0.7; mesh.userData.at = [(+cx + 0.5) * c, (+cz + 0.5) * c]; FINE.push(mesh); } mesh.receiveShadow = m !== 'pane'; mesh.visible = on; view.root.add(mesh); ON.push(mesh); }

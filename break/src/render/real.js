@@ -133,6 +133,7 @@ export function addWetLights(m, name, mirrorOn, wet) {
 const BAL = {
   night_rain: { air: 0.5, env: 0.8, sun: 1.6, lamp: 1.45, fog: 0.62, exp: 1.12, con: 1.05 }, opera_night: { air: 0.7, env: 0.8, sun: 1.25, lamp: 1.45, fog: 0.65, exp: 1.08, con: 1.04 },
   port_day: { air: 0.4, env: 0.85, sun: 1.12, lamp: 1, fog: 0.62, exp: 0.9, con: 1.06 }, dusty_day: { air: 0.4, env: 0.85, sun: 1.12, lamp: 1, fog: 0.6, exp: 0.97, con: 1.05 }, grey_day: { env: 0.9, sun: 1.25, lamp: 1.1, fog: 0.7, exp: 1.02, con: 1.05 },
+  port_night: { air: 0.5, env: 0.85, sun: 1.5, lamp: 1.45, fog: 0.62, exp: 1.12, con: 1.04 }, tower_night: { air: 0.6, env: 0.85, sun: 1.4, lamp: 1.4, fog: 0.7, exp: 1.1, con: 1.03 },
   tower_dusk: { env: 0.85, sun: 1.15, lamp: 1.2, fog: 0.75, exp: 0.98, con: 1.03 }, core: { air: 0.6, env: 0.8, sun: 1.3, lamp: 1.5, fog: 0.7, exp: 1.08, con: 1.03 },
 };
 const ONE = { env: 1, sun: 1, lamp: 1, fog: 1, exp: 1, con: 1 }; let relight = null;

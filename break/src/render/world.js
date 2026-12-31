@@ -1,7 +1,13 @@
 // Static level visuals built from the sim's level boxes (merged per material = few draw calls),
 // plus sky, sun, city backdrop and dynamic props (barrels). Reads sim state only.
 import { FAST, fastWindows } from './fast.js';
+import { buildInstCity, buildInstStreet, cityReset, cityTick, oldCity, reskinned, SHOPWORDS } from './cityinst.js';
 import * as THREE from 'three/webgpu';
+import { lodOrder, lodTick } from './lod.js';
+import { shadeReset } from './contact.js';
+import { beamReset, beamTick, searchlights } from './beams.js';
+import { nightSky, nightFloor } from './nightglow.js';
+import { streetLook } from './wetstreet.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { cameraPosition, color, vec3, vec2, float, mix, smoothstep, normalWorld, positionWorld, floor, fract, mx_noise_float, mx_fractal_noise_float, step, uniform, time, sin, uv, abs, max, oneMinus, positionLocal, vertexColor, texture, hash, instanceIndex, attribute, normalize, length, atan, clamp } from 'three/tsl';
@@ -9,7 +15,8 @@ import { mat, glowMat, glowVC, ENV, interiorWindows, facadeMat } from './mats.js
 import { setWetLamps, balance } from './real.js';
 import { DECO, Kit, NeonAtlas, signDeco } from './decos.js';
 import { SKIES, buildSkyPreset } from './skies.js';
-import { openSky } from './shelter.js';
+import { openSky, skyOver } from './shelter.js';
+import { DRIZZLE, newRain, rainReset, rainStart, rainSwitch } from './rain.js';
 import { mirrorPlaces } from './mirrors.js';
 import { shadowSetup, shadowFollow, recvScan } from './shadows.js';
 import { defineUp, upOn } from './upgrades.js';
@@ -45,13 +52,13 @@ function wedge(w, h, d) {
 export class WorldView {
   constructor(gfx, sim) {
     this.g = gfx; this.sim = sim; this.root = new THREE.Group(); gfx.scene.add(this.root);
-    this.look = sim.level.data.look || {}; this.night = !!SKIES[this.look.sky]; this.skyId = this.look.sky;
+    this.look = sim.level.data.look || {}; this.night = !!SKIES[this.look.sky]; this.skyId = nightSky(this.look.sky); gfx.scene.userData.nightK = nightFloor(this.skyId); // upgrade 47
     volumeLook(this.skyId, this.look.air); // upgrade 10: how much air this place has
-    ENV.wet.value = +this.look.wet || 0;
+    ENV.wet.value = +this.look.wet || 0; streetLook(this.look, sim.level.id || sim.level.data.id);
     this.atlas = new NeonAtlas(); this.mcache = {}; this.groups = {}; this.anims = []; this.emitters = [];
-    this.buildSky(); this.buildStatic(); this.buildDecos(); this.buildCity(); this.buildProps();
+    beamReset(); shadeReset(); cityReset(); this.buildSky(); this.buildStatic(); this.buildDecos(); this.buildCity(); this.buildProps();
     mirrorPlaces(this.sim.level.parts);
-    if (this.look.rain) this.buildRain();
+    const drz = DRIZZLE[this.sim.level.id || this.sim.level.data.id] || 0; rainReset(gfx); if (this.look.rain || drz) this.buildRain(drz); // upgrade 51
     this.atlas.draw();
     shadowSetup(this); // upgrade 6, once everything that casts exists
     gfx.sun = this.sun; // upgrade 7 keeps its shadow map still while it draws the mirror view
@@ -122,12 +129,12 @@ export class WorldView {
       geo.applyMatrix4(m4); this.tint(geo, b, PL);
       // upgrade 39: the same wall twice, with drawn windows (as before) and plain, with built ones
       const D = dressed(b, this.sim.level); if (D) { walls.push({ b, d: D }); if (D.mat !== k) { (swap[k + '|0'] ||= []).push(geo); (swap[D.mat + '|1'] ||= []).push(geo.clone()); continue; } }
-      (groups[k] ||= []).push(geo);
+      (groups[reskinned(b, this.sim.level.data.id) ? k + '|old' : k] ||= []).push(geo);
       if (b.mat === 'container') this.containerTrim(b);
     }
     for (const [k, list] of Object.entries(groups)) {
-      const mesh = new THREE.Mesh(mergeGeometries(list), mat(k));
-      mesh.castShadow = k !== 'asphalt'; mesh.receiveShadow = true; this.root.add(mesh);
+      const mesh = new THREE.Mesh(mergeGeometries(list), mat(k.split('|')[0]));
+      mesh.castShadow = k !== 'asphalt'; mesh.receiveShadow = true; this.root.add(mesh); if (k.endsWith('|old')) oldCity(mesh);
     }
     buildWalls(this, walls);
     for (const [key, list] of Object.entries(swap)) { const [k, n] = key.split('|'), mesh = new THREE.Mesh(mergeGeometries(list), mat(k)); mesh.castShadow = mesh.receiveShadow = true; this.root.add(mesh); swapWall(mesh, n === '1'); }
@@ -167,13 +174,15 @@ export class WorldView {
       m4.compose(new THREE.Vector3(d.x, d.y, d.z), q, new THREE.Vector3(1, 1, 1));
       for (const p of K.parts) { p.g.applyMatrix4(m4); if (d.off) p.off = true; if (d.grp) (gparts[d.grp] ||= []).push(p); else (buckets[d.up ? p.m + '|' + d.up : p.m] ||= []).push(p.g); }
     };
-    for (const d of this.sim.level.parts) {
+    const signs = [];
+    for (let d of this.sim.level.parts) {
       if (!d.visualOnly || !DECO[d.kind]) continue;
+      if (d.kind === 'neon' && !d.grp && SHOPWORDS.has(d.text)) { signs.push(d); d = { ...d, up: 'oldsign' }; } // upgrade 44 gives each shop a name of its own
       const K = new Kit(); try { DECO[d.kind](K, d, A); } catch (e) { console.warn('deco', d.kind, e); continue; }
       push(d, K);
       if (d.kind === 'stallburn') this.emitters.push({ p: [d.x, d.y + 0.5, d.z], kind: 'fire', r: 1.2 });
       // street lamps throw a cone of light into the rain/fog at night (not by day)
-      if (d.kind === 'pole' && !['port_day', 'dusty_day', 'grey_day'].includes(this.look?.sky)) { const S = new Kit(); DECO.lampshaft(S, { h: 6.0, r: 2.3, col: '#ffcf90' }); for (const p of S.parts) p.g.translate(1.3, 6.1, 0); push(d, S); }
+      if (d.kind === 'pole' && !['port_day', 'dusty_day', 'grey_day'].includes(this.skyId)) { const S = new Kit(); DECO.lampshaft(S, { h: 6.0, r: 2.3, col: '#ffcf90' }); for (const p of S.parts) p.g.translate(1.3, 6.1, 0); push(d, S); }
       if (d.kind === 'clockface') this.clockFace = d;
       if (d.far) this.farDeco = d;
     }
@@ -187,7 +196,7 @@ export class WorldView {
       (gparts[name] ||= []).push({ g: geo, m: b.mat, off: b.off });
     }
     for (const [key, list] of Object.entries(buckets)) {
-      const [k, up1] = key.split('|'), mesh = new THREE.Mesh(mergeGeometries(list), this.dmat(k)); if (up1) { mesh.visible = upOn(up1); (UPMESH[up1] ||= []).push(mesh); } mesh.castShadow = !['glow', 'neon', 'neonsoft', 'fire', 'face', 'fabric', 'shaft'].includes(k); mesh.receiveShadow = true; this.root.add(mesh);
+      const [k, up1] = key.split('|'), mesh = new THREE.Mesh(mergeGeometries(list), this.dmat(k)); if (up1 === 'oldsign') oldCity(mesh); else if (up1) { mesh.visible = upOn(up1); (UPMESH[up1] ||= []).push(mesh); } mesh.castShadow = !['glow', 'neon', 'neonsoft', 'fire', 'face', 'fabric', 'shaft'].includes(k); mesh.receiveShadow = true; this.root.add(mesh);
     }
     for (const [name, parts] of Object.entries(gparts)) {
       const box = new THREE.Box3(); for (const p of parts) { p.g.computeBoundingBox(); box.union(p.g.boundingBox); }
@@ -199,6 +208,7 @@ export class WorldView {
       this.groups[name] = { obj, pivot: pivot.clone(), size: box.getSize(new THREE.Vector3()), fire: parts.some((p) => p.m === 'fire') };
     }
     dressDoors(this); // upgrade 40
+    buildInstStreet(this, signs); // upgrade 44
     if (this.clockFace) this.buildClockHands(this.clockFace);
   }
   buildClockHands(d) {
@@ -250,19 +260,20 @@ export class WorldView {
       if (done) { G.anim = null; this.anims.splice(i, 1); }
     }
   }
-  buildRain() {
+  buildRain(drz) {
+    const G = this.rain = new THREE.Group(); G.renderOrder = 5; const sky2 = skyOver(this.sim.level.parts); this.rainNew = newRain(this, sky2, this.look.rain ? 1 : drz); G.add(this.rainNew); this.cover = sky2; this.g.scene.add(G); rainStart(this); if (!this.look.rain) { this.rainAt = uniform(new THREE.Vector3()); rainSwitch(); return; }
     const n = Math.round(2600 * this.g.q.particles); this.rainAt = uniform(new THREE.Vector3());
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     const i = instanceIndex.toFloat(), h1 = hash(i), h2 = hash(i.add(17.3)), h3 = hash(i.add(41.7));
     const R = 20, H = 18, fall = time.mul(1.15);
     const ox = h1.mul(2).sub(1).mul(R), oz = h2.mul(2).sub(1).mul(R), oy = fract(h3.sub(fall)).mul(H).sub(H * 0.4);
     const side = normalize(vec3(oz.negate(), 0, ox).add(vec3(0.001, 0, 0)));
-    const drop = vec3(ox, oy, oz), sky = this.cover = openSky(this.sim.level.parts, this.rainAt.add(drop)); // upgrade 35: nothing falls under a roof
+    const drop = vec3(ox, oy, oz), sky = openSky(this.sim.level.parts, this.rainAt.add(drop)); // upgrade 35: nothing falls under a roof
     m.positionNode = drop.add(side.mul(positionLocal.x.mul(0.018)).add(vec3(positionLocal.y.mul(0.12), positionLocal.y.mul(0.75), 0)).mul(sky.node));
     const fade = oneMinus(smoothstep(8, R, length(vec2(ox, oz))));
     m.colorNode = vec3(0.55, 0.62, 0.78).mul(0.5).mul(fade).mul(uv().y);
-    const mesh = this.rain = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), m, n); mesh.frustumCulled = false; mesh.renderOrder = 5;
-    this.g.scene.add(mesh);
+    const mesh = this.rainOld = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), m, n); mesh.frustumCulled = false; mesh.renderOrder = 5;
+    G.add(mesh); this.cover = { change: (...a) => { sky.change(...a); sky2.change(...a); } }; rainSwitch();
   }
   addRail(b) {
     const g = [], m = mat('rail');
@@ -282,10 +293,10 @@ export class WorldView {
   }
   buildCity() {
     // backdrop towers with lit windows around the arena: gives a skyline and a sense of place
-    const rng = this.sim.rng.fork('city'), list = [];
+    const rng = this.sim.rng.fork('city'), list = [], blocks = [];
     const B = this.sim.bounds, cx = (B.min[0] + B.max[0]) / 2, cz = (B.min[2] + B.max[2]) / 2;
     const R0 = Math.max(B.max[0] - B.min[0], B.max[2] - B.min[2]) / 2 + 14;
-    const bd = this.look.backdrop || (this.night ? 'corridor' : 'ring');
+    const bd = this.look.backdrop || (this.night ? 'corridor' : 'ring'); searchlights(this, cx, cz); this.g.world = this; // upgrade 48
     if (bd === 'corridor') { // a long district: dark blocks along both sides of the corridor, windows lit
       for (let z = B.max[2] + 20; z > B.min[2] - 30; z -= rng.range(10, 16)) for (const s of [-1, 1]) {
         const w = rng.range(10, 18), d = rng.range(9, 15), h = rng.range(18, 50), x = s * rng.range(46, 78);
@@ -293,8 +304,9 @@ export class WorldView {
       }
     } else if (bd === 'below') { // high up: the whole city spread far below (glass tower)
       for (let i = 0; i < 160; i++) {
-        const a = rng.range(0, Math.PI * 2), r = rng.range(60, 300), w = rng.range(10, 26), h = rng.range(10, 70);
-        const geo = new THREE.BoxGeometry(w, h, w * rng.range(0.7, 1.3)); geo.translate(cx + Math.cos(a) * r, (this.look.groundY ?? -140) + h / 2, cz + Math.sin(a) * r); list.push(geo);
+        const a = rng.range(0, Math.PI * 2), r = rng.range(60, 300), w = rng.range(10, 26), h = rng.range(10, 70), dd = w * rng.range(0.7, 1.3);
+        blocks.push({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r, y: this.look.groundY ?? -140, w, d: dd, h });
+        const geo = new THREE.BoxGeometry(w, h, dd); geo.translate(cx + Math.cos(a) * r, (this.look.groundY ?? -140) + h / 2, cz + Math.sin(a) * r); list.push(geo);
       }
     } else if (bd === 'folded') { // the folded city: blocks standing on a curling wave overhead (the System's heart)
       for (let i = 0; i < 140; i++) {
@@ -307,7 +319,7 @@ export class WorldView {
     } else if (bd === 'sea') { // floating port: far skyline low on the horizon, the sea far below
       { const g = new THREE.PlaneGeometry(3000, 3000, 1, 1); g.rotateX(-Math.PI / 2); const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set([0.08, 0.2, 0.26], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); const sea = new THREE.Mesh(g, mat('water')); sea.position.set(cx, this.look.seaY ?? -40, cz); this.root.add(sea); seaWaves(sea); }
       for (let i = 0; i < 60; i++) {
-        const a = rng.range(Math.PI * 0.9, Math.PI * 2.1), r = rng.range(260, 330), w = rng.range(10, 22), h = rng.range(8, 40);
+        const a = rng.range(Math.PI * 0.9, Math.PI * 2.1), r = rng.range(260, 330), w = rng.range(10, 22), h = rng.range(8, 40); blocks.push({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r, y: -30, w, d: w, h });
         const geo = new THREE.BoxGeometry(w, h, w); geo.translate(cx + Math.cos(a) * r, -30 + h / 2, cz + Math.sin(a) * r); list.push(geo);
       }
     }
@@ -324,7 +336,7 @@ export class WorldView {
       else if (own.p) { const F = fastWindows(vec3(0.1, 0.095, 0.1), { glow: 7, share: 0.34, ...own }); m.colorNode = F.color; m.emissiveNode = F.emissive; }
       else if (bd !== 'folded' && this.g.q.detail > 0) {
       // rooms behind every window (interior mapping): see mats.js interiorWindows
-      const DK = { night_rain: 0, opera_night: 0, port_day: 1, dusty_day: 1, grey_day: 0.9, tower_dusk: 0.35, core: 0.2 };
+      const DK = { night_rain: 0, opera_night: 0, port_day: 1, dusty_day: 1, grey_day: 0.9, tower_dusk: 0.35, core: 0.2, port_night: 0, tower_night: 0 };
       const I = interiorWindows({ dayK: DK[this.skyId] ?? 0.3, glow: this.night ? 2.4 : 1.6 });
       facadeMat(m, I);
     } else {
@@ -337,7 +349,8 @@ export class WorldView {
     m.colorNode = mix(vec3(0.05, 0.05, 0.06), vec3(0.09, 0.1, 0.12), win);
     m.emissiveNode = vec3(1.0, 0.72, 0.4).mul(win.mul(lit).mul(2.2));
     }
-    const mesh = new THREE.Mesh(mergeGeometries(list), m); this.root.add(mesh); this.cityMesh = mesh;
+    const mesh = new THREE.Mesh(mergeGeometries(list), m), all = new THREE.Group(); this.root.add(all); all.add(mesh); this.cityMesh = all;
+    if (bd !== 'folded') { oldCity(mesh); all.add(buildInstCity(this, bd, blocks, B)); } // upgrade 44: the same skyline, built
     if (this.night) {
       // the far goal: the lit clock face. Beyond the camera's far plane a proxy disc stands in for it
       const fd = this.clockFace || this.farDeco;
@@ -383,7 +396,7 @@ export class WorldView {
     this.cityMesh.position.set(-c[0], -c[1], -c[2]); piv.add(this.cityMesh); this.flipT = 0;
   }
   update(dt, t, cam) {
-    wallsTick(cam, this.g.qName || this.g.q?.name); volumeTick(this.sim, cam, dt); // upgrade 10: thicker dust under a roof
+    cityTick(cam, dt, this.g.scene.fog?.density || 0); beamTick(t); if (!this.lodAt) { this.lodAt = 1; lodOrder(this); } if (cam) lodTick(this, cam, dt); wallsTick(cam, this.g.qName || this.g.q?.name); volumeTick(this.sim, cam, dt); // upgrade 10: thicker dust under a roof
     this.stepAnims(dt);
     if (this.flipPiv && this.flipT < 1) { this.flipT = Math.min(1, this.flipT + dt / 2.6); const k = this.flipT * this.flipT * (3 - 2 * this.flipT); this.flipPiv.rotation.z = k * Math.PI; }
     if (this.skyTint && this.tintTo) { const c = this.skyTint.value, k = Math.min(1, dt * 1.5); c.r += (this.tintTo[0] - c.r) * k; c.g += (this.tintTo[1] - c.g) * k; c.b += (this.tintTo[2] - c.b) * k; }

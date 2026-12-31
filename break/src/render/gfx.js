@@ -1,7 +1,7 @@
 // Renderer: WebGPU with automatic WebGL2 fallback, three quality tiers, post-processing chain.
 import * as THREE from 'three/webgpu';
 import { pass, mrt, output, normalView, metalness, roughness, velocity, vec2, vec3, vec4, float, uniform, mix,
-  packNormalToRGB, unpackRGBToNormal, sample, smoothstep, uv, length, clamp, dot, time, rand, fract, screenUV, oneMinus, getNormalFromDepth } from 'three/tsl';
+  packNormalToRGB, unpackRGBToNormal, sample, smoothstep, uv, length, clamp, dot, time, rand, fract, screenUV, oneMinus, getNormalFromDepth, rtt } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { ssao } from 'three/addons/tsl/display/SSAONode.js';
 import { defineUp, upOn } from './upgrades.js';
@@ -10,12 +10,16 @@ import { mirrorRender } from './mirrors.js';
 import { volumetric, volumeFrame } from './volume.js';
 import { motionBlur, motionFrame } from './motion.js';
 import { filmGrade } from './grade.js';
+import { airFrame, beamOwner } from './beams.js';
+import { quickSoft, glowGain, glowOwner } from './nightglow.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { sharpen } from 'three/addons/tsl/display/SharpenNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
-import { FAST, fastFrame, cardName, startQuality, Governor } from './fast.js';
+import { contactOver, shadeFrame } from './contact.js';
+import { lensAt } from './rain.js';
+import { SUN, SUNC, footLight, FAST, fastFrame, cardName, lightStart, startQuality, Governor } from './fast.js';
 export { THREE };
 
 // Global post uniforms other modules animate (damage flash, power tint, slow-mo, etc.)
@@ -64,7 +68,7 @@ export class Gfx {
     try { await this.r.init(); } catch (e) { console.warn('WebGPU init failed, using WebGL', e); this.r = new THREE.WebGPURenderer({ ...opts, forceWebGL: true }); await this.r.init(); }
     this.gpu = !!this.r.backend.isWebGPUBackend;
     if (qName === 'auto') qName = startQuality(card, this.gpu, matchMedia('(pointer:coarse)').matches);
-    if (!QUALITY[qName]) qName = 'mid'; this.qName = qName; this.q = QUALITY[qName]; FAST.on = !!this.q.fast; this.small = this.q.post === 'min';
+    if (!QUALITY[qName]) qName = 'mid'; this.qName = qName; this.q = QUALITY[qName]; FAST.on = !!this.q.fast; lightStart(card, qs); this.small = this.q.post === 'min';
     this.gov = new Governor(() => this.resize());
     const r = this.r;
     r.toneMapping = THREE.AgXToneMapping; r.toneMappingExposure = 1.0;
@@ -110,7 +114,7 @@ export class Gfx {
   }
   buildPost() {
     if (this.pipe) { this.pipe.dispose?.(); this.pipe = null; }
-    const P = this.q.post, r = this.r;
+    glowOwner(this); const P = this.q.post, r = this.r;
     this.pipe = new THREE.RenderPipeline(r);
     const p = pass(this.scene, this.cam);
     let col;
@@ -136,9 +140,9 @@ export class Gfx {
       const wet = oneMinus(smoothstep(0.08, 0.55, m.g)).mul(0.8);
       const V = upOn('volume') ? volumetric(this, d, 24) : null; // upgrade 10: light in the air, before the temporal AA smooths its dither
       const lit = vec4(c.rgb.mul(aoK).add(s.rgb.mul(wet)).add(V ? V.rgb : vec3(0)), 1);
-      const t = traa(lit, d, v, this.cam);
+      const t = traa(contactOver(this, lit, d), d, v, this.cam);
       const mb = upOn('motion') ? motionBlur(this, t.getTextureNode(), d, v, 10) : null; // upgrade 11: after the AA, before the glow
-      col = (mb || t).add(bloom(t, 0.35, 0.5, 0.85));
+      col = (mb || t).add(bloom(t, 0.35 * glowGain(), upOn('citynight') ? 0.7 : 0.5, 0.85));
     } else if (P === 'mid') {
       let c = p.getTextureNode('output');
       if (upOn('motion')) c = motionBlur(this, c, p.getTextureNode('depth'), null, 8); // upgrade 11: camera motion only (no velocity buffer here)
@@ -148,16 +152,18 @@ export class Gfx {
         const a = ssao(d, N, this.cam); a.resolutionScale = 0.5; a.radius.value = 0.9; a.intensity.value = 5; a.bias.value = 0.03; a.samples.value = 8; a.blurSharpness.value = 3;
         c = vec4(c.rgb.mul(aoApply(c, a.getTextureNode().r)), 1); this.aoView = a.getTextureNode().r;
       }
+      c = contactOver(this, c, p.getTextureNode('depth')); // upgrade 50
       const V = upOn('volume') ? volumetric(this, p.getTextureNode('depth'), 14) : null; // upgrade 10
       if (V) c = vec4(c.rgb.add(V.rgb), 1);
-      col = fxaa(c.add(bloom(c, 0.3, 0.5, 0.85)));
+      col = fxaa(c.add(bloom(c, 0.3 * glowGain(), upOn('citynight') ? 0.7 : 0.5, 0.85)));
     } else {
-      col = p.getTextureNode('output');
+      beamOwner(this); col = quickSoft(this, p, p.getTextureNode('output')); // upgrades 47, 48
     }
     // upgrade 12: the film finish does its own tone mapping, so the renderer's is turned off while it is on
     r.toneMapping = upOn('grade') ? THREE.NoToneMapping : THREE.AgXToneMapping;
     this.pipe.outputNode = upOn('grade') ? filmGrade(this, FX, col) : this.grade(col);
     if (P !== 'min' && upOn('sharp')) this.pipe.outputNode = sharpen(this.pipe.outputNode, P === 'high' ? 0.35 : 1.1, P !== 'high');
+    this._lens?.renderTarget?.dispose(); this._lens = null; if (P !== 'min' && this.lensOn) { const L = lensAt(), T = this._lens = rtt(this.pipe.outputNode); this.pipe.outputNode = vec4(T.sample(L.uv).rgb.mul(L.shade), 1); } // upgrade 51
     if (this._mbView && upOn('motion') && new URLSearchParams(location.search).has('mbview')) this.pipe.outputNode = this._mbView; // debug: the blur length alone (white = 48 px)
     this._mbView = null;
     if (this._volR && upOn('volume') && new URLSearchParams(location.search).has('volview')) this.pipe.outputNode = vec4(this._volR.rgb.mul(float(new URLSearchParams(location.search).get('volview') || 20)), 1); // debug: the air alone
@@ -169,8 +175,8 @@ export class Gfx {
     // without the animation loop (the screenshot tool's ?still) three never starts a new frame, so per-frame data
     // such as the velocity buffer's previous camera would stay stuck at the first frame: start one here instead
     if (this.still) this.r._nodes?.nodeFrame?.update?.();
-    if (FAST.on) { fastFrame(this.scene, this.cam); this.pipe.render(); return; }
-    planarRender(this, this.sun); mirrorRender(this, this.sun); volumeFrame(this); motionFrame(this); this.pipe.render();
+    if (FAST.on) { fastFrame(this.scene, this.cam); airFrame(this, this.world); shadeFrame(this, SUN.value, SUNC.value); footLight(this); planarRender(this, null); this.pipe.render(); return; }
+    footLight(this); planarRender(this, this.sun); mirrorRender(this, this.sun); volumeFrame(this); motionFrame(this); this.pipe.render();
   }
   stats() { const i = this.r.info; return { calls: i.render.drawCalls, tris: i.render.triangles, gpu: this.gpu, q: this.qName }; }
   async capture(type = 'image/jpeg', qual = 0.9) {

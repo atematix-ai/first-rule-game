@@ -21,7 +21,7 @@ const STEPS = [
   ['power', (g, P) => near(g, 14) && Object.values(P.pw).some((p) => p.owned && p.cd <= 0), (k, t, g, P) => { const i = ['burn', 'silence', 'float', 'mirror'].findIndex((x) => P.pw[x]?.owned); return t ? 'اضغط أيقونة القاعدة المسروقة لتستعملها' : `استعمل القاعدة المسروقة: ${k('p' + (i + 1))}`; }, 'power'],
   ['wswitch', (g, P) => P.arsenal.owned.length > 1, (k, t) => (t ? 'اضغط اسم السلاح لتغييره' : 'غيّر السلاح بالعجلة أو بالأرقام'), 'switch'],
   ['heal', (g, P) => P.bag?.med > 0 && P.hp < P.maxHp * 0.5, (k) => `داوِ نفسك: ${k('heal')}`, 'heal'],
-  ['ammo', (g, P) => P.bag && Object.keys(g.data.rounds).some((k) => P.bag[k] > 0) && near(g, 40), (k) => `بدّل نوع الذخيرة: ${k('ammo')}`, 'rounds'],
+  ['ammo', (g, P) => P.bag && Object.keys(g.sim.D.rounds).some((k) => P.bag[k] > 0) && near(g, 40), (k) => `بدّل نوع الذخيرة: ${k('ammo')}`, 'rounds'],
 ];
 export class Tutor {
   constructor(game) { this.g = game; this.cur = null; this.t = 0; this.gap = 1.5; this.e = document.createElement('div'); this.e.className = 'tut'; document.getElementById('hud')?.append(this.e); }

@@ -22,10 +22,11 @@ export function defineUp(id, label, o = {}) {
   LIST.sort((x, y) => parseFloat(x.label) - parseFloat(y.label)); // panel in upgrade order, whatever loads first
   UP[id] = u; return u;
 }
+export const chosen = (id) => id in saved || qs.has('up_' + id) || qs.has('up_all'); // the player (or the address) decided this one
 export const upOn = (id) => !!UP[id] && UP[id].value > 0.5;
-export function setUp(id, on) {
+export function setUp(id, on, keep = true) { // keep: remember the choice
   const e = LIST.find((x) => x.id === id); if (!e) return false;
-  e.u.value = on ? 1 : 0; saved[id] = !!on; try { localStorage.setItem('up', JSON.stringify(saved)); } catch { }
+  e.u.value = on ? 1 : 0; if (keep) saved[id] = !!on; if (keep) try { localStorage.setItem('up', JSON.stringify(saved)); } catch { }
   e.onChange?.(!!on); render(); return true;
 }
 export function onUpChange(id, fn) { const e = LIST.find((x) => x.id === id); if (e) e.onChange = fn; }

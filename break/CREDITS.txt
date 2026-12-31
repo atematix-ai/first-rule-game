@@ -42,6 +42,8 @@
 - asphalt: asphalt_02 (Rob Tuytel) — roof: asphalt_04 (Jandre van Heerden, Anonymous Bob)
 - concrete: concrete_wall_008 (Dario Barresi, Charlotte Baglioni) — brick: brick_wall_006 (Jan Burghardt)
 - plaster: grey_plaster_02 — planks: brown_planks_03 — boards: wood_planks_dirt — tiles: floor_tiles_06
+- rust_c: rust_coarse_01 — street: aerial_asphalt_01 — brick2: red_bricks_04 — wear_m (الصدأ): rusty_metal_02 (كلهم Poly Haven، CC0)
+- wear_m (الخدوش): Scratched Painted Metal 01 من cgbookcase.com، رخصة CC0. التجميع بـ tools/bake_wear.py
 - blocks: marble_01 — paint: green_metal_rust — plate: metal_plate (كلهم Rob Tuytel)
 
 ## باقي ملفات assets

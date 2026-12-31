@@ -39,6 +39,8 @@ const N3 = (s) => positionWorld.mul(s);
 import { defineUp } from './upgrades.js';
 import { floorShine, puddleDark, quickWater, U_WATER } from './waters.js';
 import { addPhoto, photoFast, PHOTO_NAMES } from './photo.js';
+import { addWear, wearFast } from './wear.js';
+import { addStreetWater, isGround } from './wetstreet.js';
 import { FAST, fastWindows } from './fast.js';
 import { realFacade, facadeTint, paneLight, addMatter, addWetLights, U_FACADE, U_MATTER } from './real.js';
 
@@ -507,24 +509,24 @@ const cache = {};
 // the fast path (fast.js): each surface as one colour or photo. c: its own colour (none: the vertex colour), s: shine, o: material options
 const D2 = { side: THREE.DoubleSide }, QUICK = { metal: { c: [0.36, 0.34, 0.33], s: 0.25 }, container: { c: [0.13, 0.22, 0.24] }, rail: { c: [0.3, 0.31, 0.33], s: 0.3 }, rubble: { t: [0.32, 0.29, 0.25] }, roofwood: { t: [0.13, 0.085, 0.055] }, fabric: { o: D2 }, awning: { o: D2 }, dialface: { o: D2 },
   glass: { s: 1 }, water: { s: 1, o: { transparent: true, opacity: 0.85 } }, glasswall: { s: 1, o: { transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide } }, marble: { t: [0.84, 0.8, 0.73], s: 0.5 }, gold: { t: [0.75, 0.53, 0.22], s: 0.5 }, mirror: { t: [0.6, 0.65, 0.72], s: 1 }, sterile: { s: 0.5 }, panel: { s: 0.25 }, subway: { s: 0.5 }, tile: { s: 0.3 }, stone: { s: 0.12 }, asphalt: { s: 0.25 }, paintm: { s: 0.2 } };
-function quick(name) {
-  const Q = QUICK[name] || {}, base = name.replace('win', ''), own = Q.c ? vec3(...Q.c) : Q.t ? vec3(...Q.t).mul(VC()) : VC(), m = std(Q.o || {}); let F = { color: photoFast(base, name.startsWith('plaster') ? own.mul(vec3(0.6, 0.57, 0.52)) : own) || own, shine: Q.s || 0 };
+function quick(name, dry) {
+  const Q = QUICK[name] || {}, base = name.replace('win', ''), own = Q.c ? vec3(...Q.c) : Q.t ? vec3(...Q.t).mul(VC()) : VC(), m = std(Q.o || {}); let F = { color: photoFast(base, name.startsWith('plaster') ? own.mul(vec3(0.6, 0.57, 0.52)) : own) || own, shine: Q.s || 0 }; F.color = wearFast(name, F.color); // upgrade 45
   if (name === 'facade' || name.endsWith('win')) F = { ...fastWindows(name === 'facade' ? vec3(0.2, 0.18, 0.165) : F.color, { W: 2.6, H: 3.3 }), shine: 0 };
   if (name === 'sterile') { const u = wuv(), f = fract(u), l = step(min(min(f.x, oneMinus(f.x)), min(f.y, oneMinus(f.y))), 0.01); F.emissive = vec3(0.6, 0.07, 0.05).mul(l); }
-  { const P = { marble: 0.55, tile: 0.12, stone: 0.06, wood: 0.05, asphalt: 0.02, roofslab: 0.02, deck: 0.04, concrete: 0.02, sterile: 0.5, dialface: 0.25, panel: 0 }[name]; if (P) { F.emissive = (F.emissive || vec3(0)).add(floorShine(ENV.wet, P)); F.color = F.color.mul(puddleDark(ENV.wet)); } else if (name === 'water') { F.emissive = quickWater(); F.color = VC().mul(oneMinus(U_WATER.mul(0.8))); } } // upgrade 42
+  { const P = { marble: 0.55, tile: 0.12, stone: 0.06, wood: 0.05, asphalt: 0.02, roofslab: 0.02, deck: 0.04, concrete: 0.02, sterile: 0.5, dialface: 0.25, panel: 0 }[name]; if (P) { const wet = dry ? float(0) : ENV.wet, g = dry ? 0 : isGround(name); F.emissive = (F.emissive || vec3(0)).add(floorShine(wet, P, g)); F.color = F.color.mul(puddleDark(wet, g)); } else if (name === 'water') { F.emissive = quickWater(); F.color = VC().mul(oneMinus(U_WATER.mul(0.8))); } } // upgrade 42
   m.userData.fast = F; m.name = name; return m;
 }
 // upgrade 7: the floor-type surfaces that can be flat and shiny (water reflects a little less straight on)
 const PLANAR_F0 = { asphalt: 0.04, tile: 0.04, stone: 0.04, roofslab: 0.04, rubble: 0.04, deck: 0.04, marble: 0.04, sterile: 0.04, panel: 0.04, subway: 0.04, glass: 0.04, water: 0.02 };
 export function mat(full) {
-  if (!cache[full] && FAST.on) return (cache[full] = quick(full.replace(/_in$/, '')));
+  if (!cache[full] && FAST.on) return (cache[full] = quick(full.replace(/_in$/, ''), /_in$/.test(full)));
   if (!cache[full]) {
     const name = full.replace(/_in$/, ''); DRY = name !== full; const DRY0 = DRY;
     const m = cache[full] = (BUILD[name] || BUILD.concrete)(), P = NOISE_P[NOISE_OF[name]]; DRY = false;
     if (P && m.colorNode) m.colorNode = mix(m.colorNode, surfaceNoise(m.colorNode, P), U_NOISE);
     if (BUMP_OF[name]) addDetail(m, BUMP_OF[name]);
     if (ROUGH_OF[name]) addRough(m, name, ROUGH_OF[name]);
-    addMatter(m, name); addWetLights(m, name, U_MIRROR(), DRY0 ? float(0) : ENV.wet); // upgrades 24, 25
+    addMatter(m, name); addWear(m, name); if (!DRY0) addStreetWater(m, name); addWetLights(m, name, U_MIRROR(), DRY0 ? float(0) : ENV.wet); // upgrades 24, 25
     if (PLANAR_F0[name] != null) addPlanar(m, PLANAR_F0[name]);
     if (SSS_OF[name]) addSSS(m, SSS_OF[name]); // upgrade 9: soft surfaces let light in
   }

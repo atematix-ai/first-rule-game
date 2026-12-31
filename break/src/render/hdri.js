@@ -22,6 +22,8 @@ export const HDRI = {
   port_day: { file: 'quarry_01_1k.hdr', why: 'clear afternoon sky over open flat ground, low strong sun' },
   dusty_day: { file: 'quarry_01_1k.hdr', why: 'a clear afternoon over dry open ground, the same dust-coloured bounce light' },
   tower_dusk: { file: 'venice_sunset_1k.hdr', why: 'a city at sunset, the sun on the horizon (the tower already sets it there)' },
+  port_night: { file: 'moonless_golf_1k.hdr', why: 'a dark night with lamps low on the horizon, like quay lights' },
+  tower_night: { file: 'moonless_golf_1k.hdr', why: 'the same night above the city' },
   core: { file: 'empty_warehouse_01_1k.hdr', why: 'an industrial hall lit by long tube lamps' },
 };
 

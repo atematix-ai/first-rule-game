@@ -9,9 +9,10 @@
 // Half resolution, 24 steps on high (the temporal AA smooths the dither), 14 on medium; off on low (no shadows).
 import * as THREE from 'three/webgpu';
 import { Fn, uniform, uniformArray, atan, sqrt, uv, vec2, vec3, vec4, float, texture, texture3D, rtt, getViewPosition, interleavedGradientNoise,
-  screenCoordinate, Loop, length, dot, min, max, exp, pow, select, time, clamp } from 'three/tsl';
+  screenCoordinate, Loop, length, dot, mix, smoothstep, min, max, exp, pow, select, time, clamp } from 'three/tsl';
 import { balance } from './real.js';
 import { defineUp } from './upgrades.js';
+import { U_BEAM } from './beams.js';
 
 let GFX = null;
 export const U_VOL = defineUp('volume', '10 · Volumetric light', { desc: 'Beams of the main light in the air where things block it; drifting haze, dust or fog by place', onChange: () => GFX?.buildPost() });
@@ -24,6 +25,8 @@ const LOOK = {
   dusty_day: { d: 0.012, H: 20, g: 0.65, tint: [1.0, 0.92, 0.78], lamps: 0.6 }, // dust hanging in the sun
   grey_day: { d: 0.012, H: 25, g: 0.4, tint: [0.92, 0.96, 1.0], lamps: 1.2 },
   tower_dusk: { d: 0.026, H: 40, g: 0.72, tint: [1.0, 0.9, 0.82], lamps: 1.8 }, // sunset haze
+  port_night: { d: 0.03, H: 14, g: 0.55, tint: [0.88, 0.94, 1.0], lamps: 3.2 },
+  tower_night: { d: 0.024, H: 40, g: 0.6, tint: [0.95, 0.92, 1.0], lamps: 2.8 },
   core: { d: 0.035, H: 40, g: 0.6, tint: [0.95, 0.9, 1.0], lamps: 3.0 },         // dust in the machine
 };
 const DEF = { d: 0.03, H: 30, g: 0.6, tint: [1, 0.95, 0.9], lamps: 2.5 };
@@ -77,7 +80,7 @@ export function volumetric(gfx, depthNode, steps) {
       const inBox = suv.x.greaterThan(0.002).and(suv.x.lessThan(0.998)).and(suv.y.greaterThan(0.002)).and(suv.y.lessThan(0.998)).and(c.z.lessThan(1));
       const lit = select(inBox, SH.sample(clamp(suv, 0, 1)).compare(c.z.sub(0.0015)), float(0)); // past the box: no air (the distance fog is there)
       const n = texture3D(NOISE, p.mul(1 / 9).add(wind.mul(1 / 9))).r.mul(1.6).add(0.2);          // 0.2 .. 1.8, drifting
-      const h = exp(max(p.y.sub(VOL.y0), 0).div(VOL.H).negate());                                // thinner with height
+      const h = exp(max(p.y.sub(VOL.y0), 0).div(mix(VOL.H, VOL.H.mul(0.45), U_BEAM)).negate());                                // thinner with height
       acc.addAssign(lit.mul(n).mul(h));
     });
     // forward scattering (Henyey–Greenstein): bright toward the light, faint away from it
@@ -94,7 +97,8 @@ export function volumetric(gfx, depthNode, steps) {
       const b = dot(o, dir), h = sqrt(max(dot(o, o).sub(b.mul(b)), 0.04));
       const I = atan(L.sub(b).div(h)).sub(atan(b.negate().div(h))).div(h);
       const reach = clamp(float(1).sub(length(o).div(lp.w.mul(1.5))), 0, 1);
-      lampAir.addAssign(lc.xyz.mul(I.mul(reach).mul(1 / (4 * Math.PI))));
+      const q = dir.mul(clamp(b, 0, L)).sub(o), down = smoothstep(-0.2, 0.75, q.y.negate().div(length(q).max(0.05))), tight = float(1).div(h.mul(h).mul(0.12).add(1)); // upgrade 48: a lamp lights the air close round and under it
+      lampAir.addAssign(lc.xyz.mul(I.mul(mix(float(1), mix(float(0.3), float(1.6), down).mul(tight), U_BEAM)).mul(reach).mul(1 / (4 * Math.PI))));
     }
     return vec4(sunAir.add(lampAir.mul(VOL.dens).mul(VOL.lamps)), 1);
   })();

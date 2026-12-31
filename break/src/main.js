@@ -29,6 +29,7 @@ import { Tutor } from './ui/tutor.js';
 import { Tree } from './ui/tree.js';
 import { Coop } from './ui/coop.js';
 import { Casings } from './render/casings.js';
+import { shed } from './render/lod.js';
 import { ThirdCam, person, TP, setTP, swapShoulder } from './render/thirdcam.js';
 import { GuardView } from './render/guards.js';
 import { FAST, fastFrame } from './render/fast.js';
@@ -631,7 +632,7 @@ async function boot() {
     start({ bot: qs.has('bot'), seed: +(qs.get('seed') || 3), players: +(qs.get('players') || 1), level: qs.get('level') || 'arena', night: +(qs.get('night') || 1), stage: qs.has('stage') ? +qs.get('stage') : undefined, char: qs.get('char') || undefined, ...(['scav', 'day'].includes(qs.get('level')) ? { day: +(qs.get('day') || 1), place: qs.get('place') || undefined, kit: kitFor(data, SAVE.loop(data)) } : {}) }); menu.hideAll();
   } else { menu.title(); if (coop.invite) menu.onCoop(); coop.resume(); }
   G.ready = true;
-  let last = performance.now(), drawn = 0, told = 0; G.restartDrawn = () => { drawn = 0; };
+  let last = performance.now(), drawn = 0, told = 0, eased = 0; gfx.gov.shed = () => shed(() => { if (!eased++) game.hud?.feed?.('خُفّفت بعض المؤثرات ليبقى اللعب سلسًا.'); }); G.restartDrawn = () => { drawn = 0; };
   const loop = () => {
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
     game.frame(dt); gfx.frameDt = dt; gfx.render(); gfx.gov.frame(dt * 1000); if (++drawn === 6) note('');

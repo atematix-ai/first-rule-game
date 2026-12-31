@@ -21,9 +21,12 @@ export function coverMap(parts, gone = new Set()) {
   return { a, W, H, x0, z0, cell };
 }
 // 1 where a drop at world (x, y, z) is under the open sky, 0 under a roof
+export function skyOver(parts) { // upgrade 51: the same picture for any number of points; .top: the height of the surface there
+  const O = openSky(parts, null), f = (p) => (O.at ? mix(float(1), step(O.at(p.xz), p.y), U) : float(1)); f.top = O.at; f.change = (...a) => O.change(...a); return f;
+}
 export function openSky(parts, p) {
   const gone = new Set(parts.filter((b) => b.grp && b.off).map((b) => b.grp)), M = coverMap(parts, gone); if (!M) return { node: float(1), change() { } };
   const t = new THREE.DataTexture(M.a, M.W, M.H, THREE.RedFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true;
-  const top = texture(t, vec2(p.x.sub(M.x0).div(M.W * M.cell), p.z.sub(M.z0).div(M.H * M.cell))).level(0).r;
-  return { node: mix(float(1), step(top, p.y), U), change(id, act) { if (act === 'appear') gone.delete(id); else gone.add(id); clearTimeout(this.T); this.T = setTimeout(() => { M.a.set(coverMap(parts, gone).a); t.needsUpdate = true; }, 400); } };
+  const at = (q) => texture(t, vec2(q.x.sub(M.x0).div(M.W * M.cell), q.y.sub(M.z0).div(M.H * M.cell))).level(0).r, top = p ? at(p.xz) : float(0);
+  return { at, node: p ? mix(float(1), step(top, p.y), U) : float(1), change(id, act) { if (act === 'appear') gone.delete(id); else gone.add(id); clearTimeout(this.T); this.T = setTimeout(() => { M.a.set(coverMap(parts, gone).a); t.needsUpdate = true; }, 400); } };
 }

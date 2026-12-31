@@ -1,6 +1,7 @@
 // Clone visuals: porcelain mannequins with ball joints and a glowing face slit, built in code as one
 // skinned mesh per clone (1 draw call), animated procedurally from the sim state (run cycle,
 // wind-up, strike, aim, stagger, tumble, float, burning, spawn-in). Model slot: enemy_<type>.
+import { foot } from './contact.js';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U_NORMALS, procBumpOn, lod } from './mats.js';
@@ -326,6 +327,7 @@ export class Actors {
     const B = A.bones, b = e.body, H = A.holder;
     const pp = e._pp || b.p;
     H.position.set(pp[0] + (b.p[0] - pp[0]) * alpha, pp[1] + (b.p[1] - pp[1]) * alpha, pp[2] + (b.p[2] - pp[2]) * alpha);
+    if (camPos && H.position.distanceToSquared(camPos) < 1600) foot(H.position, e.boss ? 1 : 0.42);
     // smooth yaw
     let dy = e.yaw - A.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; A.yaw += dy * Math.min(1, dt * 14);
     const sp = Math.hypot(b.v[0], b.v[2]);

@@ -8,6 +8,8 @@ import { cameraPosition, clamp, dot, float, length, max, mix, normalize, normalW
 import { defineUp, upOn } from './upgrades.js';
 import { LP, LC } from './fast.js';
 import { SK } from './real.js';
+import { quickMirror } from './planar.js';
+import { STREET, U_STREET } from './wetstreet.js';
 const SEA = [], CITY = [];
 export const U_WATER = defineUp('livewater', '42 · ماء يتحرّك وأرض تعكس', { desc: 'أمواج في بحر الميناء ولمعان الشمس عليها، وعلى الجودة المنخفضة: مصابيح منعكسة على الأرض المبلولة والمصقولة وبِرَك تعكس السماء', onChange: (on) => { for (const s of SEA) s.mesh.material = on ? s.neu : s.old; for (const m of CITY) m.visible = on; } });
 // rg: slope of the waves, b: height, a: slow wide patches (where puddles stand). Sums of whole waves, so it tiles.
@@ -42,10 +44,14 @@ export function cityGround(root, level, cx, cz) {
 }
 export const quickWater = () => waterColor({ scale: 9, calm: 0.3, far: 0, speed: 0.03 }).mul(U_WATER);
 // low quality: what a floor adds to its own colour. wet: uniform 0..1 (rain), polish: 0..1 gloss when dry
-export function floorShine(wet, polish) {
-  const p = positionWorld, v = eye(), V = normalize(v), t = texture(waves(), p.xz.div(17)), fine = texture(waves(), p.xz.div(3.1).add(vec2(time.mul(0.02), 0))), flat = smoothstep(0.9, 0.98, normalWorldGeometry.y);
-  const pud = smoothstep(0.5, 0.58, t.w).mul(wet), gloss = max(pud, wet.mul(0.3).add(polish)), bump = fine.xy.sub(0.5).mul(mix(float(0.16), float(0.05), pud.max(polish * 1.2))), n = normalize(vec3(bump.x, 1, bump.y)), r = reflect(V, n), F = float(0.05).add(float(0.95).mul(pow(oneMinus(clamp(V.y.negate(), 0, 1)), 5)));
+// ground: share of standing water this floor takes in upgrade 46 (0: none). Its mirror picture then replaces the plain sky
+export function floorShine(wet0, polish, ground = 0) {
+  const p = positionWorld, v = eye(), V = normalize(v), damp = STREET.damp.mul(U_STREET).mul(ground), wet = ground ? max(wet0, damp) : wet0, t = texture(waves(), p.xz.div(17)), fine = texture(waves(), p.xz.div(3.1).add(vec2(time.mul(0.02), 0))), flat = smoothstep(0.9, 0.98, normalWorldGeometry.y);
+  const pud = (ground ? smoothstep(mix(float(0.5), float(0.42), U_STREET), mix(float(0.58), float(0.5), U_STREET), t.w) : smoothstep(0.5, 0.58, t.w)).mul(wet), gloss = max(pud, wet.mul(0.3).add(polish)), bump = fine.xy.sub(0.5).mul(mix(float(0.16), float(0.05), pud.max(polish * 1.2))), n = normalize(vec3(bump.x, 1, bump.y)), r = reflect(V, n), cosT = clamp(V.y.negate(), 0, 1), F = float(0.05).add(float(0.95).mul(pow(oneMinus(cosT), 5)));
   let L = vec3(0); for (let i = 0; i < 3; i++) { const d = LP[i].xyz.sub(p), q = normalize(d), ac = normalize(r.xz.add(1e-4)).sub(normalize(q.xz.add(1e-4))), tall = r.y.sub(q.y), far = clamp(oneMinus(dot(d, d).mul(LP[i].w).mul(0.2)), 0, 1); const e = oneMinus(dot(ac, ac).mul(26)).max(0), g = oneMinus(tall.mul(tall).mul(5)).max(0); L = L.add(vec3(LC[i]).mul(0.045).min(vec3(1.6)).mul(e.mul(e).mul(g.mul(g))).mul(far)); }
-  const c = L.mul(F.mul(1.6).add(0.14)).add(skyAt(r.y.max(0)).mul(F).mul(mix(float(0.5), float(1), pud))); return c.mul(gloss).mul(flat).mul(U_WATER);
+  const c = L.mul(F.mul(1.6).add(0.14)).add(skyAt(r.y.max(0)).mul(F).mul(mix(float(0.5), float(1), pud))).mul(gloss).mul(U_WATER);
+  if (!ground) return c.mul(flat);
+  const q = quickMirror(bump.mul(mix(float(0.5), float(0.25), pud)), mix(float(2.2), float(0), pud)), Fw = mix(float(0.14), float(0.34), pud).add(mix(float(0.6), float(0.66), pud).mul(pow(oneMinus(cosT), 2.6)));
+  return mix(c, q.rgb.mul(Fw).add(L.mul(0.12).mul(gloss)), q.w.mul(damp.min(1))).mul(flat);
 }
-export const puddleDark = (wet) => oneMinus(smoothstep(0.46, 0.58, texture(waves(), positionWorld.xz.div(17)).w).mul(wet).mul(0.45).mul(smoothstep(0.9, 0.98, normalWorldGeometry.y)).mul(U_WATER));
+export const puddleDark = (wet0, ground = 0) => { const wet = ground ? max(wet0, STREET.damp.mul(U_STREET).mul(ground)) : wet0; return oneMinus((ground ? smoothstep(mix(float(0.46), float(0.4), U_STREET), mix(float(0.58), float(0.5), U_STREET), texture(waves(), positionWorld.xz.div(17)).w) : smoothstep(0.46, 0.58, texture(waves(), positionWorld.xz.div(17)).w)).mul(wet).mul(ground ? mix(float(0.45), float(0.62), U_STREET) : 0.45).mul(smoothstep(0.9, 0.98, normalWorldGeometry.y)).mul(U_WATER)); };
