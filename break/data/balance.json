@@ -43,7 +43,9 @@
     "reviveTime": 2.0,
     "downedTime": 25
   },
+  "ease": { "_doc": "الصعوبة التلقائية: مضاعف ضرر الأعداء (ومعه دقتهم وسرعة هجومهم). fall/down/lost: ينقص عند الموت أو السقوط أو الخسارة. rise: يزيد كل every ثانية قتال بصحة كاملة.", "start": 0.9, "min": 0.5, "max": 1.2, "fall": 0.1, "down": 0.06, "lost": 0.1, "rise": 0.03, "every": 40 },
   "difficulty": {
+    "auto": { "enemyHp": 1.0, "enemyDmg": 1.0, "enemyAcc": 1.0, "aggro": 1.0, "spawn": 1.0 },
     "easy": {
       "enemyHp": 0.75,
       "enemyDmg": 0.55,
@@ -59,11 +61,11 @@
       "spawn": 1.0
     },
     "hard": {
-      "enemyHp": 1.3,
+      "enemyHp": 1.2,
       "enemyDmg": 1.25,
       "enemyAcc": 1.1,
-      "aggro": 1.25,
-      "spawn": 1.25
+      "aggro": 1.2,
+      "spawn": 1.15
     }
   },
   "coop": {

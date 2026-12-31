@@ -47,7 +47,7 @@ export class NightDirector {
   // a hit on a structure (enemy melee, enemy shots, reflected turret fire)
   hitStruct(s, dmg, from) {
     if (!s.alive || this.result) return;
-    const k = s.kind === 'door' ? 1 : 1;
+    const k = s.kind === 'door' ? this.sim.L.tune?.door || 1 : 1;
     s.hp -= dmg * k * this.sim.mods.enemyDmg; s.hitT = this.sim.time;
     this.sim.emit({ t: 'shit', sid: s.id, kind: s.kind, p: [...s.p], dmg, hp: s.hp / s.maxHp });
     if (s.hp <= 0) {
@@ -80,6 +80,7 @@ export class NightDirector {
     } else if (this.phase === 'wave') {
       this.spawnTick(dt);
       if (!this.queue.length && this.alive === 0) this.clearWave();
+      else if (!this.queue.length && this.alive <= 4) { if ((this.fewT = (this.fewT || 0) + dt) > 12) this.stragglers(dt); } else this.fewT = 0;
     }
     for (const e of sim.enemies) if (e.alive && e.night) this.pickTarget(e);
     this.stepStructs(dt);
@@ -91,6 +92,13 @@ export class NightDirector {
     for (const [type, n] of Object.entries(mix)) for (let i = 0; i < Math.max(1, Math.round(n * (type === 'brute' || type === 'twin' ? 1 : sim.mods.spawn))); i++) this.queue.push(type);
     sim.rng.shuffle(this.queue); this.spawnT = 0; this.total = this.queue.length; this.tolls = 0;
     sim.emit({ t: 'wave', n: this.wave, total: this.total, of: this.waves, night: this.n });
+  }
+  // the last few come to the fight; one that got lost behind a wall walks in from the street again, or the wave never ends
+  stragglers(dt) {
+    const sim = this.sim; for (const e of sim.enemies) {
+      if (!e.alive || !e.night) continue; e.last = true; e.lostT = e.losT || e.hitT < 3 || (e.tgtS && dist2xz(e.tgtS.p, e.body.p) < 16) ? 0 : (e.lostT || 0) + dt; if (e.lostT < 18) continue;
+      const m = sim.rng.pick(sim.level.marks.filter((q) => q.t === 'spawn')); e.body.p = [m.p[0], m.p[1] + 0.05, m.p[2]]; e.body.v = [0, 0, 0]; e.path = null; e.pathT = 0; e.lostT = 0;
+    }
   }
   spawnTick(dt) {
     const sim = this.sim; this.spawnT -= dt;
@@ -115,6 +123,7 @@ export class NightDirector {
     this.scrap += 40 + 10 * this.n; this.shards += 25;
     sim.emit({ t: 'waveclear', n: this.wave, night: this.n, last });
     if (last) { this.win(); return; }
+    const D = this.door, mend = this.sim.L.tune?.mend || 0; if (mend && D.alive) D.hp = Math.min(D.maxHp, D.hp + D.maxHp * mend); // the people inside patch the door up between waves
     this.phase = 'build'; this.t = 20; sim.emit({ t: 'night', n: this.n, event: this.event, phase: 'build', t: this.t });
   }
   win() { this.result = 'won'; this.shards += 60 + 20 * this.n; this.sim.emit({ t: 'nightend', won: true, n: this.n, day: this.day, door: this.door.hp / this.door.maxHp }); }

@@ -4,13 +4,14 @@ import { Gfx, THREE, FX as PFX } from './render/gfx.js';
 import { setPhotoQuality, photosReady } from './render/photo.js';
 import { loadData, browserReader } from './core/data.js';
 import { Sim } from './core/sim.js';
+import { isAuto } from './core/ease.js';
 import { Bot } from './core/bot.js';
 import { WorldView } from './render/world.js';
 import { MissionView } from './render/missionview.js';
 import { SystemView, loadSystemModel } from './render/systemview.js';
 import { Lobby } from './ui/lobby.js';
 import { Screens } from './ui/screens.js';
-import { kept } from './ui/menu.js';
+import { keep, kept } from './ui/menu.js';
 import { LobbyStage, Prologue } from './render/stage.js';
 import { Acted } from './render/acted.js';
 import { dyeOf, fitClean } from './core/rank.js';
@@ -32,7 +33,8 @@ import { Casings } from './render/casings.js';
 import { shed } from './render/lod.js';
 import { ThirdCam, person, TP, setTP, swapShoulder } from './render/thirdcam.js';
 import { GuardView } from './render/guards.js';
-import { FAST, fastFrame } from './render/fast.js';
+import { FAST } from './render/fast.js';
+import { warm } from './render/warm.js';
 import { addFits, People, loadPeople, loadWho } from './render/people.js';
 import { BaseLife } from './render/baselife.js';
 import { NightView } from './render/nightview.js';
@@ -62,7 +64,7 @@ class Game {
     const sv = SAVE.load();
     // online co-op: the sim is a copy filled by the server; it is drawn here but never stepped here
     this.net = o.net || null;
-    this.sim = this.net ? this.net.makeReplica().sim : new Sim(data, { seed: o.seed ?? (Math.random() * 1e6 | 0), difficulty: o.diff || (o.attract ? 'normal' : kept('diff', 'normal')), level: o.level || 'arena', god: qs.has('god'), unlockAll: qs.has('all'), space: o.space || qs.get('space') || undefined,
+    this.sim = this.net ? this.net.makeReplica().sim : new Sim(data, { seed: o.seed ?? (Math.random() * 1e6 | 0), difficulty: o.diff || (o.attract || o.bot ? 'normal' : kept('diff', 'auto')), ease: o.attract ? undefined : kept('ease'), level: o.level || 'arena', god: qs.has('god'), unlockAll: qs.has('all'), space: o.space || qs.get('space') || undefined,
       ups: o.attract || o.bot ? (o.ups || []) : sv.ups, night: o.night, stage: o.stage ?? Math.max(1, SAVE.stage(sv)), day: o.day, place: o.place, scrap: o.scrap, doorBonus: o.doorBonus, extraTime: o.extraTime, hq: o.hq, quest: o.quest, contract: o.contract, freed: o.freed, eased: o.eased });
     this.pid = this.net ? this.net.pid : this.sim.addPlayer('p1', o.char || 'layla');
     if (o.kit && !this.net) equip(this.sim, this.sim.player(this.pid), o.kit, powersFor(sv.done));
@@ -95,6 +97,7 @@ class Game {
     this.fireLoop = null;
   }
   dispose() {
+    if (!this.net && !this.o.attract && !this.o.bot && isAuto(this.sim)) keep('ease', this.sim.ease.toFixed(3)); // the next fight starts where this one left off
     const s = this.gfx.scene;
     for (const o of [...s.children]) if (o !== this.gfx.cam) s.remove(o);
     this.show?.dispose(); this.acted?.stop(); this.base?.dispose(); this.nview?.dispose(); this.scview?.dispose(); this.allies?.dispose(); this.guards.dispose(); this.third?.dispose(); if (this.hud) this.hud.extPrompt = '';
@@ -426,7 +429,7 @@ class Game {
 }
 
 // shaders made ready before a place is shown, but never waited for past ms
-const prepare = async (gfx, ms) => { try { if (FAST.on) fastFrame(gfx.scene, gfx.cam); await Promise.race([gfx.r.compileAsync?.(gfx.scene, gfx.cam), new Promise((r) => setTimeout(r, ms))]); } catch { } };
+const prepare = (gfx, ms, tell) => (qs.get('warm') === '0' ? Promise.resolve() : warm(gfx, G.game, ms, tell));
 const kept0 = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 async function boot() {
   progress(0.1);
@@ -459,7 +462,7 @@ async function boot() {
   // the name, rule and mood on the loading card of a place
   const card = (o) => { const d = SAVE.DISTRICTS[o.level]; if (d) return { over: d.n, name: d.name, rule: `«${d.rule}»` }; if (o.level === 'scav') { const p = placeOf(data, o.place); return { over: `الليلة ${o.day}`, name: p.name, rule: 'ابحث، ثم عُد قبل الفجر.' }; } if (o.level === 'raid') return { over: `هجوم النهار ${o.day}`, name: placeOf(data, o.place).name, rule: 'خذ النقاط الثلاث، ثم أسقط القائد.' }; if (o.level === 'day') return { over: `النهار ${o.day}`, name: 'سينما النصر', rule: 'لا تدع الباب يسقط.' }; if (o.level === 'night') return { over: `الليلة ${o.night}`, name: SAVE.NIGHTS[o.night].name, rule: 'احموا الباب.' }; if (o.level === 'base') return { over: 'المقر', name: 'سينما النصر', rule: 'لا أحد يُترك.' }; return { name: 'ساحة التدريب', rule: 'جرّب كل شيء.' }; };
   // heavy steps happen behind the loading card: build the place, prepare its shaders, then show it
-  const open = async (o, c) => { menu.hideAll(); document.body.classList.add('inmenu'); if (game) game.paused = true; if (c) await screens.loading(c); await G.people; note(gfx.qName); G.restartDrawn?.(); start(o); game.paused = true; if (c) { await prepare(gfx, 15000); await screens.loaded(); } game.paused = false; return game; };
+  const open = async (o, c) => { menu.hideAll(); document.body.classList.add('inmenu'); if (game) game.paused = true; if (c) await screens.loading(c); await G.people; note(gfx.qName); G.restartDrawn?.(); start(o); game.paused = true; if (c) { await prepare(gfx, 25000, (k) => screens.bar(0.4 + k * 0.6)); await screens.loaded(); } game.paused = false; return game; };
   let opening = 0;
   menu.onPlay = async (o) => {
     const my = ++opening; if (!o.attract) input.lock(); // asked for now, while the click still counts
@@ -645,7 +648,7 @@ async function boot() {
   input.onCam = () => { if (!game || game.o.attract) return; setTP(!TP.on); game.hud?.feed(TP.on ? 'الكاميرا: خلف الكتف' : 'الكاميرا: من عين اللاعب'); }; input.onShoulder = () => { if (TP.on) swapShoulder(); }; input.onInspect = () => { if (game?.view && !game.o.attract) game.view.showcase = 1.2; }; G.TP = TP;
   if (qs.has('play') || qs.has('bot')) { // tools: start straight into the game (bot drives the player)
     if (!qs.has('nosound')) await audio.init().catch(() => { });
-    start({ bot: qs.has('bot'), seed: +(qs.get('seed') || 3), players: +(qs.get('players') || 1), level: qs.get('level') || 'arena', night: +(qs.get('night') || 1), stage: qs.has('stage') ? +qs.get('stage') : undefined, char: qs.get('char') || undefined, ...(['scav', 'day', 'raid'].includes(qs.get('level')) ? { day: +(qs.get('day') || 1), place: qs.get('place') || undefined, mates: +(qs.get('mates') || 0), kit: kitFor(data, SAVE.loop(data)) } : {}) }); menu.hideAll();
+    start({ bot: qs.has('bot'), seed: +(qs.get('seed') || 3), players: +(qs.get('players') || 1), level: qs.get('level') || 'arena', night: +(qs.get('night') || 1), stage: qs.has('stage') ? +qs.get('stage') : undefined, char: qs.get('char') || undefined, ...(['scav', 'day', 'raid'].includes(qs.get('level')) ? { day: +(qs.get('day') || 1), place: qs.get('place') || undefined, mates: +(qs.get('mates') || 0), kit: kitFor(data, SAVE.loop(data)) } : {}) }); menu.hideAll(); if (qs.get('warm') === '1') { const t = performance.now(); game.paused = true; await prepare(gfx, 60000); game.paused = false; G.warmMs = Math.round(performance.now() - t); }
   } else { menu.title(); if (coop.invite) menu.onCoop(); coop.resume(); }
   G.ready = true;
   let last = performance.now(), drawn = 0, told = 0, eased = 0; gfx.gov.shed = () => shed(() => { if (!eased++) game.hud?.feed?.('خُفّفت بعض المؤثرات ليبقى اللعب سلسًا.'); }); G.restartDrawn = () => { drawn = 0; };

@@ -6,7 +6,7 @@ import { dist2xz } from './combat.js';
 export const RAID = { r: 6, clear: 8, hold: 12, lives: 5, days: 3 };
 export class Raid {
   constructor(V, sim) { this.V = V; this.sim = sim; this.cap = null; this.falls = 0; this.T = 0; this.packT = 75; for (const s of V.task.spots) { s.k = 0; s.on = 0; } }
-  populate() { const V = this.V, day = V.day; for (const s of V.task.spots) ['guard', day > 3 ? 'warden' : 'gunner', ...(day > 9 ? ['guard'] : [])].forEach((t, i) => { const e = V.put(t, [s.p[0] + (i - 0.5) * 1.6, s.p[1] + 0.05, s.p[2] + 1.4]); e.home = [...s.p]; }); }
+  populate() { const V = this.V, day = V.day; for (const s of V.task.spots) ['guard', day > 3 ? 'warden' : 'gunner', ...(day > 13 ? ['guard'] : [])].forEach((t, i) => { const e = V.put(t, [s.p[0] + (i - 0.5) * 1.6, s.p[1] + 0.05, s.p[2] + 1.4]); e.home = [...s.p]; }); }
   step(dt) {
     const V = this.V, sim = this.sim, T = V.task; if (T.done) { if ((this.T += dt) > 3.5) V.end(true); return; }
     if (this.falls >= RAID.lives) { V.end(false, 'falls'); return; }

@@ -1,6 +1,7 @@
 {
  "id": "night",
  "name": "الليلة",
+ "tune": { "enemyDmg": 0.85 },
  "_doc": "الدفاع الليلي في الساحة قدّام السينما. build = تكلفة كل برج أو فخ بالخردة وأرقامه. nights = الأربع ليالي: الحدث، والشكل، والخردة في الأول، والموجات. الأماكن ثابتة في core/gen/base.js (b_plaza).",
  "look": {
   "sky": "night_rain",
@@ -137,33 +138,38 @@
     {
      "runner": 12,
      "wasp": 4,
-     "crawler": 3
+     "crawler": 3,
+     "gunner": 3
     },
     {
      "runner": 16,
      "wasp": 5,
-     "gunner": 4,
-     "brute": 1
+     "gunner": 6,
+     "brute": 1,
+     "shield": 1
     },
     {
      "runner": 18,
      "wasp": 6,
-     "gunner": 5,
+     "gunner": 7,
      "brute": 2,
-     "crawler": 4
+     "crawler": 4,
+     "shield": 1
     },
     {
      "runner": 20,
      "wasp": 6,
-     "gunner": 5,
-     "brute": 3
+     "gunner": 8,
+     "brute": 3,
+     "shield": 2
     },
     {
      "runner": 24,
      "wasp": 8,
-     "gunner": 6,
+     "gunner": 9,
      "brute": 3,
-     "crawler": 5
+     "crawler": 5,
+     "shield": 2
     }
    ]
   },

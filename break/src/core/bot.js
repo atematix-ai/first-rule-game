@@ -102,7 +102,7 @@ export class Bot {
     this.onRoute = false;
     if ((!direct || Math.abs(goal[1] - b.p[1]) > 1.2) && (Math.abs(goal[1] - b.p[1]) > 1 || Math.hypot(goal[0] - b.p[0], goal[2] - b.p[2]) > (S.scav ? 1.2 : 10))) {
       this.pathT -= dt;
-      if ((!this.path && !(S.scav && this.pathT > 0)) || this.pathT <= 0) { this.path = (S.scav && S.nav.path(b.p, goal, { jumpUp: 1.2, dropDown: 0.5, maxIter: 9000 })) || S.nav.path(b.p, goal, { jumpUp: 2.2, maxIter: 9000 }); this.pi = 1; this.pathT = 0.8; }
+      if ((!this.path && !this.noWay && !(S.scav && this.pathT > 0)) || this.pathT <= 0) { this.path = (S.scav && S.nav.path(b.p, goal, { jumpUp: 1.2, dropDown: 0.5, maxIter: 9000 })) || S.nav.path(b.p, goal, { jumpUp: 2.2, maxIter: 9000 }); this.pi = 1; this.pathT = 0.8; this.noWay = !this.path; }
       if (this.path && this.path.length > 1) {
         while (this.pi < this.path.length - 1 && Math.hypot(this.path[this.pi][0] - b.p[0], this.path[this.pi][2] - b.p[2]) < 1 && (!S.scav || Math.abs(this.path[this.pi][1] - b.p[1]) < 1.5)) this.pi++;
         const w = this.path[this.pi]; tx = w[0]; tz = w[2];

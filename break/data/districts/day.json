@@ -1,6 +1,6 @@
 {
  "id": "day",
- "name": "نهار الدفاع",
+ "name": "نهار الدفاع", "tune": { "enemyDmg": 0.8, "door": 0.7, "mend": 0.2 },
  "_doc": "النهار: نفس ساحة السينما في الشمس. الموجات والطقس والحدث من core/daynight.js حسب رقم اليوم. تكلفة الأبراج من night.json.",
  "loop": "day",
  "look": { "sky": "dusty_day", "backdrop": "ring", "wet": 0, "rain": false },

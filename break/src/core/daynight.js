@@ -90,12 +90,13 @@ export function settle(D, loop, kit, r) {
 }
 
 // ---- the plan of a day: weather, event and waves from the day number alone, so every client agrees
+// n: how much of a crowd suits that weather (the storm calls more of them, the glare blinds the towers, no weight makes them easy)
 const WX = [
   { id: 'clear', event: 'none', name: 'شمس حارقة', d: 'لا مفاجآت. نسخ كثيرة تأتي من الشارع البعيد.', look: { sky: 'dusty_day', fogDensity: 0.007 } },
   { id: 'dust', event: 'fog', name: 'عاصفة ترابية', d: 'الغبار يخفي النسخ حتى تقترب.', look: { sky: 'dusty_day', fogDensity: 0.034 } },
-  { id: 'storm', event: 'bell', name: 'مطر وأجراس', d: 'ضجيج الأبراج يستدعي المزيد.', look: { sky: 'grey_day', fogDensity: 0.014, rain: true, wet: 1 } },
-  { id: 'float', event: 'float', name: 'نهار بلا وزن', d: 'الجاذبية تضعف، والنسخ تهبط من السماء.', look: { sky: 'grey_day', fogDensity: 0.009 }, rule: { id: 'lowgrav', grav: 0.5 } },
-  { id: 'glare', event: 'mirror', name: 'وهج المرايا', d: 'بعض النسخ يردّ طلقات الأبراج.', look: { sky: 'dusty_day', fogDensity: 0.005 } },
+  { id: 'storm', event: 'bell', n: 0.8, name: 'مطر وأجراس', d: 'ضجيج الأبراج يستدعي المزيد.', look: { sky: 'grey_day', fogDensity: 0.014, rain: true, wet: 1 } },
+  { id: 'float', event: 'float', n: 1.2, name: 'نهار بلا وزن', d: 'الجاذبية تضعف، والنسخ تهبط من السماء.', look: { sky: 'grey_day', fogDensity: 0.009 }, rule: { id: 'lowgrav', grav: 0.5 } },
+  { id: 'glare', event: 'mirror', n: 0.7, name: 'وهج المرايا', d: 'بعض النسخ يردّ طلقات الأبراج.', look: { sky: 'dusty_day', fogDensity: 0.005 } },
 ];
 // a won attack takes some of them away from the door today
 export const EASED = -0.2;
@@ -105,17 +106,17 @@ export const isFreed = (loop, place) => (loop.raid?.held?.[place] || 0) >= loop.
 export function dayPlan(day) {
   const open = WX.slice(0, day < 2 ? 1 : day < 4 ? 2 : day < 6 ? 3 : 5), pick = (d) => (d < 2 ? 0 : new Rng('wx' + d).int(0, 99));
   let i = pick(day) % open.length; if (day > 1 && open.length > 1 && open[i].id === dayPrev(day)) i = (i + 1) % open.length;
-  const W = open[i], k = Math.min(day, 24), r = new Rng('day' + day), n = Math.min(5, 3 + Math.floor((day - 1) / 4)), boss = day % 5 === 0, waves = [];
+  const W = open[i], k = Math.min(day < 12 ? day : 12 + (day - 12) * 0.6, 24), r = new Rng('day' + day), n = Math.min(5, 3 + Math.floor((day - 1) / 4)), boss = day % 5 === 0, waves = [];
   for (let w = 0; w < n; w++) {
-    const f = 0.75 + 0.25 * w, m = { runner: Math.round(Math.min(28, 13 + k) * f) }, put = (from, id, c) => { if (day >= from && r.chance(0.72)) m[id] = Math.max(1, Math.round(c * f)); };
+    const f = (0.75 + 0.2 * w) * (day > 4 ? W.n || 1 : 1), m = { runner: Math.round(Math.min(26, 13 + k * 0.75) * f) }, put = (from, id, c) => { if (day >= from && r.chance(0.72)) m[id] = Math.max(1, Math.round(c * f)); };
     put(1, 'gunner', Math.min(7, 2 + k * 0.4)); put(2, 'crawler', Math.min(8, 2 + k * 0.35)); put(3, 'shield', Math.min(4, 1 + k * 0.15)); put(4, 'wasp', Math.min(8, 2 + k * 0.3));
     put(5, 'grenadier', Math.min(3, k * 0.18)); put(6, 'phantom', Math.min(4, k * 0.2)); put(7, 'caller', Math.min(2, k * 0.1)); put(8, 'twin', Math.min(3, k * 0.12));
-    if (day >= 4 && w > 0) { m.guard = Math.min(5, 1 + Math.floor(k / 5) + (w > 1 ? 1 : 0)); if (day >= 6 && w > 1) m.warden = 1; if (day >= 8 && w === n - 1) m.medic = 1; }
+    if (day >= 4 && w > 0) { m.guard = Math.min(5, 1 + Math.floor(k / 7) + (w > 1 ? 1 : 0)); if (day >= 6 && w > 1) m.warden = 1; if (day >= 8 && w === n - 1) m.medic = 1; }
     if (w === n - 1 || (day > 6 && w > 1)) m.brute = Math.max(1, Math.round(Math.min(4, k * 0.2)));
     waves.push(m);
   }
-  if (boss) waves[n - 1].brute = (waves[n - 1].brute || 0) + 2;
-  return { ...W, day, boss, scrap: 70 + Math.min(day, 20) * 4, waves, hp: Math.min(3, 1 + 0.05 * Math.max(0, day - 5)) };
+  if (boss) waves[n - 1].brute = (waves[n - 1].brute || 0) + 1;
+  return { ...W, day, boss, scrap: 70 + Math.min(day, 20) * 4, waves, hp: Math.min(3, 1 + 0.035 * Math.max(0, day - 6)) };
 }
 function dayPrev(day) { return dayPlan(day - 1).id; }
 const withPlace = (p, o) => (p ? { ...o, place: p.id, where: p.name, far: p.far, rich: p.rich, clones: Math.min(30, o.clones + p.risk), look: { ...o.look, ...p.look, wet: o.look.wet } } : o);
@@ -128,7 +129,7 @@ export const placeOpen = (p, day, done = {}) => day >= p.day || !!(p.done && don
 export function nightPlan(day, place = null, freed = false) {
   const pl = nightBase(day, place); if (freed) { pl.clones = Math.max(6, Math.round(pl.clones * 0.6)); pl.freed = true; } return pl;
 }
-export function raidPlan(day, place) { const pl = nightBase(day, place); return { ...pl, raid: true, name: 'هجوم النهار', task: 'raid', extra: null, turn: null, sight: 1.25, clones: Math.min(16, 8 + Math.round(day / 2) + (place?.risk || 0)), look: { ...pl.look, sky: 'dusty_day', fogDensity: 0.009, rain: false, wet: 0, air: 0.15 } }; }
+export function raidPlan(day, place) { const pl = nightBase(day, place); return { ...pl, raid: true, name: 'هجوم النهار', task: 'raid', extra: null, turn: null, sight: 1.1, hp: Math.min(3, 1 + 0.03 * Math.max(0, day - 5)), clones: Math.min(15, 7 + Math.round(day / 4) + (place?.risk || 0)), look: { ...pl.look, sky: 'dusty_day', fogDensity: 0.009, rain: false, wet: 0, air: 0.15 } }; }
 // weather that turns once, somewhere in the middle of the night: the sky everyone sees, how far clones see and hear
 function turnOf(day, wet, fog) {
   const r = new Rng('turn' + day); if (day < 2 || !r.chance(0.6)) return null; const at = 0.35 + r.next() * 0.25, to = wet || fog ? r.pick(['clear', wet ? 'fog' : 'rain']) : r.pick(['rain', 'fog', 'rain']);

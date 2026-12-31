@@ -116,7 +116,7 @@ export class Gfx {
     if (this.pipe) { this.pipe.dispose?.(); this.pipe = null; }
     glowOwner(this); const P = this.q.post, r = this.r;
     this.pipe = new THREE.RenderPipeline(r);
-    const p = pass(this.scene, this.cam);
+    const p = this.scenePass = pass(this.scene, this.cam);
     let col;
     if (P === 'high') {
       const M = mrt({ output, normal: packNormalToRGB(normalView), mr: vec2(metalness, roughness), velocity });

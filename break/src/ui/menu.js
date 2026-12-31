@@ -4,7 +4,7 @@ import * as SAVE from './save.js';
 import { ACTIONS, keyName, resetKeys, setKey } from '../input/keys.js';
 import { setTutor, tutorOn } from './tutor.js';
 const QN = { low: 'منخفضة', mid: 'متوسطة', high: 'عالية' };
-const keep = (k, v) => { try { localStorage.setItem('set_' + k, v); } catch { } };
+export const keep = (k, v) => { try { localStorage.setItem('set_' + k, v); } catch { } };
 export const kept = (k, d) => { try { return localStorage.getItem('set_' + k) ?? d; } catch { return d; } };
 export class Menu {
   constructor(root, ctx) {
@@ -33,7 +33,7 @@ export class Menu {
         <label>حساسية الفأرة <input id="s-sens" type="range" min="0.2" max="3" step="0.05"></label>
         <label>اعكس الفأرة <input id="s-inv" type="checkbox"></label></fieldset>
         <fieldset><legend>اللعب</legend>
-        <label>الصعوبة <select id="s-diff"><option value="easy">سهل</option><option value="normal">عادي</option><option value="hard">صعب</option></select> <small>للّعب الفردي. في الغرف يختارها المضيف.</small></label>
+        <label>الصعوبة <select id="s-diff"><option value="auto">تلقائي</option><option value="easy">سهل</option><option value="normal">عادي</option><option value="hard">صعب</option></select> <small>«تلقائي» يخفّ حين تسقط ويشتدّ حين تصمد. للّعب الفردي، وفي الغرف يختارها المضيف.</small></label>
         <label>علامة فوق الأعداء <input id="s-mark" type="checkbox"></label>
         <label>إرشادات البداية <input id="s-tut" type="checkbox"></label></fieldset>
         </div><div class="btns"><button id="b-back">رجوع</button></div></div>
@@ -71,7 +71,7 @@ export class Menu {
     const sb = $('s-sub'), sub = () => document.documentElement.style.setProperty('--subk', sb.value); sb.value = kept('subk', '1'); if (!sb.value) sb.value = '1'; sub(); sb.onchange = () => { sub(); keep('subk', sb.value); };
     const sk = $('s-shake'); sk.checked = kept('shake', '1') === '1'; ctx.gfx.shakeK = sk.checked ? 1 : 0; sk.onchange = () => { ctx.gfx.shakeK = sk.checked ? 1 : 0; keep('shake', sk.checked ? '1' : '0'); };
     const inv = $('s-inv'); inv.checked = ctx.input.invert = kept('inv', '0') === '1'; inv.onchange = () => { ctx.input.invert = inv.checked; keep('inv', inv.checked ? '1' : '0'); };
-    const df = $('s-diff'); df.value = kept('diff', 'normal'); if (!df.value) df.value = 'normal'; df.onchange = () => { keep('diff', df.value); this.onDiff?.(df.value); };
+    const df = $('s-diff'); df.value = kept('diff', 'auto'); if (!df.value) df.value = 'auto'; df.onchange = () => { keep('diff', df.value); this.onDiff?.(df.value); };
     const mk = $('s-mark'); mk.checked = kept('mark', '0') === '1'; mk.onchange = () => keep('mark', mk.checked ? '1' : '0');
     const tu = $('s-tut'); tu.checked = tutorOn(); tu.onchange = () => setTutor(tu.checked);
     $('b-kreset').onclick = () => { click(); resetKeys(); this.keys(); }; this.keys();

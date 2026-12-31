@@ -12,6 +12,8 @@
 // character changes: its colour, softness and the sun-to-sky balance of a real place.
 import * as THREE from 'three/webgpu';
 import { FAST } from './fast.js';
+// the sky picture arrives after the place is built and changes every material: whoever prepares a place waits for it
+let LATE = null; export const skyReady = () => LATE;
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { defineUp, upOn } from './upgrades.js';
 import { balance } from './real.js';
@@ -93,7 +95,7 @@ export function hdriSky(c) {
   c.old = { env: S.environment, envI: S.environmentIntensity, rot: S.environmentRotation.y, col: sun.color.clone(), I: sun.intensity,
     hemi: c.hemi.intensity, sunDir: c.sunU.value.clone(), sunCol: c.sunColU.value.clone() };
   CUR = c;
-  if (upOn('hdri') && HDRI[c.id]) loadHdri(c.id).then((h) => { if (CUR === c) apply(c); });
+  if (upOn('hdri') && HDRI[c.id]) LATE = loadHdri(c.id).then((h) => { if (CUR === c) apply(c); });
 }
 
 function apply(c) {

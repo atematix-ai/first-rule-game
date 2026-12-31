@@ -163,6 +163,8 @@ function think(sim, e, dt) {
     if (def.attack === 'burst' && losT) tryBurst(sim, e, T, dt, sim.P_burn.panicAcc);
     return;
   }
+  // the last ones of a wave come to the fight instead of hiding at the far end of the street (night.js sets it)
+  if (e.last && d > 14 && !losT && !T.isStruct) { if (def.human) e.body.h = 1.8 * (e.scale || 1); steerTo(sim, e, tp, 1, false); faceTo(e, e.path?.[e.pi] || tp, dt, 7); return; }
   (def.human ? GUARDS : BEH)[def.id]?.(sim, e, T, d, losT, dt);
 }
 
@@ -176,8 +178,11 @@ export function steerTo(sim, e, goal, speedK = 1, faceMove = true) {
   if (direct && sim.scav && !e.def.fly) { if ((sim.tick + e.id) % 12 === 0 || e.dirT == null) e.dirT = sim.world.los(b.p[0], b.p[1] + 0.7, b.p[2], goal[0], goal[1] + 0.7, goal[2]); direct = e.dirT; } // indoors: a wall between means walk round it
   if (!direct && sim.nav && !e.def.fly) {
     e.pathT -= 1 / 60;
-    if ((!e.path && !(sim.scav && e.pathT > 0)) || e.pathT <= 0 || (e.pathGoal && dist2xz(e.pathGoal, goal) > 4)) {
+    // no way there (the player stands where they cannot climb): ask again later and later, not every step, or a
+    // handful of them search the whole place sixty times a second
+    if (e.pathT <= 0 || (e.noWay ? false : (!e.path && !sim.scav) || (e.pathGoal && dist2xz(e.pathGoal, goal) > 4))) {
       e.path = sim.nav.path(b.p, goal, { jumpUp: e.def.id === 'runner' ? 1.3 : 0.55 }); e.pi = 1; e.pathT = 0.7 + sim.rng.next() * 0.4; e.pathGoal = goal;
+      if (e.path) e.noWay = 0; else { e.noWay = Math.min(3, (e.noWay || 0) + 1); e.pathT *= e.noWay; }
     }
     if (e.path && e.path.length > 1) {
       while (e.pi < e.path.length - 1 && dist2xz(e.path[e.pi], b.p) < 0.8 && (!sim.scav || Math.abs(e.path[e.pi][1] - b.p[1]) < 1.5)) e.pi++;

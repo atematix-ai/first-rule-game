@@ -7,7 +7,7 @@ import { DISTRICTS, NIGHTS, ORDER, load } from './save.js';
 
 const ERR = { noroom: 'لا توجد غرفة بهذا الرمز.', full: 'الغرفة ممتلئة (أربعة لاعبين).', started: 'بدأت المهمة في هذه الغرفة. انتظر حتى تنتهي.', notready: 'لم يستعدّ الجميع بعد.', locked: 'لم يصل صاحب الغرفة إلى هذه المهمة بعد.', serverfull: 'الخادم ممتلئ الآن. حاول بعد قليل.', slowdown: 'محاولات كثيرة. انتظر دقيقة.', version: 'نسخة اللعبة تختلف عن نسخة الخادم. أعد تحميل الصفحة.', replaced: 'فُتحت اللعبة بمقعدك من نافذة أخرى.', cantbuy: 'لا يمكن شراء هذه العقدة.', flood: 'أغلق الخادم الاتصال.', badmsg: 'أغلق الخادم الاتصال.' };
 const GONE = { kicked: 'أخرجك صاحب الغرفة.', crash: 'حدث خطأ في الخادم وأُغلقت الغرفة. ما جمعته قبل آخر حفظ محفوظ.', noroom: 'أُغلقت الغرفة.', noseat: 'انتهت مدة حجز مقعدك.' };
-const DIFF = { easy: 'سهل', normal: 'عادي', hard: 'صعب' };
+const DIFF = { auto: 'تلقائي', easy: 'سهل', normal: 'عادي', hard: 'صعب' };
 const store = { get: (k) => { try { return JSON.parse((k === 'seat' ? sessionStorage : localStorage).getItem('breakit_coop_' + k) || 'null'); } catch { return null; } }, set: (k, v) => { try { (k === 'seat' ? sessionStorage : localStorage).setItem('breakit_coop_' + k, JSON.stringify(v)); } catch { } } };
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 

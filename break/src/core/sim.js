@@ -16,6 +16,7 @@ import { Scavenge } from './scavenge.js';
 import { count, newTally } from './jobs.js';
 import { EASED, dayPlan, nightPlan, placeOf, raidPlan, stepKit } from './daynight.js';
 import { bendDay, bendNight, eliteBase, eliteDown, Run, worldEvent } from './endless.js';
+import { cleanEase, easeEvent, easeMods, stepEase } from './ease.js';
 import * as C from './combat.js';
 
 export class Sim {
@@ -49,7 +50,7 @@ export class Sim {
     this.setRule(L.rule?.id === 'shift' ? L.rule.cycle[0] : L.rule?.id || null);
     this.checkpoint = this.level.marks.find((m) => m.t === 'player');
     for (const m of this.level.spaces.flatMap((s) => s.props)) this.addProp(m);
-    this.setMods();
+    this.ease = cleanEase(data, opts.ease); this.setMods();
     this.director = L.arena ? new ArenaDirector(this, L.arena) : null;
     this.mission = L.spaces.some((s) => s.beats) ? new Mission(this, this.level) : null;
     this.night = L.nights ? new NightDirector(this, L, L.loop ? 1 : opts.night || 1) : null;
@@ -58,7 +59,7 @@ export class Sim {
   }
   setMods() {
     const B = this.D.balance, d = B.difficulty[this.opts.difficulty || 'normal'], m = this.players.filter((P) => P.mate).length, n = Math.max(1, Math.min(4, this.players.length - Math.floor(m / 2)));
-    this.mods = { enemyHp: d.enemyHp * B.coop.enemyHp[n - 1], enemyDmg: d.enemyDmg, enemyAcc: d.enemyAcc, aggro: d.aggro, spawn: d.spawn * B.coop.spawn[n - 1], playerDmg: 1 };
+    this.mods = { enemyHp: d.enemyHp * B.coop.enemyHp[n - 1], enemyDmg: d.enemyDmg, enemyAcc: d.enemyAcc, aggro: d.aggro, spawn: d.spawn * B.coop.spawn[n - 1], playerDmg: 1 }; for (const k in this.L.tune || {}) if (k in this.mods) this.mods[k] *= this.L.tune[k]; easeMods(this, this.mods);
     const f = this.opts.contract?.fx; if (f) { this.mods.enemyHp *= f.hp; this.mods.enemyDmg *= f.dmg; }
   }
   combo(id) { return this.D.powers.combos.find((c) => c.id === id); }
@@ -72,7 +73,7 @@ export class Sim {
     this.noiseLvl = 0;
     if (prev !== id && this.tick > 0) this.emit({ t: 'rule', id, prev });
   }
-  emit(e) { this.ev.push(e); if (this.tally) count(this, e); this.cx?.event(e); }
+  emit(e) { this.ev.push(e); easeEvent(this, e); if (this.tally) count(this, e); this.cx?.event(e); }
   drainEvents() { const e = this.ev; this.ev = []; return e; }
   player(id) { return this.players.find((p) => p.id === id); }
 
@@ -104,7 +105,7 @@ export class Sim {
     if (this.mission?.cine) { this.mission.step(dt); return; }
     for (const P of this.players) this.stepPlayer(P, dt);
     stepEnemies(this, dt);
-    if (this.tick % 60 === 0) squadDirector(this);
+    if (this.tick % 60 === 0) { squadDirector(this); stepEase(this); }
     stepProjectiles(this, dt);
     stepZones(this, dt);
     stepDistrictRule(this, dt);

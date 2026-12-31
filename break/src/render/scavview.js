@@ -10,9 +10,10 @@ import { bagKg, bagRoom, friendHurt, lootKg } from '../core/daynight.js';
 import { RAID } from '../core/raid.js';
 import { fromToken, kgOf, rarOf } from '../core/gear.js';
 import { gearName } from '../ui/loopui.js';
+import { FAST } from './fast.js';
 
 const C = (h) => new THREE.Color(h);
-function part(w, h, d, x, y, z, col, r = 0.02) { const g = new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 3, h / 3, d / 3)); g.translate(x, y, z); return paint(g, col); }
+function part(w, h, d, x, y, z, col, r = 0.02) { const g = new RoundedBoxGeometry(w, h, d, FAST.on ? 1 : 2, Math.min(r, w / 3, h / 3, d / 3)); g.translate(x, y, z); return paint(g, col); }
 function cyl(r, h, x, y, z, col, axis = 'y') { const g = new THREE.CylinderGeometry(r, r, h, 14).toNonIndexed(); if (axis === 'z') g.rotateX(Math.PI / 2); if (axis === 'x') g.rotateZ(Math.PI / 2); g.translate(x, y, z); return paint(g, col); }
 function paint(g, col) { const c = C(col), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; }
 // each kind: body parts, door parts (in the hinge's own frame), the hinge and how it opens. Front = +z.

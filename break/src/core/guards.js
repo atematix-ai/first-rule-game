@@ -49,7 +49,7 @@ function volley(sim, e, T, dt, acc) { // short aimed bursts
   if (e.burst > 0) { e.burstT -= dt; if (e.burstT <= 0) { enemyShot(sim, e, T, { accMult: acc, speed: 80 }); e.burst--; e.burstT = e.def.burstGap; } return; }
   if (e.atkT <= 0) { e.burst = e.def.burst; e.burstT = 0; e.atkT = e.def.rate * (0.8 + sim.rng.next() * 0.4) / sim.mods.aggro; }
 }
-function falter(sim, e) { if (!e.hurtBack && e.hp < e.maxHp * 0.4) { e.hurtBack = true; e.cov = null; bark(sim, e, 'hurt'); } else if (e.hurtBack && e.hp > e.maxHp * 0.75) e.hurtBack = false; }
+function falter(sim, e) { if (e.last) e.hurtBack = false; else if (!e.hurtBack && e.hp < e.maxHp * 0.4) { e.hurtBack = true; e.cov = null; bark(sim, e, 'hurt'); } else if (e.hurtBack && e.hp > e.maxHp * 0.75) e.hurtBack = false; }
 export const GUARDS = {
   guard(sim, e, T, d, los, dt) { falter(sim, e); fight(sim, e, T, d, los, dt, (acc) => volley(sim, e, T, dt, acc)); },
   // the breacher: heavy vest, shotgun. Walks in while the rifles cover him, then hides to reload

@@ -10,8 +10,9 @@ export class Screens {
     this.f.querySelector('.skip').onclick = () => this.onSkip?.();
     addEventListener('keydown', (e) => { if (!this.f.classList.contains('hidden') && ['Enter', 'Space', 'Escape'].includes(e.code)) { e.preventDefault(); this.onSkip?.(); } });
   }
+  bar(k) { this.l.querySelector('i').style.width = Math.round(Math.min(1, k) * 100) + '%'; }
   // shows the card and lets the browser paint it before the heavy work starts
-  async loading(o) { const q = (s) => this.l.querySelector(s); q('small').textContent = o.over || ''; q('b').textContent = o.name || ''; q('span').textContent = o.rule || ''; q('p').textContent = TIPS[this.tip++ % TIPS.length]; q('i').style.width = '35%'; this.l.classList.remove('hidden', 'gone'); this.at = performance.now(); for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r)); q('i').style.width = '80%'; }
+  async loading(o) { const q = (s) => this.l.querySelector(s); q('small').textContent = o.over || ''; q('b').textContent = o.name || ''; q('span').textContent = o.rule || ''; q('p').textContent = TIPS[this.tip++ % TIPS.length]; q('i').style.width = '35%'; this.l.classList.remove('hidden', 'gone'); this.at = performance.now(); for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r)); q('i').style.width = '40%'; }
   async loaded(min = 900) { this.l.querySelector('i').style.width = '100%'; const w = min - (performance.now() - this.at); if (w > 0) await new Promise((r) => setTimeout(r, w)); this.l.classList.add('gone'); setTimeout(() => { if (this.l.classList.contains('gone')) this.l.classList.add('hidden'); }, 450); }
   film(on) { this.f.classList.toggle('hidden', !on); this.f.classList.remove('named'); this.f.querySelector(".fsub").textContent = ''; document.body.classList.toggle('infilm', on); }
   say(who, text, d) { const s = this.f.querySelector(".fsub"); s.textContent = ''; if (who) s.append(mk('b', '', who + ': ')); s.append(text); clearTimeout(this.sT); this.sT = setTimeout(() => { s.textContent = ''; }, d * 1000); }

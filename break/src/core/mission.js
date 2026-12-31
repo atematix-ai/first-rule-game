@@ -20,7 +20,7 @@ const EVENTS = { ...E1, ...E2, ...E3, ...E4, ...E5 };
 export class Mission {
   constructor(sim, L) {
     this.sim = sim; this.L = L; this.def = L.data;
-    this.spaces = this.def.spaces.map((s) => ({ id: s.id, name: s.name, beats: s.beats || [] }));
+    this.spaces = this.def.spaces.map((s) => ({ id: s.id, name: s.name, beats: s.beats || [], ...(s.back ? { back: s.back } : {}) }));
     this.si = 0; this.bi = 0; this.wait = null; this.t = 0; this.beatT = 0;
     this.goal = null; this.far = this.def.far || null; this.say = []; this.calmT = 0; this.idleT = 0; this.fillers = 0;
     this.spawned = new Set(); this.spawners = []; this.kills0 = 0; this.hold = null; this.fw = null; this.boss = null; this.done = false;
@@ -87,7 +87,7 @@ export class Mission {
     for (const m of this.trigs ||= this.marks.filter((x) => x.t === 'trig')) if (!this.hit[m.id] && this.alivePlayers().some((P) => (dist2xz(P.body.p, m.p) < (m.r || 4) ** 2 && Math.abs(P.body.p[1] - m.p[1]) < 3) || (m.space === this.space?.id && !this.boss && P.body.p[2] < m.p[2] - (m.r || 4) - 5 && Math.abs(P.body.p[0] - m.p[0]) < 30 && (!m.lvl || P.body.p[1] > m.p[1] - 2)))) this.hit[m.id] = this.sim.time;
     this.stepSpawners(dt); this.stepZip(dt); this.stepElevs(dt); this.stepFirewall(dt); this.stepPits(); this.stepWind(dt); this.stepHold(dt); this.stepTimers(dt);
     if (this.tickers?.length) this.tickers = this.tickers.filter((f) => !f(dt));
-    this.boss?.step(dt);
+    this.boss?.step(dt); if (this.space.back) this.stepBack(dt); this.stepPast(dt);
     this.stepFiller(dt);
     // run beats until one blocks
     for (let guard = 0; guard < 20 && !this.done; guard++) {
@@ -125,7 +125,8 @@ export class Mission {
   }
   waitDone(w, dt) {
     const sim = this.sim, alive = this.alivePlayers();
-    const timeout = w.timeout && sim.time - w.t0 > w.timeout;
+    const past = this.pastT >= 8 && ['trig', 'clear', 'kills', 'height', 'route', 'zip'].includes(w.wait), timeout = past || (w.timeout && sim.time - w.t0 > w.timeout);
+    if (past) return true;
     switch (w.wait) {
       case 'trig': { const m = this.markById(w.id); if (!m) return true; if (this.hit[w.id] != null) return true; return w.or === 'clear' ? this.cleared() && sim.time - w.t0 > 1 : false; }
       case 'clear': return timeout || (this.cleared() && this.spawners.length === 0);
@@ -337,6 +338,21 @@ export class Mission {
   }
   // reaching a new space means the one before is behind you: a fall or a death never sends anyone further back
   // than its last checkpoint, even when the way through missed the marks on the floor
+  // somebody is already standing where the next space begins (they fell past a crane, jumped a gap): what this space
+  // still waits for from its own ground can no longer come, so let the story catch up with them
+  stepPast(dt) {
+    const nx = this.spaces[this.si + 1]; if (!nx || this.boss || this.hold) { this.pastT = 0; return; }
+    if (this.nxId !== nx.id) { this.nxId = nx.id; this.pastT = 0; this.nxM = this.marks.filter((m) => m.space === nx.id && (m.t === 'trig' || m.t === 'checkpoint')); }
+    const at = this.alivePlayers().some((P) => this.nxM.some((m) => dist2xz(P.body.p, m.p) < (m.r || 4) ** 2 && Math.abs(P.body.p[1] - m.p[1]) < 3)); this.pastT = at ? (this.pastT || 0) + dt : this.pastT >= 8 ? this.pastT : 0;
+  }
+  // a space high above the one before it (data: back = metres): whoever fell all the way down is brought back up
+  stepBack(dt) {
+    const S = this.space, cp0 = this.sim.checkpoint, m = cp0?.space === S.id ? cp0 : this.marks.find((q) => q.t === 'checkpoint' && q.space === S.id); if (!m) return;
+    for (const P of this.alivePlayers()) {
+      P.lowT = !this.onLift(P) && P.body.p[1] < m.p[1] - S.back ? (P.lowT || 0) + dt : 0; if (P.lowT < 3) continue; P.lowT = 0;
+      this.sim.placeAt(P, m); this.emit({ t: 'back', who: P.id });
+    }
+  }
   keepUp(i) {
     if (i < 1 || (this.startCp && this.startCp.space === this.spaces[i].id)) return; const o = this.spaces.map((s) => s.id), C = this.marks.filter((m) => m.t === 'checkpoint'), at = (m) => (m && m.space ? o.indexOf(m.space) : -1);
     const last = C.filter((m) => m.space === o[i - 1] && !m.off).pop(), now = this.sim.checkpoint; if (!last || at(now) >= i || (at(now) === i - 1 && C.indexOf(now) >= C.indexOf(last))) return; this.sim.checkpoint = last;
