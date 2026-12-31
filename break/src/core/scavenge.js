@@ -109,7 +109,8 @@ export class Scavenge {
       if (T.id === 'cut') this.pack(3, n.o.p); if (T.id === 'save') this.pack(5, n.o.p);
       if (k >= T.n) { T.done = true; if (T.id === 'save') this.people = 1; const pay = { radio: 60, cut: 80, save: 50 }[T.id]; for (const Q of sim.players) Q.shards += pay; sim.emit({ t: 'taskdone', id: T.id, pay }); }
     } else if (n.kind === 'home' && this.load(P)) { // first the bag goes in; with an empty bag the same key goes home for the night
-      const S = P.store ||= {}, keep = Math.min(2, P.bag.med || 0); let kg = 0; const kept = {}; for (const k in P.bag) { if (sim.D.rounds[k]) { if (P.bag[k] > 0) kept[k] = P.bag[k]; continue; } const m = P.bag[k] - (k === 'med' ? keep : 0); if (m > 0) { S[k] = (S[k] || 0) + m; kg += m * sim.D.loot.items[k].kg; } } P.bag = keep ? { med: keep, ...kept } : kept; // special rounds stay in the pockets for (const t of P.loot || []) { (P.kept ||= []).push(t); kg += lootKg(sim.D, [t]); } P.loot = []; sim.emit({ t: 'stored', who: P.id, kg, p: [...this.home.p] });
+      const S = P.store ||= {}, keep = Math.min(2, P.bag.med || 0); let kg = 0; const kept = {}; for (const k in P.bag) { if (sim.D.rounds[k]) { if (P.bag[k] > 0) kept[k] = P.bag[k]; continue; } const m = P.bag[k] - (k === 'med' ? keep : 0); if (m > 0) { S[k] = (S[k] || 0) + m; kg += m * sim.D.loot.items[k].kg; } } P.bag = keep ? { med: keep, ...kept } : kept; // special rounds stay in the pockets
+      for (const t of P.loot || []) { (P.kept ||= []).push(t); kg += lootKg(sim.D, [t]); } P.loot = []; sim.emit({ t: 'stored', who: P.id, kg, p: [...this.home.p] });
     } else if (n.kind === 'home') { this.calling = true; this.out = 0; sim.emit({ t: 'leaving', who: P.id }); }
   }
   stepBags() {
