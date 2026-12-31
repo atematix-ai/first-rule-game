@@ -17,7 +17,7 @@ function coneDir(d, ang, rng) {
 // this player's numbers for a gun: their rarity and attachments, or the shared row
 export const gunOf = (sim, P, id) => P.guns?.[id] || sim.W[id];
 export function makeArsenal(D, owned = ['knock']) {
-  const A = { cur: owned[0], owned: [...owned], st: {}, fireT: 0, reloadT: 0, reloading: false, pumpT: 0, spin: 0, heat: 0, vent: 0, charge: 0, switchT: 0, kickT: 0, beamT: 0, discOut: 0, ads: 0 };
+  const A = { cur: owned[0], owned: [...owned], st: {}, fireT: 0, reloadT: 0, reloading: false, pumpT: 0, spin: 0, heat: 0, vent: 0, charge: 0, switchT: 0, kickT: 0, beamT: 0, discOut: 0, ads: 0, br: 0 };
   for (const w of D.weapons.list) A.st[w.id] = { mag: w.mag, reserve: w.reserve < 0 ? Infinity : w.reserve };
   return A;
 }
@@ -27,7 +27,7 @@ export function giveWeapon(sim, P, id) {
 }
 export function switchWeapon(sim, P, id) {
   const A = P.arsenal; if (A.cur === id || !A.owned.includes(id)) return;
-  A.cur = id; A.switchT = 0.28; A.reloading = false; A.charge = 0; A.spin = 0;
+  A.cur = id; A.switchT = 0.28; A.br = 0; A.reloading = false; A.charge = 0; A.spin = 0;
   sim.emit({ t: 'switch', who: P.id, w: id });
 }
 
@@ -39,7 +39,7 @@ export function stepWeapons(sim, P, inp, dt) {
   // aiming down the sights: tighter and steadier, slower feet
   const aim = inp.alt && !W.detonateAlt && W.ads !== false && !A.reloading && A.switchT <= 0 && !b.sliding;
   if (aim || A.ads > 0) { A.ads = aim ? Math.min(1, A.ads + dt / 0.16) : Math.max(0, A.ads - dt / 0.12); } b.ads = A.ads;
-  if (pr.mode && W.modes) { S.semi = !S.semi; sim.emit({ t: 'mode', who: P.id, semi: S.semi }); }
+  if (pr.mode && W.modes) { S.semi = ((+S.semi || 0) + 1) % 3; A.br = 0; sim.emit({ t: 'mode', who: P.id, semi: S.semi }); } // 0 automatic, 1 single, 2 three-round bursts
   // switching
   if (inp.wslot != null && A.owned[inp.wslot] && A.owned[inp.wslot] !== A.cur) switchWeapon(sim, P, A.owned[inp.wslot]);
   if (pr.next || pr.prev) { const i = A.owned.indexOf(A.cur), n = A.owned.length; switchWeapon(sim, P, A.owned[(i + (pr.next ? 1 : -1) + n) % n]); }
@@ -65,7 +65,7 @@ export function stepWeapons(sim, P, inp, dt) {
   if ((pr.reload || (S.mag <= 0 && !A.reloading && (inp.fire || A.fireT <= 0))) && !A.reloading && S.mag < W.mag && S.reserve > 0 && W.kind !== 'disc') {
     A.reloading = true; A.reloadT = W.reloadEach ? W.reload * 1.2 : W.reload; sim.emit({ t: 'reload', who: P.id, w: W.id }); A.charge = 0;
   }
-  if (A.switchT > 0 || A.reloading && !W.reloadEach) { A.beamT = 0; return; }
+  if (A.switchT > 0 || A.reloading && !W.reloadEach) { A.beamT = 0; A.br = 0; return; }
   // alt fire: detonate stickies
   if (W.id === 'sticky' && pr.alt) detonateStickies(sim, P);
   // ---- firing
@@ -74,6 +74,12 @@ export function stepWeapons(sim, P, inp, dt) {
   if (W.charge) { // rail: hold to charge, fires when full
     if (inp.fire && S.mag > 0 && A.fireT <= 0) { if (A.charge === 0) sim.emit({ t: 'charge', who: P.id }); A.charge += dt / W.charge; if (A.charge >= 1) { A.charge = 0; fire(sim, P, W, S); } }
     else A.charge = Math.max(0, A.charge - dt * 3);
+    return;
+  }
+  if (S.semi === 2 && W.modes) { // one press, three rounds, then a breath
+    if (pr.fire && !A.br) { if (S.mag > 0) A.br = 3; else sim.emit({ t: 'empty', who: P.id }); }
+    if (A.br && S.mag <= 0) A.br = 0;
+    if (A.br && A.fireT <= 0) { fire(sim, P, W, S); A.fireT *= 0.8; if (!--A.br) A.fireT += 0.16; }
     return;
   }
   const auto = W.auto && !S.semi, want = auto ? inp.fire : pr.fire || (inp.fire && A.buffered);
@@ -93,7 +99,7 @@ function fire(sim, P, W, S) {
   const moving = Math.hypot(b.v[0], b.v[2]) / 8.6;
   let spread = W.spread + (W.spreadMove || 0) * moving + (b.onGround ? 0 : W.spreadAir || 0);
   if (b.sliding && P.ups.has('slideshot')) spread *= 0.2;
-  if (S.semi) spread *= 0.55; if (A.ads > 0) spread *= 1 - (1 - (W.adsSpread ?? (W.pellets > 1 ? 0.72 : 0.45))) * A.ads;
+  if (S.semi) spread *= S.semi === 2 ? 0.7 : 0.55; if (A.ads > 0) spread *= 1 - (1 - (W.adsSpread ?? (W.pellets > 1 ? 0.72 : 0.45))) * A.ads;
   const ends = []; let R = null;
   if (P.rd && P.bag && W.kind === 'hitscan' && !W.charge) { if (P.bag[P.rd] > 0) { R = sim.D.rounds[P.rd]; P.bag[P.rd]--; } if (!(P.bag[P.rd] > 0)) { sim.emit({ t: 'rounds', who: P.id, id: null, out: P.rd }); P.rd = null; } }
   sim.stats.shots++;

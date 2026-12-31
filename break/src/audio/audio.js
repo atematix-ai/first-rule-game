@@ -166,7 +166,7 @@ export const STYLES = {
   scav: { name: 'المدينة ليلًا: بطيء، كرد', bpm: 72, mode: 'kurd', root: 123.47, n: 16, perc: { 0: 'm_doum', 10: 'm_ka' }, pluck: 'sine', kicks: [0, 6, 8], snares: [4, 12], chords: [[0, 4], [5, 2], [3, 0], [1, 5]], pad: 0.075, padType: 'triangle' },
   night: { name: 'الليل: حجاز سريع', bpm: 112, mode: 'hijaz', root: 138.59, n: 16, perc: { 0: 'm_doum', 3: 'm_tek', 6: 'm_doum', 8: 'm_doum', 11: 'm_tek', 14: 'm_tek' }, ka: 1, pluck: 'square', kicks: [0, 4, 8, 12], snares: [4, 12], chords: [[0, 4], [1, 5], [-1, 4], [0, 4]], pad: 0.06 },
 };
-const styleFor = (lv) => (STYLES[lv] ? lv : lv === 'day' ? 'night' : 'd1');
+const styleFor = (lv) => (STYLES[lv] ? lv : lv === 'day' || lv === 'raid' ? 'night' : 'd1');
 
 export class Audio {
   constructor(data) { this.D = data; this.buffers = {}; this.voices = {}; this.ready = false; this.intensity = 0; this.int = [0, 0, 0]; this.muted = false; this.vol = { master: 0.8, sfx: 1, music: 0.55 }; this.styleId = 'd1'; this.S = STYLES.d1; this.fileL = [null, null, null]; }

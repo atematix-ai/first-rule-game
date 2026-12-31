@@ -7,16 +7,18 @@ export function jobsFor(D, day, phase) {
   return L.slice(0, D.hq.jobs.count).map((j) => { const n = j.n ? j.n[t] : 0; return { id: j.id, key: j.key, n, max: j.max, name: j.name.replace('{n}', n), pay: Math.round(j.pay * (1 + 0.5 * t)) }; });
 }
 export const jobDone = (j, T) => (j.max != null ? (T[j.key] || 0) <= j.max : (T[j.key] || 0) >= j.n);
-export const newTally = () => ({ kill: 0, human: 0, head: 0, melee: 0, loot: 0, safe: 0, kg: 0, secret: 0, heal: 0, build: 0, death: 0 });
+export const newTally = () => ({ kill: 0, human: 0, head: 0, melee: 0, loot: 0, safe: 0, kg: 0, secret: 0, heal: 0, build: 0, death: 0, mend: 0 });
 // one event of the simulation, counted for the player who caused it
 export function count(sim, e) {
+  if (e.t === 'revive' && sim.tally[e.by]) sim.tally[e.by].mend++;
   const T = sim.tally[e.t === 'kill' ? e.by : e.who]; if (!T) return;
   switch (e.t) {
     case 'kill': T.kill++; if (sim.D.enemies.list.find((x) => x.id === e.type)?.human) T.human++; if (e.head) T.head++; if (sim.W[e.how]?.kind === 'melee' || e.how === 'kick') T.melee++; break;
     case 'loot': if (!e.full || Object.keys(e.got).length) T.loot++; if (e.kind === 'safe') T.safe++; break;
     case 'secret': T.secret++; break;
     case 'stored': T.kg += e.kg; break;
-    case 'heal': T.heal++; break;
+    case 'heal': T.heal++; if (e.to) T.mend++; break;
+    case 'guestup': T.mend++; break;
     case 'build': T.build++; break;
     case 'pdown': case 'pdeath': T.death++; break;
   }

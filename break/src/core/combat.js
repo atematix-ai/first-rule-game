@@ -33,8 +33,8 @@ export function rayEnemies(sim, o, d, maxT, skip) {
 
 // Ray against players (for enemy projectiles). Returns {P, t} or null.
 export function rayPlayers(sim, o, d, maxT, rad = 0.1) {
-  let best = null;
-  for (const P of sim.players) {
+  let best = null; const G = sim.scav?.guest;
+  for (const P of G ? [...sim.players, G] : sim.players) {
     if (!P.alive || P.down) continue;
     const b = P.body;
     const t = rayCapsuleY(o[0], o[1], o[2], d[0], d[1], d[2], b.p[0], b.p[1] + 0.4, b.p[1] + b.h - 0.3, b.p[2], b.r + rad);
@@ -152,7 +152,7 @@ export function nearestPlayer(sim, p, needLos = false) {
 
 // Damage to a player. from: world position of the source (for direction indicator)
 export function damagePlayer(sim, P, dmg, from, info = {}) {
-  if (P.isStruct) return sim.night?.hitStruct(P.s, dmg, from);
+  if (P.isStruct) return sim.night?.hitStruct(P.s, dmg, from); if (P.isGuest) return P.hurt(dmg * sim.mods.enemyDmg, from);
   if (!P.alive || P.down || P.invuln > 0 || sim.opts.god) return;
   dmg *= sim.mods.enemyDmg * ((P.mercyT || 0) > 0 ? 0.5 : 1) * ((P.guardT || 0) > sim.time ? 0.4 : 1);
   if (P.armor > 0) { const k = Math.min(P.armor, dmg * sim.D.loot.use.armorSoak); P.armor -= k; dmg -= k; if (P.armor <= 0) { P.armor = 0; sim.emit({ t: 'platebreak', who: P.id }); } }

@@ -26,7 +26,7 @@ function encPlayer(P) {
 // the owner's full record, precise enough to replay their unconfirmed inputs on top of it
 const BODY = ['onGround', 'coyote', 'jumpBuf', 'sliding', 'slideT', 'slideCd', 'dashT', 'dash', 'dashRech', 'dashMax', 'airJumps', 'maxAirJumps', 'stepDist', 'airTime', 'speed', 'h', 'wantH', 'eye', 'yaw', 'pitch', 'r', 'landed', 'cov', 'covX', 'covZ', 'covLow', 'covOut', 'covD', 'covS', 'covT', 'duckT'];
 const ME = ['hp', 'maxHp', 'alive', 'down', 'downT', 'reviveP', 'respawnT', 'heat', 'invuln', 'shards', 'kills', 'wallT', 'slamming', 'hurtT', 'armor', 'medCd', 'useP', 'rd'];
-const ARS = ['cur', 'fireT', 'reloadT', 'reloading', 'pumpT', 'spin', 'heat', 'vent', 'charge', 'switchT', 'kickT', 'beamT', 'discOut', 'buffered', 'ads'];
+const ARS = ['cur', 'fireT', 'reloadT', 'reloading', 'pumpT', 'spin', 'heat', 'vent', 'charge', 'switchT', 'kickT', 'beamT', 'discOut', 'buffered', 'ads', 'br'];
 const q5 = (x) => (typeof x === 'number' ? (x === Infinity ? 'inf' : Math.round(x * 1e5) / 1e5) : x ?? null);
 export function encMe(sim, P) {
   const b = P.body, A = P.arsenal, o = { p: b.p.map(q5), v: b.v.map(q5), rec: P.rec.map(q5), held: Object.keys(b.held).filter((k) => b.held[k]).join(), mt: b.mantle ? { a: b.mantle.a.map(q5), b: b.mantle.b.map(q5), t: q5(b.mantle.t) } : null, own: A.owned.join(), ups: [...P.ups].join(), z: P.zip ? [sim.mission.zips.indexOf(P.zip.m), q5(P.zip.s)] : null };
@@ -34,7 +34,7 @@ export function encMe(sim, P) {
   for (const k of ME) o[k] = q5(P[k]);
   for (const k of ARS) o['a_' + k] = q5(A[k]);
   if (P.bag) o.bag = { ...P.bag }; if (P.store) o.store = { ...P.store };
-  for (const w of A.owned) o['w_' + w] = [q5(A.st[w].mag), q5(A.st[w].reserve), A.st[w].semi ? 1 : 0];
+  for (const w of A.owned) o['w_' + w] = [q5(A.st[w].mag), q5(A.st[w].reserve), +A.st[w].semi || 0];
   if (P.gear) o.gear = JSON.stringify(P.gear); if (P.loot) o.loot = [...P.loot]; if (P.kept) o.kept = P.kept.length;
   for (const k in P.pw) o['p_' + k] = [P.pw[k].owned ? 1 : 0, q2(P.pw[k].cd)];
   return o;
@@ -47,7 +47,7 @@ export function decMe(sim, P, o) {
   for (const k of BODY) if (o['b_' + k] !== null) b[k] = un(o['b_' + k]);
   for (const k of ME) if (o[k] !== null) P[k] = un(o[k]);
   for (const k of ARS) if (o['a_' + k] !== null) A[k] = un(o['a_' + k]);
-  A.owned = o.own.split(','); for (const w of A.owned) { const s = o['w_' + w]; A.st[w].mag = un(s[0]); A.st[w].reserve = un(s[1]); A.st[w].semi = !!s[2]; }
+  A.owned = o.own.split(','); for (const w of A.owned) { const s = o['w_' + w]; A.st[w].mag = un(s[0]); A.st[w].reserve = un(s[1]); A.st[w].semi = s[2] || 0; }
   if (o.gear && P.gearKey !== o.gear) { P.gearKey = o.gear; applyGear(sim, P, JSON.parse(o.gear)); } if (o.loot) P.loot = o.loot; P.keptN = o.kept || 0; b.ads = A.ads || 0;
   if (o.bag) P.bag = { ...o.bag }; if (o.store) P.store = { ...o.store };
   P.ups = new Set(o.ups.split(',').filter(Boolean));
@@ -90,8 +90,9 @@ export function encWorld(sim, base) {
   if (sim.cx) T.cx = [sim.cx.k, sim.cx.falls, sim.cx.over];
   const V = sim.scav;
   if (V) {
-    T.sc = { ph: V.phase, t: Math.round(Math.max(0, V.t) * 10) / 10, r: V.result, call: V.calling ? 1 : 0, out: q2(V.out), cs: {}, tk: V.task.done ? 1 : 0, ts: V.task.spots.map((s) => [...v2(s.p), s.done ? 1 : 0]), sec: V.secrets.map((s) => (s.open ? 1 : 0)), bg: {} };
+    T.sc = { ph: V.phase, t: Math.round(Math.max(0, V.t) * 10) / 10, r: V.result, call: V.calling ? 1 : 0, out: q2(V.out), cs: {}, tk: V.task.done ? 1 : 0, ts: V.task.spots.map((s) => [...v2(s.p), s.done ? 1 : 0, ...(V.raid ? [q2(s.k || 0), s.on || 0] : [])]), sec: V.secrets.map((s) => (s.open ? 1 : 0)), bg: {} };
     T.sc.tl = [V.tale.q ? V.tale.q.st : 0, V.tale.q ? Math.ceil(V.tale.q.t) : 0, V.tale.q?.e ?? null, V.tale.q?.on ? 1 : 0, ...V.tale.notes.map((n) => (n.got ? 1 : 0))];
+    if (V.turned) T.sc.wx = 1; if (V.raid) T.sc.rd = [V.raid.cap ?? null, V.raid.falls]; if (V.guest) T.sc.gu = V.guest.enc();
     for (const c of V.cs) if (c.state !== (c.kind === 'drop' ? 3 : 0)) T.sc.cs[c.i] = c.state;
     for (const b of V.bags) T.sc.bg[b.id] = { p: v2(b.p), w: b.who };
   }

@@ -1,6 +1,6 @@
 // Enemies ("clones"): physics body + per-type AI. The squad director assigns roles each second.
 import { GUARDS, bark } from './guards.js';
-import { idleGoal, loseTrail, noticeAtNight } from './scavenge.js';
+import { sense, idleGoal, loseTrail, noticeAtNight } from './scavenge.js';
 import { damagePlayer, alertEnemy, nearestPlayer, damageEnemy, dist2, dist2xz } from './combat.js';
 
 let EID = 1;
@@ -137,14 +137,14 @@ function think(sim, e, dt) {
         if (dl < range && (facing > 0.2 || dl < 7) && sim.world.los(e.body.p[0], e.body.p[1] + 1.6, e.body.p[2], P.body.p[0], P.body.p[1] + 1.5, P.body.p[2])) alertEnemy(sim, e, P.id);
       }
       // idle wander
-      if (sim.scav) idleGoal(sim, e); else if (!e.goal || dist2xz(e.goal, e.body.p) < 1) e.goal = sim.nav?.randomNear(e.home, 5, sim.rng) || e.home;
+      if (sim.scav) { sense(sim, e); idleGoal(sim, e); } else if (!e.goal || dist2xz(e.goal, e.body.p) < 1) e.goal = sim.nav?.randomNear(e.home, 5, sim.rng) || e.home;
     }
     if (def.human) { e.body.h = 1.8 * e.scale; e.gph = null; e.cov = null; }
     steerTo(sim, e, e.goal, sim.scav && (e.lookT > 0 || e.search > 0) ? 0.6 : 0.35);
     return;
   }
   if (e.alertT < 0) { e.want = [0, 0]; return; } // reaction delay
-  let T = e.tgtS && sim.night ? sim.night.structTarget(e) : sim.player(e.target);
+  let T = e.tgtS && sim.night ? sim.night.structTarget(e) : e.tgtG && sim.scav?.guest?.state === 1 ? sim.scav.guest : sim.player(e.target);
   if (!T || !T.alive || T.down) {
     T = nearestPlayer(sim, e.body.p); e.target = T?.id;
     if (!T) { // nobody to hunt (all players dead/respawning): keep pacing, never stand still

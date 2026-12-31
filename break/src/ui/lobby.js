@@ -1,5 +1,6 @@
 // The lobby: the hall of Cinema Al-Nasr before the show. Four pages over one live stage:
 // the programme (every way to play), the friends (who goes in, and in what), the arms (what they carry), the record.
+import { featTier } from '../core/feats.js';
 import * as SAVE from './save.js';
 import { ENDINGS, NIGHTS } from './save.js';
 import { WEAR, defOf, nameOf, rarOf, worn } from '../core/gear.js';
@@ -93,6 +94,7 @@ export class Lobby {
     const D = this.D, K = this.q('.ranks'), E = this.q('.life'); K.textContent = E.textContent = ''; this.stage?.project(R.name, `الرتبة ${R.i + 1}`, '#ffc65a');
     const ol = mk('ol'); D.ranks.ranks.forEach((r, i) => { const li = mk('li', i < R.i ? 'done' : i === R.i ? 'on' : ''), f = D.ranks.fits.find((x) => x.need.rank === i); li.append(mk('b', '', r.name), mk('span', '', f ? `يفتح زيّ «${f.name}»` : ''), mk('i', '', r.xp)); ol.append(li); }); K.append(mk('h4', '', 'سلّم الرتب، بالخبرة'), ol);
     E.append(mk('h4', '', 'القواعد التي كسرتها')); const ul = mk('ul', 'rules'); for (const id of SAVE.ORDER) { const d = SAVE.DISTRICTS[id], x = s.done[id], li = mk('li', x ? 'done' : ''); li.style.setProperty('--c', TINT[id]); li.append(mk('q', '', d.rule), mk('b', '', d.name), mk('span', '', x ? `أفضل وقت ${Math.floor(x.time / 60)}:${String(x.time % 60).padStart(2, '0')}` : s.open.includes(id) ? 'مفتوح' : 'مغلق')); ul.append(li); } E.append(ul);
+    { const F = D.ranks.feats, on = F.reduce((a, f) => a + featTier(D, L, f.id), 0); E.append(mk('h4', '', `التحديات: ${on} من ${F.length * 3}`)); const ul = mk('ul', 'feats'); for (const f of F) { const v = L.f?.[f.id] || 0, t = featTier(D, L, f.id), n = f.n[Math.min(t, 2)], w = D.ranks.fits.find((x) => x.need.feat === f.id), li = mk('li', t === 3 ? 'done' : ''), bar = mk('i'), u = mk('u'); u.style.width = Math.min(100, v / n * 100) + '%'; bar.append(u); li.title = w ? `آخره يفتح زيّ «${w.name}»` : ''; li.append(mk('b', '', `${f.name} ${'◆'.repeat(t)}`), mk('span', '', `${Math.min(v, n)} / ${n}`), mk('small', '', f.d.replace('{n}', n) + (t < 3 ? ` (+${f.pay[t]} شظية)` : '') + (w ? `، ${t === 3 ? 'فُتح' : 'وآخره'} زيّ «${w.name}»` : '')), bar); ul.append(li); } E.append(ul); }
     E.append(mk('h4', '', `النهايات: ${s.endings.length} من ${Object.keys(ENDINGS).length}`)); const en = mk('ul', 'ends'); for (const [k, x] of Object.entries(ENDINGS)) { const g = s.endings.includes(k), li = mk('li', g ? 'done' : ''); li.append(mk('b', '', g ? x.t : 'لم تصل إليها بعد'), mk('span', '', g ? x.d : '')); en.append(li); } E.append(en);
     const dl = mk('dl'); for (const [a, b] of [['أطول صمود', `النهار ${L.best}`], ['الناجون في المقر', L.people], ['مذكرات المدينة', `${L.notes.length} من ${D.quests.notes.length}`], ['القواعد المطوّرة', s.ups.length]]) { const d = mk('div'); d.append(mk('dt', '', a), mk('dd', '', b)); dl.append(d); } E.append(dl);
   }

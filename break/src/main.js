@@ -45,7 +45,7 @@ import { GearUI } from './ui/gearui.js';
 import { DealUI } from './ui/dealui.js';
 import { contractKit, contracts } from './core/endless.js';
 import { gainLines, LoopUI } from './ui/loopui.js';
-import { equip, kitFor, placeOf, placeOpen, powersFor } from './core/daynight.js';
+import { easedToday, equip, isFreed, kitFor, matesKit, placeOf, placeOpen, powersFor } from './core/daynight.js';
 import { questState, tonight } from './core/story.js';
 import { closeTally } from './core/jobs.js';
 
@@ -63,7 +63,7 @@ class Game {
     // online co-op: the sim is a copy filled by the server; it is drawn here but never stepped here
     this.net = o.net || null;
     this.sim = this.net ? this.net.makeReplica().sim : new Sim(data, { seed: o.seed ?? (Math.random() * 1e6 | 0), difficulty: o.diff || (o.attract ? 'normal' : kept('diff', 'normal')), level: o.level || 'arena', god: qs.has('god'), unlockAll: qs.has('all'), space: o.space || qs.get('space') || undefined,
-      ups: o.attract || o.bot ? (o.ups || []) : sv.ups, night: o.night, stage: o.stage ?? Math.max(1, SAVE.stage(sv)), day: o.day, place: o.place, scrap: o.scrap, doorBonus: o.doorBonus, extraTime: o.extraTime, hq: o.hq, quest: o.quest, contract: o.contract });
+      ups: o.attract || o.bot ? (o.ups || []) : sv.ups, night: o.night, stage: o.stage ?? Math.max(1, SAVE.stage(sv)), day: o.day, place: o.place, scrap: o.scrap, doorBonus: o.doorBonus, extraTime: o.extraTime, hq: o.hq, quest: o.quest, contract: o.contract, freed: o.freed, eased: o.eased });
     this.pid = this.net ? this.net.pid : this.sim.addPlayer('p1', o.char || 'layla');
     if (o.kit && !this.net) equip(this.sim, this.sim.player(this.pid), o.kit, powersFor(sv.done));
     this.bots = [];
@@ -71,6 +71,8 @@ class Game {
     if ((o.attract || o.bot) && !o.show) this.bots.push(new Bot(this.sim, this.pid, { skill: 0.75 }));
     const others = ['layla', 'salim', 'nour', 'yassin'].filter((c) => c !== (o.char || 'layla'));
     for (let i = 1; i < (o.players || 1); i++) { const id = this.sim.addPlayer('bot' + i, others[(i - 1) % 3]); if (o.contract?.boss) equip(this.sim, this.sim.player(id), o.kit, powersFor(sv.done)); this.bots.push(new Bot(this.sim, id, { skill: 0.7 })); }
+    // the survival loop alone: friends come along, stay close, help up, and leave the choices to the player
+    if (!this.net && o.mates) { for (let i = 0; i < o.mates; i++) { const id = this.sim.addPlayer('bot' + (i + 1), others[i]), M = this.sim.player(id), f = fitClean(data, { loop: SAVE.loop(data), done: sv.done, endings: sv.endings }, (sv.fits?.[others[i]] || 'own') + '~' + (sv.dyes?.[others[i]] || []).join('.')) || 'own' + dyeOf(data, sv.dyes?.[others[i]]); M.mate = true; if (f !== 'own') M.fit = f; equip(this.sim, M, matesKit(o.day || 1), powersFor(sv.done)); this.bots.push(new Bot(this.sim, id, { skill: 0.7, lead: this.pid })); } this.sim.setMods(); }
     this.world = new WorldView(gfx, this.sim);
     this.actors = new Actors(gfx, this.sim);
     this.fx = new FX(gfx, this.sim, this.actors); this.air = new AirFX(gfx, this.sim, this.world);
@@ -162,14 +164,17 @@ class Game {
     this.world.update(dt, this.t, this.gfx.cam); planarTrack(this.sim.player(this.pid)?.body, this.mview?.water, dt); this.mview?.update(dt, this.t, this.gfx.cam); this.sview?.update(dt, this.t, this.gfx.cam);
     this.input.aim = this.view.aimK || 1; if (this.hud) this.hud.scoped = this.view.hideGun;
     if (!this.local) this.base?.update(dt, this.hud, this.lastInp); this.nview?.update(dt, this.hud); this.scview?.update(dt, this.hud);
-    if (this.allies) this.allies.update(dt, this.sim.players.filter((q) => q.id !== this.pid && q.alive).map((q) => person(this.sim, q, alpha)));
+    if (!this.gpre && this.sim.scav?.task.id === 'save') { this.gpre = true; loadWho(['surv' + this.sim.scav.day % 6]); } // so the rescued person is there the moment they are freed
+    if (this.sim.scav?.guest && !this.allies) this.allies = new People(this.gfx);
+    if (this.sim.scav?.turned) this.turnWeather(); // (here too, for somebody who joined after it turned)
+    if (this.allies) this.allies.update(dt, this.sim.players.filter((q) => q.id !== this.pid && q.alive).map((q) => person(this.sim, q, alpha)).concat(this.rescued(dt)));
     this.guards.update(dt, alpha, this.gfx.cam.position);
     if (this.net && G.coop) { G.coop.team(this, dt); if (this.hud && ((!this.nview && !this.scview) || G.coop.prompt)) this.hud.extPrompt = G.coop.prompt || ''; }
     this.hud?.update(dt, this.gfx.cam); this.tutor?.update(dt);
     // under a roof: no rain drops, muffled rain
     if (this.world.rain && (this.roofT = (this.roofT || 0) - dt) <= 0) {
       this.roofT = 0.25; const c = this.gfx.cam.position, inside = !!this.show?.dry || !!this.acted?.C || !this.sim.world.los(c.x, c.y, c.z, c.x, c.y + 40, c.z);
-      if (inside !== this.inside) { this.inside = inside; this.world.rain.visible = !inside && !this.sil; this.audio.rain?.(true, inside ? 0.12 : 0.32); }
+      if (inside !== this.inside) { this.inside = inside; this.world.rain.visible = !inside && !this.sil && !this.world.dry; if (!this.world.dry) this.audio.rain?.(true, inside ? 0.12 : 0.32); }
     }
     const F = this.sim.mission?.fw; if (this.fwLoop && F?.p) { const d = Math.hypot(F.p[0] - P.body.p[0], F.p[2] - P.body.p[2]); this.fwLoop.g.gain.setTargetAtTime(Math.max(0, 1 - d / 40) * 0.9, this.audio.ctx.currentTime, 0.2); }
     // post: hurt, low hp desaturation, power tint
@@ -188,6 +193,11 @@ class Game {
       if (burning && !this.fireLoop) this.fireLoop = this.audio.loop('fire_loop', 0);
       if (this.fireLoop) this.fireLoop.g.gain.setTargetAtTime(Math.min(0.5, burning * 0.12), this.audio.ctx.currentTime, 0.3);
     }
+  }
+  // the person being walked home (core/guest.js), drawn from their own eased position
+  rescued(dt) {
+    const g = this.sim.scav?.guest; if (!g || g.state > 2) return []; const p = g.body.p, q = this.gp && Math.hypot(this.gp[0] - p[0], this.gp[2] - p[2]) < 3 ? this.gp : (this.gp = [...p]), k = Math.min(1, dt * 14); for (let i = 0; i < 3; i++) q[i] += (p[i] - q[i]) * k;
+    return [{ id: 'guest', who: 'surv' + this.sim.scav.day % 6, p: q, yaw: g.body.yaw, v: g.body.v, pose: g.state === 2 ? 'down' : null, crouch: g.hp < 50 ? 0.3 : 0 }];
   }
   projectiles() {
     // pylon threads: a stream of light from the pylon's eye to each clone it protects
@@ -233,6 +243,8 @@ class Game {
   }
   // a story scene outside a district (the first morning at the headquarters)
   playActed(id, end) { const A = this.acted ||= new Acted(this.gfx, this.world, this.fx, this.audio, this.D, this.o.char); if (!A.has(id)) { end?.(); return false; } this.local = { id, t: 0, dur: A.len(id), end }; this.hud?.cineOn(true, null); return true; }
+  // the weather turns in the middle of a night: the rain starts or stops, the fog comes in or lifts
+  turnWeather() { const W = this.sim.scav?.plan.turn; if (!W || this.wxDone) return; this.wxDone = true; const w = this.world, wet = W.rain; w.turn(W); this.inside = undefined; this.audio.rain?.(wet, 0.32); if (wet) this.audio.play('thunder', null, { vol: 0.6 }); }
   skipCine() { if (this.local) { if (this.local.t > 0.6) this.local.t = this.local.dur; return; } const C = this.sim.mission?.cine; if (!C || C.t <= 0.6) return; if (!this.net) C.skip = true; else if (this.t - (this.skipT || -9) > 1) { this.skipT = this.t; this.net.send({ t: 'skip' }); } }
   // sim events -> sound, effects, camera, HUD
   react(ev) {
@@ -384,7 +396,11 @@ class Game {
       case 'mantle': if (me) A.play('mantle', null, { vol: 0.5 }); break;
       case 'pdmg': if (me) { this.hurt = Math.min(1, this.hurt + ev.dmg / 30); A.play('hurt', null, { vol: Math.min(0.8, 0.3 + ev.dmg / 30), max: 2 }); } break;
       case 'pdeath': if (me) A.play('pdeath', null, { vol: 0.9 }); break;
-      case 'heal': if (me) A.play('revive', null, { vol: 0.4, rate: 1.3 }); break;
+      case 'heal': if (me || ev.to === this.pid) A.play('revive', null, { vol: 0.4, rate: 1.3 }); if (ev.to) { const n = (id) => (id === this.pid ? 'أنت' : id === 'guest' ? 'الناجي' : this.sim.player(id)?.char?.name || ''); if (me) this.hud?.feed(`ضمّدتَ ${n(ev.to)}`); else if (ev.to === this.pid) this.hud?.feed(`${n(ev.who)}: اثبت، انتهيت`); } break;
+      case 'guesthurt': if (this.t - (this.ghT || -9) > 0.6) { this.ghT = this.t; A.play('hurt', ev.p, { vol: 0.6, rate: 1.15, ref: 6 }); } break;
+      case 'guestup': A.play('revive', ev.p, { vol: 0.7 }); break;
+      case 'weather': this.turnWeather(); break;
+      case 'captain': A.play('boss_roar', null, { vol: 0.6, rate: 1.2 }); break;
       case 'plate': if (me) A.play('mantle', null, { vol: 0.5, rate: 1.4 }); break;
       case 'platebreak': if (me) A.play('glass', null, { vol: 0.5, rate: 0.7 }); break;
       case 'revive': A.play('revive', null, { vol: 0.6 }); break;
@@ -393,7 +409,7 @@ class Game {
       case 'beam': { let a = me && !this.o.bot && !this.o.attract ? this.view.muzzleW.toArray() : [ev.p[0], ev.p[1] - 0.15, ev.p[2]]; for (const c of ev.chain || []) { const b = Array.isArray(c) ? c : c.p; if (!b) continue; let q = a; for (let i = 1; i <= 4; i++) { const k = i / 4, j = i < 4 ? 0.12 : 0, z = [0, 1, 2].map((n) => a[n] + (b[n] - a[n]) * k + (Math.random() - 0.5) * 2 * j); F.tracer(q, z, [0.6, 0.85, 1], 0.012, 0.06); q = z; } a = b; } A.play('wpn_arc', me ? null : ev.p, { vol: 0.5, max: 2 }); F.flashLight(ev.p, 0x88c8ff, 8, 7, 0.06); break; }
       case 'charge': A.play('wpn_charge', me ? null : ev.p, { vol: 0.5, rev: 0 }); break;
       case 'rounds': if (me) A.play('mode_click', null, { vol: 0.6, rev: 0 }); break;
-      case 'mode': if (me) { A.play('mode_click', null, { vol: 0.6, rev: 0 }); this.hud?.feed(ev.semi ? 'طلقة واحدة' : 'رشّ متواصل'); } break;
+      case 'mode': if (me) { A.play('mode_click', null, { vol: 0.6, rev: 0 }); this.hud?.feed(['رشّ متواصل', 'طلقة واحدة', 'ثلاث طلقات'][ev.semi | 0]); } break;
       case 'swing': A.play('swing', me ? null : ev.p, { vol: 0.7 }); if (ev.hit || ev.wall) { A.play('swing_hit', me ? null : ev.p, { vol: ev.hit ? 0.9 : 0.6, rate: ev.w === 'maul' ? 0.75 : 1.1 }); } break;
       case 'empty': if (me) A.play('dry', null, { vol: 0.5 }); break;
       case 'switch': if (me) A.play('ui_click', null, { vol: 0.4 }); break;
@@ -441,7 +457,7 @@ async function boot() {
   progress(1);
   document.getElementById('boot').classList.add('gone');
   // the name, rule and mood on the loading card of a place
-  const card = (o) => { const d = SAVE.DISTRICTS[o.level]; if (d) return { over: d.n, name: d.name, rule: `«${d.rule}»` }; if (o.level === 'scav') { const p = placeOf(data, o.place); return { over: `الليلة ${o.day}`, name: p.name, rule: 'ابحث، ثم عُد قبل الفجر.' }; } if (o.level === 'day') return { over: `النهار ${o.day}`, name: 'سينما النصر', rule: 'لا تدع الباب يسقط.' }; if (o.level === 'night') return { over: `الليلة ${o.night}`, name: SAVE.NIGHTS[o.night].name, rule: 'احموا الباب.' }; if (o.level === 'base') return { over: 'المقر', name: 'سينما النصر', rule: 'لا أحد يُترك.' }; return { name: 'ساحة التدريب', rule: 'جرّب كل شيء.' }; };
+  const card = (o) => { const d = SAVE.DISTRICTS[o.level]; if (d) return { over: d.n, name: d.name, rule: `«${d.rule}»` }; if (o.level === 'scav') { const p = placeOf(data, o.place); return { over: `الليلة ${o.day}`, name: p.name, rule: 'ابحث، ثم عُد قبل الفجر.' }; } if (o.level === 'raid') return { over: `هجوم النهار ${o.day}`, name: placeOf(data, o.place).name, rule: 'خذ النقاط الثلاث، ثم أسقط القائد.' }; if (o.level === 'day') return { over: `النهار ${o.day}`, name: 'سينما النصر', rule: 'لا تدع الباب يسقط.' }; if (o.level === 'night') return { over: `الليلة ${o.night}`, name: SAVE.NIGHTS[o.night].name, rule: 'احموا الباب.' }; if (o.level === 'base') return { over: 'المقر', name: 'سينما النصر', rule: 'لا أحد يُترك.' }; return { name: 'ساحة التدريب', rule: 'جرّب كل شيء.' }; };
   // heavy steps happen behind the loading card: build the place, prepare its shaders, then show it
   const open = async (o, c) => { menu.hideAll(); document.body.classList.add('inmenu'); if (game) game.paused = true; if (c) await screens.loading(c); await G.people; note(gfx.qName); G.restartDrawn?.(); start(o); game.paused = true; if (c) { await prepare(gfx, 15000); await screens.loaded(); } game.paused = false; return game; };
   let opening = 0;
@@ -481,7 +497,7 @@ async function boot() {
   // what the pause screen says about this place
   menu.info = () => {
     if (!game) return null; const o = game.o, sim = game.sim, M = sim.mission, P = sim.player(game.pid), d = SAVE.DISTRICTS[o.level], mm = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-    const c = card(o) || {}, x = { place: d ? [`${d.n}: ${d.name}`, M?.space?.name].filter(Boolean).join('، ') : [c.over, c.name].filter(Boolean).join(': ') || 'ساحة التدريب', rule: d ? d.rule : (c.rule || 'جرّب واكسر').replace(/[«».]/g, ''), col: { d1: '#ff5a2e', d2: '#d9a441', d3: '#7fb6d8', d4: '#8fe0e8', d5: '#b48cff', base: '#7fe07a', scav: '#6f9be8', day: '#ffb95a', night: '#6f9be8' }[o.level], goal: M?.goal?.text || (o.level === 'scav' ? 'املأ حقيبتك، ثم عُد إلى باب السينما قبل الفجر.' : ''), hall: !game.net, stats: [] };
+    const c = card(o) || {}, x = { place: d ? [`${d.n}: ${d.name}`, M?.space?.name].filter(Boolean).join('، ') : [c.over, c.name].filter(Boolean).join(': ') || 'ساحة التدريب', rule: d ? d.rule : (c.rule || 'جرّب واكسر').replace(/[«».]/g, ''), col: { d1: '#ff5a2e', d2: '#d9a441', d3: '#7fb6d8', d4: '#8fe0e8', d5: '#b48cff', base: '#7fe07a', scav: '#6f9be8', day: '#ffb95a', raid: '#ff8a4a', night: '#6f9be8' }[o.level], goal: M?.goal?.text || (o.level === 'scav' ? 'املأ حقيبتك، ثم عُد إلى باب السينما قبل الفجر.' : o.level === 'raid' ? 'قف عند كل نقطة حتى تصير لكم، ثم أسقط القائد.' : ''), hall: !game.net, stats: [] };
     if (o.level !== 'base') { x.stats.push(['الوقت', mm(sim.time ?? sim.t ?? 0)], ['نسخ مكسورة', P?.kills || 0], ['سقطات', sim.stats.deaths]); if (P?.shards != null) x.stats.push(['شظايا معك', Math.round(P.shards)]); }
     if (!game.net && o.level !== 'base') { x.retry = d ? 'أعد هذا المكان من بدايته' : 'أعد المحاولة من البداية'; x.risk = d ? 'ما كسرته في هذا الحيّ بعد آخر نهاية لن يُحفظ.' : o.level === 'scav' ? 'ما في الحقيبة الآن سيضيع.' : 'هذه المحاولة لن تُحسب.'; }
     return x;
@@ -507,11 +523,11 @@ async function boot() {
     const loopEnd = (phase, r) => {
       if (game.o.contract) { dealEnd(phase, r); return; }
       game.paused = true; game.ended = true; menu.hideAll(); document.body.classList.remove('inmenu'); input.unlock?.(); document.exitPointerLock?.();
-      const P = game.sim.player(game.pid), day = game.sim.opts.day, sh = phase === 'night' ? P.shards : r.won ? r.shards : Math.round(r.shards / 2), bank = SAVE.bankShards(sh);
-      SAVE.setLost(!r.won); const q = SAVE.settleLoop(data, game.o.kit || kitFor(data, SAVE.loop(data)), { phase, won: r.won, bag: P.bag, store: P.store, found: game.sim.scav?.haul(P, r.won), people: r.people, tally: closeTally(game.sim, game.pid), story: game.sim.scav?.tale.result() }); if (q.pay) bank.bank = SAVE.bankShards(q.pay).bank; menu.refresh();
+      const P = game.sim.player(game.pid), day = game.sim.opts.day, raid = phase === 'raid', sh = phase !== 'day' ? (r.won || !raid ? P.shards : Math.round(P.shards / 2)) : r.won ? r.shards : Math.round(r.shards / 2), bank = SAVE.bankShards(sh);
+      SAVE.setLost(!r.won); const q = SAVE.settleLoop(data, game.o.kit || kitFor(data, SAVE.loop(data)), { phase, won: r.won, place: r.raid, bag: P.bag, store: P.store, found: game.sim.scav?.haul(P, r.won), people: r.people, tally: closeTally(game.sim, game.pid), story: game.sim.scav?.tale.result() }); if (q.pay) bank.bank = SAVE.bankShards(q.pay).bank; menu.refresh();
       const close = () => { game.hud.e.end.className = 'end'; }, L = gainLines(data, q.gain), n = q.loop;
-      const head = phase === 'night' ? `<small>الليلة ${day}</small><b>${r.won ? 'عدتم قبل الفجر' : 'أُغلق الباب'}</b>` : `<small>النهار ${day}</small><b>${r.won ? 'صمدت السينما' : 'سقط الباب'}</b>`;
-      const why = phase === 'night' ? (r.won ? '' : 'ضاع ما في الحقيبة، وبقي ما وضعته في المخزن. ') : r.won ? `الباب صمد بـ ${Math.round(r.door * 100)}% من قوّته. ` : 'ليلة أخرى تجمع فيها ما ينقصك، ثم يعود النهار نفسه. ';
+      const head = raid ? `<small>هجوم النهار ${day}</small><b>${r.won ? 'حُرّر المكان' : 'انسحبتم'}</b>` : phase === 'night' ? `<small>الليلة ${day}</small><b>${r.won ? 'عدتم قبل الفجر' : 'أُغلق الباب'}</b>` : `<small>النهار ${day}</small><b>${r.won ? 'صمدت السينما' : 'سقط الباب'}</b>`;
+      const why = raid ? (r.won ? 'المكان لنا الآن. موجات اليوم أخفّ، والليالي هناك أهدأ. ' : r.why === 'falls' ? 'سقطتَ خمس مرات، فانسحب الفريق. ' : 'انتهى الوقت، ووصل مدد النظام. ') : phase === 'night' ? (r.won ? '' : 'ضاع ما في الحقيبة، وبقي ما وضعته في المخزن. ') : r.won ? `الباب صمد بـ ${Math.round(r.door * 100)}% من قوّته. ` : 'ليلة أخرى تجمع فيها ما ينقصك، ثم يعود النهار نفسه. ';
       audio.play(r.won ? 'sting_win' : 'sting_lose', null, { vol: 0.8 });
       game.hud?.endScreen({ won: r.won, time: r.time, kills: game.stats?.kills || 0, deaths: game.stats?.deaths || 0, combos: game.stats?.combos || 0, head, nx: `${why}${L.length ? 'المخزن: ' + L.join(' · ') + '. ' : ''}رصيد الشظايا: <b>${bank.bank}</b>` },
         { next: () => { close(); game.ended = false; G.loop.show(); }, nextLabel: n.phase === 'day' ? `النهار ${n.day}: الدفاع` : `الليلة ${n.day}: البحث`, base: SAVE.stage() >= 1 ? () => { close(); G.toBase(); } : null, again: () => { close(); G.loop.show(); }, againLabel: 'المخزن', menu: () => { close(); menu.onQuit(); } });
@@ -526,7 +542,7 @@ async function boot() {
         { again: () => { close(); game.ended = false; G.showDeals(); }, againLabel: 'العقود', menu: () => { close(); menu.onQuit(); } });
     };
     game.onDealDone = (r) => dealEnd('boss', r);
-    game.onScavDone = (r) => loopEnd('night', r);
+    game.onScavDone = (r) => loopEnd(r.raid ? 'raid' : 'night', r);
     game.onNightDone = (r) => {
       if (r.day) { loopEnd('day', r); return; }
       game.paused = true; game.ended = true; menu.hideAll(); document.body.classList.remove('inmenu'); input.unlock?.(); document.exitPointerLock?.();
@@ -551,7 +567,7 @@ async function boot() {
     const c = cityNow(); if (m.id === 'gate') { const d = SAVE.DISTRICTS[m.d], pre = SAVE.DISTRICTS[SAVE.ORDER[SAVE.ORDER.indexOf(m.d) - 1]]; return c.open.includes(m.d) ? `بوابة ${d.name}: «${d.rule}»${c.done.includes(m.d) ? ' (كُسرت)' : ''}` : `البوابة مغلقة. اكسر قاعدة ${pre?.name || ''} أولًا`; }
     const p = placeOf(data, m.d); return c.places.includes(m.d) ? `الليلة ${c.day}: ابحث في ${p.name}` : !c.night ? `${p.name}: البحث في الليل. الآن نهار ${c.day}، والدفاع أولًا` : `${p.name}: يُفتح من الليلة ${p.day}`;
   };
-  const baseOpts = () => ({ level: 'base', hq: { ...SAVE.loop(data).hq, done: SAVE.stage(), goods: { ...SAVE.loop(data).stash }, ends: [...SAVE.load().endings], city: cityNow() }, people: SAVE.loop(data).people, day0: SAVE.loop(data).day, lost: SAVE.load().lost, char: SAVE.load().char || 'layla', baseActions: {
+  const baseOpts = () => ({ level: 'base', hq: { ...SAVE.loop(data).hq, ch: { ...SAVE.loop(data).ch }, done: SAVE.stage(), goods: { ...SAVE.loop(data).stash }, ends: [...SAVE.load().endings], city: cityNow() }, people: SAVE.loop(data).people, day0: SAVE.loop(data).day, lost: SAVE.load().lost, char: SAVE.load().char || 'layla', baseActions: {
     gate: (m) => { if (cityNow().open.includes(m.d)) menu.onPlay({ level: m.d }); }, place: (m) => { if (cityNow().places.includes(m.d)) { pauseFor(); G.loop.place = m.d; G.loop.show(); } },
     screen: () => { pauseFor(); menu.inBase = true; menu.refresh(); menu.title(); },
     bench: () => { pauseFor(); tree.show(); },
@@ -560,11 +576,11 @@ async function boot() {
     door: () => { const n = SAVE.pendingNight(); if (n) menu.onPlay({ level: 'night', night: n, stage: n }); },
   }, baseLabel: (m) => { if (m.id === 'gate' || m.id === 'place') return wayLabel(m); if (m.id !== 'door') return m.label; const n = SAVE.pendingNight(); return n ? `الباب: الليلة ${n} — «${SAVE.NIGHTS[n].name}» تبدأ` : null; } });
   // a station's screen inside the base; when a station was built the hall is rebuilt around the player
-  const openGear = (tab) => { pauseFor(); const was = JSON.stringify(SAVE.loop(data).hq); gearUI.show(mySave, async () => { gearUI.hide(); if (JSON.stringify(SAVE.loop(data).hq) === was) { resume(); return; } const b = game.sim.player(game.pid).body, p = [...b.p], yaw = input.yaw; await G.toBase(true); const n = game.sim.player(game.pid).body; n.p = p; n.yaw = input.yaw = yaw; }, tab); };
+  const openGear = (tab) => { pauseFor(); const seen = () => { const l = SAVE.loop(data); return JSON.stringify([l.hq, l.ch]); }, was = seen(); gearUI.show(mySave, async () => { gearUI.hide(); if (seen() === was) { resume(); return; } const b = game.sim.player(game.pid).body, p = [...b.p], yaw = input.yaw; await G.toBase(true); const n = game.sim.player(game.pid).body; n.p = p; n.yaw = input.yaw = yaw; }, tab); };
   const wants = (who) => { const l = SAVE.loop(data); return data.quests.quests.find((q) => q.who === who && ['new', 'back'].includes(questState(data, l, q))); };
   G.toBase = (quick) => menu.onPlay({ ...baseOpts(), wants, onQuest: () => openGear('tale'), quick });
   // the survival loop: the store screen, then the night or the day it leads to
-  const playLoop = (place) => { const l = SAVE.loop(data), kit = kitFor(data, l), U = data.loot.use; menu.onPlay({ level: l.phase === 'night' ? 'scav' : 'day', day: l.day, place, kit, char: SAVE.load().char || 'layla', scrap: kit.scrap * U.scrapPer + (kit.people || 0) * 10 + (kit.stock || 0), doorBonus: kit.parts * U.partDoor + (kit.door || 0), extraTime: kit.time || 0, quest: l.phase === 'night' ? tonight(data, l, placeOf(data, place).id) : null }); };
+  const playLoop = (place, raid = false) => { const l = SAVE.loop(data), night = l.phase === 'night', kit = kitFor(data, l, raid ? 'raid' : l.phase), U = data.loot.use; menu.onPlay({ level: raid ? 'raid' : night ? 'scav' : 'day', day: l.day, place, kit, mates: SAVE.mates(), freed: night && isFreed(l, placeOf(data, place).id) || undefined, eased: !night && !raid && easedToday(l) || undefined, char: SAVE.load().char || 'layla', scrap: kit.scrap * U.scrapPer + (kit.people || 0) * 10 + (kit.stock || 0), doorBonus: kit.parts * U.partDoor + (kit.door || 0), extraTime: kit.time || 0, quest: l.phase === 'night' ? tonight(data, l, placeOf(data, place).id) : null }); };
   G.loop = new LoopUI(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), onGo: playLoop, onDistrict: (id) => menu.onPlay({ level: id }), onBack: () => { if (game?.show) lobby.show(); else if (game && game.o.level === 'base' && !game.ended) resume(); else if (game.o.attract) menu.title(); else menu.onQuit(); } });
   // contracts, open once the story has an ending
   G.deals = new DealUI(document.getElementById('ui'), data, { click: () => audio.play?.('ui_click', null, { vol: 0.4 }), done: () => audio.play?.('reward', null, { vol: 0.4 }) });
@@ -600,7 +616,7 @@ async function boot() {
       const st = { time: r.time, kills: r.kills, deaths: r.deaths, combos: r.combos, level: r.level, ending: r.ending };
       if (r.night) st.head = `<small>الليلة ${r.night}: ${SAVE.NIGHTS[r.night].name}</small><b>${r.won ? 'صمدت السينما' : 'سقط الباب'}</b>`;
       if (r.deal) { st.won = r.won; st.head = `<small>${r.deal.name}</small><b>${r.won ? 'تمّ العقد' : 'لم يتمّ العقد'}</b>`; st.nx = `${gainLines(data, r.gain || {}).join(' · ')}. جمعتَ <b>${r.got}</b> شظية. يُحفظ على الخادم.`; }
-      else if (r.day) { st.head = `<small>${r.level === 'scav' ? 'الليلة' : 'النهار'} ${r.day}</small><b>${r.level === 'scav' ? (r.won ? 'عدتم قبل الفجر' : 'أُغلق الباب') : r.won ? 'صمدت السينما' : 'سقط الباب'}</b>`; const L = gainLines(data, r.gain || {}); st.nx = `${L.length ? 'مخزنك: ' + L.join(' · ') + '. ' : ''}جمعتَ <b>${r.got}</b> شظية. يُحفظ على الخادم، منفصلًا عن اللعب الفردي.`; }
+      else if (r.day) { st.head = `<small>${r.level === 'scav' ? 'الليلة' : r.level === 'raid' ? 'هجوم النهار' : 'النهار'} ${r.day}</small><b>${r.level === 'raid' ? (r.won ? 'حُرّر المكان' : 'انسحبتم') : r.level === 'scav' ? (r.won ? 'عدتم قبل الفجر' : 'أُغلق الباب') : r.won ? 'صمدت السينما' : 'سقط الباب'}</b>`; const L = gainLines(data, r.gain || {}); st.nx = `${L.length ? 'مخزنك: ' + L.join(' · ') + '. ' : ''}جمعتَ <b>${r.got}</b> شظية. يُحفظ على الخادم، منفصلًا عن اللعب الفردي.`; }
       else if (!r.ending) st.nx = `جمعتَ <b>${r.got}</b> شظية، وأنعشت رفاقك ${r.revives} مرة. تقدّم اللعب الجماعي يُحفظ على الخادم، منفصلًا عن قصتك الفردية.`;
       game.hud?.endScreen(st, { again: () => { if (coop.host) { close(); coop.c.send({ t: 'again' }); } }, againLabel: host ? 'ارجعوا إلى الغرفة' : 'ننتظر صاحب الغرفة', menu: () => { close(); menu.onQuit(); } });
     }, 2500),
@@ -629,7 +645,7 @@ async function boot() {
   input.onCam = () => { if (!game || game.o.attract) return; setTP(!TP.on); game.hud?.feed(TP.on ? 'الكاميرا: خلف الكتف' : 'الكاميرا: من عين اللاعب'); }; input.onShoulder = () => { if (TP.on) swapShoulder(); }; input.onInspect = () => { if (game?.view && !game.o.attract) game.view.showcase = 1.2; }; G.TP = TP;
   if (qs.has('play') || qs.has('bot')) { // tools: start straight into the game (bot drives the player)
     if (!qs.has('nosound')) await audio.init().catch(() => { });
-    start({ bot: qs.has('bot'), seed: +(qs.get('seed') || 3), players: +(qs.get('players') || 1), level: qs.get('level') || 'arena', night: +(qs.get('night') || 1), stage: qs.has('stage') ? +qs.get('stage') : undefined, char: qs.get('char') || undefined, ...(['scav', 'day'].includes(qs.get('level')) ? { day: +(qs.get('day') || 1), place: qs.get('place') || undefined, kit: kitFor(data, SAVE.loop(data)) } : {}) }); menu.hideAll();
+    start({ bot: qs.has('bot'), seed: +(qs.get('seed') || 3), players: +(qs.get('players') || 1), level: qs.get('level') || 'arena', night: +(qs.get('night') || 1), stage: qs.has('stage') ? +qs.get('stage') : undefined, char: qs.get('char') || undefined, ...(['scav', 'day', 'raid'].includes(qs.get('level')) ? { day: +(qs.get('day') || 1), place: qs.get('place') || undefined, mates: +(qs.get('mates') || 0), kit: kitFor(data, SAVE.loop(data)) } : {}) }); menu.hideAll();
   } else { menu.title(); if (coop.invite) menu.onCoop(); coop.resume(); }
   G.ready = true;
   let last = performance.now(), drawn = 0, told = 0, eased = 0; gfx.gov.shed = () => shed(() => { if (!eased++) game.hud?.feed?.('خُفّفت بعض المؤثرات ليبقى اللعب سلسًا.'); }); G.restartDrawn = () => { drawn = 0; };

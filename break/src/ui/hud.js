@@ -147,7 +147,7 @@ export class Hud {
     this.e.hpf.style.width = (hp * 100).toFixed(1) + '%'; this.e.hpg.style.width = (this.ghost * 100).toFixed(1) + '%';
     this.e.hpt.textContent = Math.ceil(Math.max(0, P.hp)); this.e.hpf.className = hp < 0.3 ? 'low' : '';
     // ammo
-    this.e.wname.textContent = W.name; const ml = W.kind === 'melee'; this.e.mag.textContent = ml ? '—' : A.reloading ? '…' : Math.floor(S.mag); this.e.res.textContent = ml ? '' : (S.reserve === Infinity ? '∞' : S.reserve) + (W.modes ? (S.semi ? ' · طلقة [B]' : ' · رشّ [B]') : '');
+    this.e.wname.textContent = W.name; const ml = W.kind === 'melee'; this.e.mag.textContent = ml ? '—' : A.reloading ? '…' : Math.floor(S.mag); this.e.res.textContent = ml ? '' : (S.reserve === Infinity ? '∞' : S.reserve) + (W.modes ? [' · رشّ [B]', ' · طلقة [B]', ' · ٣ طلقات [B]'][S.semi | 0] : '');
     this.e.mag.className = 'mag' + (S.mag <= Math.ceil(W.mag * 0.25) ? ' low' : '');
     const rd = P.rd && P.bag?.[P.rd] > 0 ? this.D.rounds[P.rd] : null, rt = rd ? `${rd.name} ${P.bag[P.rd]}` : ''; if (rt !== this.rdT) { this.rdT = rt; if (!this.rdEl) { this.rdEl = el('span', 'rounds'); $('.ammo', this.root).appendChild(this.rdEl); } this.rdEl.textContent = rt; if (rd) this.rdEl.style.color = rd.col; }
     // powers

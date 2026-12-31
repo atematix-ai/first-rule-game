@@ -198,7 +198,7 @@ export function buildInstCity(world, bd, blocks, B) {
   }
   g.userData.n = K.build(g, glow); return g;
 }
-const TOWN = ['base', 'scav', 'night', 'day'];
+const TOWN = ['base', 'scav', 'night', 'day', 'raid'];
 // low quality draws these level walls anew (with rooms), in place of the flat ones
 export const reskinned = (b, id) => FAST.on && TOWN.includes(id) && (b.mat === 'facade' || b.mat === 'brickwin') && !b.visualOnly && !b.grp && b.hy > 1.3 && Math.max(b.hx, b.hz) > 1.5 && !b.ramp;
 // the streets you walk: lit shops where a ground floor is bare, one new name for every old sign, and full roofs

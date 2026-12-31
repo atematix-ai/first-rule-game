@@ -8,8 +8,12 @@ export const questOf = (D, id) => D.quests.quests.find((q) => q.id === id);
 export function questState(D, loop, Q) {
   const n = loop.q?.[Q.id] || 0, k = Q.steps.length; return n === 0 ? (loop.day >= Q.day ? 'new' : 'shut') : n <= k ? 'on' : n === k + 1 ? 'back' : 'done';
 }
+// a finished story ends with a decision: loop.ch[id] = 'a' | 'b'. Its small effect lasts, and the cinema shows it
+export const choiceOf = (D, loop, id) => { const c = loop.ch?.[id]; return c ? questOf(D, id)?.choice?.[c] || null : null; };
+export const choiceFx = (D, loop, k) => { let v = 0; for (const id in loop.ch || {}) v += choiceOf(D, loop, id)?.fx?.[k] || 0; return v; };
 export function cleanStory(D, o, l) {
   o.q = {}; for (const Q of D.quests.quests) { const n = l?.q?.[Q.id]; if (Number.isInteger(n) && n > 0) o.q[Q.id] = Math.min(n, Q.steps.length + 2); }
+  o.ch = {}; for (const Q of D.quests.quests) if (o.q[Q.id] === Q.steps.length + 2) { const c = l?.ch?.[Q.id]; if (c === 'a' || c === 'b') o.ch[Q.id] = c; }
   o.notes = Array.isArray(l?.notes) ? D.quests.notes.map((n) => n.id).filter((id) => l.notes.includes(id)) : [];
 }
 // the step waiting in this place tonight, as "id:step"
@@ -27,7 +31,7 @@ export function settleStory(D, o, r, gain) {
 const HOLD_R = 8;
 export class Tale {
   constructor(V, sim, place) {
-    this.V = V; this.sim = sim; const M = sim.level.marks.filter((m) => m.t === 'task' && m.set !== V.plan.task), r = new Rng((sim.opts.seed ?? 1) + ':tale' + V.day); r.shuffle(M);
+    this.V = V; this.sim = sim; const M = sim.level.marks.filter((m) => m.t === 'task' && m.set !== (V.plan.raid ? 'cut' : V.plan.task)), r = new Rng((sim.opts.seed ?? 1) + ':tale' + V.day); r.shuffle(M);
     const T = stepOf(sim.D, sim.opts.quest), far = M.findIndex((m) => dist2xz(m.p, V.home.p) > 22 * 22), at = T && T.S.place === place ? M.splice(Math.max(0, far), 1)[0] : null;
     this.q = at ? { id: 'q', key: sim.opts.quest, Q: T.Q, S: T.S, p: [...at.p], st: 0, t: T.S.sec || 0, e: null } : null; // st 0 waiting, 1 running, 2 done
     this.notes = notesIn(sim.D, place, V.day).slice(0, M.length).map((N, i) => ({ id: N.id, N, p: [...M[i].p], got: false }));

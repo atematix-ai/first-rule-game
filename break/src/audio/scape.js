@@ -1,7 +1,7 @@
 // The sound of being somewhere: footsteps that know the floor, clones and guards you can hear coming, a war far
 // away over the roofs, murmuring voices. Listens to the world and changes nothing in it.
 const KIND = { metal: 'metal', steel: 'metal', rail: 'metal', container: 'metal', paintm: 'metal', wood: 'wood', crate: 'wood', sterile: 'tile', tile: 'tile', glasswall: 'tile', glass: 'tile', stone: 'tile', marble: 'tile', sand: 'dirt', dirt: 'dirt', grass: 'dirt', carpet: 'soft', cloth: 'soft' };
-const BED = { base: ['amb_hall', 0.4], scav: ['amb_street', 0.5], day: ['amb_square', 0.45], night: ['amb_street', 0.5] }, OUT = new Set(['scav', 'day', 'night']);
+const BED = { base: ['amb_hall', 0.4], scav: ['amb_street', 0.5], day: ['amb_square', 0.45], raid: ['amb_square', 0.4], night: ['amb_street', 0.5] }, OUT = new Set(['scav', 'day', 'raid', 'night']);
 const PITCH = { 'ليلى': 1.25, 'سليم': 0.78, 'نور': 1.32, 'ياسين': 1.0, 'آدم': 0.95, 'أبو ياسين': 0.7 };
 export class Soundscape {
   constructor(game) { this.g = game; this.a = game.audio; this.sim = game.sim; this.lv = game.o.level; this.far = 6 + Math.random() * 10; this.w = new Map(); this.t = 0; }

@@ -16,11 +16,11 @@ function ground(g, C) {
 export class CityMap {
   constructor(D, o) { this.D = D; this.o = o; this.el = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'citymap', role: 'group', 'aria-label': 'خريطة المدينة' }); const g = sv('g'); ground(g, D.city); this.pins = sv('g'); this.el.append(g, this.pins); }
   // sel = the picked place; night = false shows the map without anything to pick but the districts
-  draw({ day, sel, night }) {
+  draw({ day, sel, night, held = {}, raid }) {
     const C = this.D.city, s = SAVE.load(), G = this.pins; G.textContent = '';
     const pin = (at, cls, label, sub, on) => { const g = sv('g', { class: 'pin ' + cls, transform: `translate(${X(at[0])} ${at[1]})` }); g.append(sv('circle', { r: 5.5, class: 'phit' }), cls.startsWith('dist') ? sv('path', { d: 'M0 -2.6 L2.6 0 L0 2.6 L-2.6 0 Z' }) : sv('circle', { r: 2.3 }), sv('text', { y: 6.4 }, label)); if (sub) g.append(sv('text', { y: 9.3, class: 'psub' }, sub)); if (on) { g.setAttribute('tabindex', 0); g.setAttribute('role', 'button'); g.setAttribute('aria-label', label); g.onclick = on; g.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); on(); } }; } G.append(g); };
     pin(HQ, 'hq', '', null, null);
     for (const d of C.districts) { const open = s.open.includes(d.id), done = !!s.done[d.id]; pin(d.at, 'dist' + (done ? ' done' : open ? '' : ' shut'), open ? SAVE.DISTRICTS[d.id].name : 'مغلق', done ? 'كُسرت قاعدته' : open ? 'مهمة قصة' : null, open ? () => this.o.onDistrict(d.id) : null); }
-    for (const p of C.places) { const open = placeOpen(p, day, s.done); pin(p.at, 'place' + (open ? '' : ' shut') + (p.id === sel && night ? ' sel' : ''), p.name, open ? null : `الليلة ${p.day}`, night ? () => this.o.onPick(p.id) : null); }
+    for (const p of C.places) { const open = placeOpen(p, day, s.done); pin(p.at, 'place' + (open ? '' : ' shut') + (held[p.id] >= day ? ' free' : '') + (raid ? ' raid' : '') + (p.id === sel && night ? ' sel' : ''), p.name, open ? (held[p.id] >= day ? 'محرَّر' : null) : `الليلة ${p.day}`, night ? () => this.o.onPick(p.id) : null); }
   }
 }

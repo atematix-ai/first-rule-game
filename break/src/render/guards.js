@@ -3,7 +3,7 @@
 import { People } from './people.js';
 
 const GUN = { guard: 'pulse', warden: 'roar', medic: 'knock' }, WHO = { guard: ['guardA', 'guardB', 'guardC'], warden: ['warden'], medic: ['medic'] };
-export const BARK = { spotted: 'هدف أمامنا!', flank: 'سألتفّ من الجانب', push: 'تقدّموا، سأغطّيكم', cover: 'غطّوني!', hurt: 'أُصبت! أتراجع', reload: 'أعيد التلقيم!', mend: 'اثبت، سأعالجك', search: 'فقدتُه. فتّشوا المكان' };
+export const BARK = { spotted: 'هدف أمامنا!', flank: 'سألتفّ من الجانب', push: 'تقدّموا، سأغطّيكم', cover: 'غطّوني!', hurt: 'أُصبت! أتراجع', reload: 'أعيد التلقيم!', mend: 'اثبت، سأعالجك', search: 'فقدتُه. فتّشوا المكان', body: 'سقط واحد منا! فتّشوا', open: 'أحدٌ مرّ من هنا' };
 export class GuardView {
   constructor(gfx, sim) { this.sim = sim; this.people = new People(gfx); }
   onEvent(ev, hud) {

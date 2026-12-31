@@ -14,7 +14,7 @@ import { stepUps } from './upgrades.js';
 import { NightDirector } from './night.js';
 import { Scavenge } from './scavenge.js';
 import { count, newTally } from './jobs.js';
-import { dayPlan, nightPlan, placeOf, stepKit } from './daynight.js';
+import { EASED, dayPlan, nightPlan, placeOf, raidPlan, stepKit } from './daynight.js';
 import { bendDay, bendNight, eliteBase, eliteDown, Run, worldEvent } from './endless.js';
 import * as C from './combat.js';
 
@@ -31,8 +31,8 @@ export class Sim {
     this.P_float = data.powers.list.find((p) => p.id === 'float');
     let L = data.levels[opts.level || 'arena'];
     // the survival loop: the day number picks the weather, the event and the waves (core/daynight.js)
-    if (L.loop === 'day') { let pl = dayPlan(opts.day || 1); const we = opts.contract ? null : worldEvent(data, opts.day || 1); pl = bendDay({ ...pl, elite: eliteBase(opts.day || 1), world: we }, { ...(we?.fx || {}), ...(opts.contract?.fx || {}) }); L = { ...data.levels.night, ...L, look: { ...L.look, ...pl.look }, plan: pl, nights: { 1: pl } }; }
-    if (L.loop === 'night') { const at = placeOf(data, opts.place), we = opts.contract ? null : worldEvent(data, opts.day || 1), pl = bendNight({ ...nightPlan(opts.day || 1, at), elite: eliteBase(opts.day || 1), world: we }, { ...(we?.fx || {}), ...(opts.contract?.fx || {}) }); L = { ...L, plan: pl, time: Math.round((L.time - at.far + (opts.extraTime || 0)) * (opts.contract?.fx.time || 1)), spaces: [{ id: at.id, gen: at.gen, at: [0, 0, 0], size: {} }], look: { ...L.look, ...pl.look } }; }
+    if (L.loop === 'day') { let pl = dayPlan(opts.day || 1); const we = opts.contract ? null : worldEvent(data, opts.day || 1); pl = bendDay({ ...pl, elite: eliteBase(opts.day || 1), world: we }, { ...(we?.fx || {}), ...(opts.contract?.fx || {}), ...(opts.eased ? { count: (we?.fx?.count || 0) + EASED } : {}) }); L = { ...data.levels.night, ...L, look: { ...L.look, ...pl.look }, plan: pl, nights: { 1: pl } }; }
+    if (L.loop === 'night') { const at = placeOf(data, opts.place), we = opts.contract ? null : worldEvent(data, opts.day || 1), pl = bendNight({ ...(L.raid ? raidPlan(opts.day || 1, at) : nightPlan(opts.day || 1, at, opts.freed)), elite: eliteBase(opts.day || 1), world: we }, { ...(we?.fx || {}), ...(opts.contract?.fx || {}) }); L = { ...L, plan: pl, time: Math.round((L.time - at.far + (opts.extraTime || 0)) * (opts.contract?.fx.time || 1)), spaces: [{ id: at.id, gen: at.gen, at: [0, 0, 0], size: {} }], look: { ...L.look, ...pl.look } }; }
     if (L.base && opts.hq?.city?.night === false) L = { ...L, look: { ...L.look, sky: 'dusty_day', fogDensity: 0.006 } }; // the city before a day's defence: daylight outside
     // the base grows with progress (stage = districts done); a night picks its event and look
     if (L.base || L.nights) {
@@ -57,7 +57,7 @@ export class Sim {
     this.scav = L.loop === 'night' ? new Scavenge(this, L) : null;
   }
   setMods() {
-    const B = this.D.balance, d = B.difficulty[this.opts.difficulty || 'normal'], n = Math.max(1, Math.min(4, this.players.length));
+    const B = this.D.balance, d = B.difficulty[this.opts.difficulty || 'normal'], m = this.players.filter((P) => P.mate).length, n = Math.max(1, Math.min(4, this.players.length - Math.floor(m / 2)));
     this.mods = { enemyHp: d.enemyHp * B.coop.enemyHp[n - 1], enemyDmg: d.enemyDmg, enemyAcc: d.enemyAcc, aggro: d.aggro, spawn: d.spawn * B.coop.spawn[n - 1], playerDmg: 1 };
     const f = this.opts.contract?.fx; if (f) { this.mods.enemyHp *= f.hp; this.mods.enemyDmg *= f.dmg; }
   }
@@ -176,7 +176,7 @@ export class Sim {
     }
   }
   onKill(e, info, overkill) {
-    if (e.elite) eliteDown(this, e, info.by);
+    if (e.elite) eliteDown(this, e, info.by); this.scav?.sign(e.body.p, 'body', 90);
     const P = this.player(info.by); if (!P) return;
     P.kills++;
     if (P.ups.has('reloadkill')) { const S = P.arsenal.st[P.arsenal.cur], W = gunOf(this, P, P.arsenal.cur); S.mag = Math.min(W.mag, S.mag + Math.ceil(W.mag * 0.3)); }
@@ -185,6 +185,7 @@ export class Sim {
     if (P.ups.has('overkill') && overkill > 20) this.explode(e.body.p, 3, overkill, P.id, 'overkill', 6);
   }
   noise(p, r, by, w) {
+    r *= this.scav?.muffle ?? 1; // rain covers a sound
     for (const z of this.zones) if (z.kind === 'silence' && C.dist2(z.p, p) < z.r * z.r) { z.stored++; return; }
     if (this.rule?.id === 'sound' && !this.mission?.cine) { const R = this.rule; this.noiseLvl = Math.min(1.2, this.noiseLvl + (R.per?.[w] ?? R.perShot) * (r > 40 ? 1.4 : 1)); }
     for (const e of this.enemies) if (e.alive && !e.aware && e.st.silence <= 0 && C.dist2(e.body.p, p) < r * r) C.alertEnemy(this, e, by);

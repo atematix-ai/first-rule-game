@@ -64,7 +64,10 @@ export class GearUI {
     for (const Q of D.quests.quests) {
       const s = questState(D, L, Q), n = L.q[Q.id] || 0, d = mk('div', 'talec ' + s); d.append(mk('b', '', s === 'shut' ? 'حكاية لم تبدأ' : Q.name), mk('small', '', s === 'shut' ? `تبدأ في الليلة ${Q.day}` : by(Q.who)));
       if (s !== 'shut') d.append(mk('p', '', s === 'done' ? Q.end : `«${Q.ask}»`)); if (s === 'on') { const S = Q.steps[n - 1]; d.append(mk('em', '', `${n} من ${Q.steps.length}: ${S.goal} — ${placeOf(D, S.place).name}`)); }
-      if (s === 'new' || s === 'back') { const G = Object.entries(Q.gift).filter(([k]) => k !== 'gear').map(([k, v]) => (k === 'shard' ? `${v} شظية` : `${v} ${D.loot.items[k].name}`)).concat(gearName(D, Q.gift.gear)).join('، '), b = mk('button', '', s === 'new' ? 'سأفعل' : `أخبر ${by(Q.who)} بما وجدت: ${G}`); b.onclick = () => this.do({ op: 'quest', id: Q.id }); d.append(b); } g.append(d);
+      if (s === 'new' || s === 'back') { const G = Object.entries(Q.gift).filter(([k]) => k !== 'gear').map(([k, v]) => (k === 'shard' ? `${v} شظية` : `${v} ${D.loot.items[k].name}`)).concat(gearName(D, Q.gift.gear)).join('، '), b = mk('button', '', s === 'new' ? 'سأفعل' : `أخبر ${by(Q.who)} بما وجدت: ${G}`); b.onclick = () => this.do({ op: 'quest', id: Q.id }); if (s === 'new' || !Q.choice) d.append(b); else d.append(mk('p', 'gift', `تحصل على: ${G}. والقرار لك، ولا رجوع فيه:`)); }
+      // the decision at the end: two ways, each with an effect that stays
+      if (Q.choice && (s === 'back' || (s === 'done' && !L.ch[Q.id]))) for (const c of ['a', 'b']) { const x = Q.choice[c], b = mk('button', 'pick'); b.append(mk('b', '', x.name), mk('small', '', x.d)); b.onclick = () => this.do({ op: 'quest', id: Q.id, c }); d.append(b); }
+      if (L.ch[Q.id]) { const x = Q.choice[L.ch[Q.id]]; d.append(mk('p', 'chosen', `${x.name}: ${x.t}`), mk('small', 'fx', x.d)); } g.append(d);
     }
     M.append(mk('h4', '', `مذكرات المدينة: ${L.notes.length} من ${N.length}`)); const ns = mk('div', 'notes'); for (const x of N) { if (!L.notes.includes(x.id)) continue; const e = mk('details'); e.append(mk('summary', '', `${x.name} · ${placeOf(D, x.place).name}`), mk('p', '', x.t)); ns.append(e); } if (!L.notes.length) ns.append(mk('small', '', 'في كل مكان تبحث فيه ورقتان تركهما أحد.')); M.append(ns);
   }

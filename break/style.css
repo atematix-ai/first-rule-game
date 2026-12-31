@@ -260,7 +260,7 @@ body:has(.end.on) :is(.nightp,.scavp,.kitp){display:none}
 .citymap .sel .phit{stroke:var(--gold);stroke-width:.7}.citymap .pin[role]:hover .phit,.citymap .pin[role]:focus-visible .phit{stroke:#fff;stroke-width:.5}
 .menu button:disabled{opacity:.45;cursor:not-allowed}
 @media (max-width:720px){.menu.loop .go{grid-template-columns:1fr}}
-@media (max-height:860px){.menu.loop .it small{display:none}.menu.loop .it{width:120px;padding:7px 8px}.menu.loop .it i{font-size:24px}.menu.loop{gap:9px}.citymap{max-height:46vh}.menu.loop .btns{flex-direction:row;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}}
+@media (max-height:860px){.menu.loop .it small{display:none}.menu.loop .it{width:106px;padding:7px 6px}.menu.loop .it i{font-size:24px}.menu.loop{gap:9px}.citymap{max-height:46vh}.menu.loop .btns{flex-direction:row;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}}
 /* phase 6: mission board and headquarters stations */
 .menu.loop .jobs{display:flex;gap:8px 14px;flex-wrap:wrap;justify-content:center;align-items:center;font-size:15px;max-width:820px}.menu.loop .jobs span{padding:5px 12px;background:#0b0f13d0;border-radius:6px}.menu.loop .jobs .ok{color:#8fe0a8}
 .gear .hqs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.gear .hqc{background:#0b0f13d0;border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:7px;text-align:start}.gear .hqc b{font-size:18px}.gear .hqc button{padding:8px 10px;font-size:14px;margin-top:auto}.gear .hqc .lv{display:flex;gap:5px}.gear .hqc .lv i{width:26px;height:6px;border-radius:3px;background:#39424a}.gear .hqc .lv i.on{background:#ffb02e}
@@ -373,3 +373,14 @@ body.touch .hp{bottom:auto;top:62px;right:auto;left:22px;font-size:20px}body.tou
 .gear .hqs{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}.gear .hqc,.gear .talec,.gear .notes details{background:#1c1116;border-radius:0}.gear .hqc{border-inline-start:4px solid #6b5a3c;padding:14px 18px}.gear .hqc b,.gear .talec b{font:26px/1.15 "Rakkas",serif;color:#fff1d0}.gear .hqc .lv i{border-radius:0;width:34px}.menu.gear .hqc button,.menu.gear .talec button{background:#2d161d;border:0;padding:12px;font-size:15px}.menu.gear .hqc button:hover:not(:disabled),.menu.gear .talec button:hover:not(:disabled){background:#4a1320}.gear h4{color:#d9a441}.gear .gm{min-height:1.4em}
 @media (max-width:900px){.menu.gear{overflow:auto;padding:10px 14px;grid-template-rows:auto auto auto}.gear .gb{grid-template-columns:1fr;grid-template-rows:none}.gear .ws{flex:1 1 110px;min-height:64px}.gear .tabs{order:3;flex-wrap:wrap}.menu.gear .tab{padding:9px 11px;font-size:17px}}
 @media (max-height:560px) and (min-width:760px){.menu.gear{padding:4px 16px;gap:6px}.gear .gb{grid-template-columns:150px minmax(0,1fr) 250px;gap:12px}.gear .grid{max-width:min(100%,calc((100vh - 110px)*1.5))}.menu.gear .tab{padding:8px 10px;font-size:16px}.gear .purse{gap:2px 9px}.gear .det .pic{height:60px}.gear .det{padding:10px 12px}.gear .wearp{gap:3px}}
+
+/* who goes out with a player who is alone, and the places taken back by day */
+.menu.loop .mates{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;font-size:15px}
+.menu.loop .mates b{margin-inline-end:4px}
+.menu.loop .mates button{min-width:0;padding:6px 14px;font-size:15px;background:#0b0f13d0;border:1px solid var(--line);border-radius:6px}
+.menu.loop .mates button.on{border-color:var(--gold);color:var(--gold)}
+.citymap .pin.free circle:not(.phit){fill:#8fe0a8}
+.citymap .pin.raid:not(.shut):not(.free) circle:not(.phit){fill:#ff8a4a}
+/* a decision at the end of a story, and the long challenges */
+.talec .gift{margin:8px 0 4px;color:#c8b48a;font-size:14.5px}.talec .pick{display:block;width:100%;text-align:start;margin-top:8px;padding:10px 14px}.talec .pick b{display:block;color:#ffc46a;font-size:16.5px}.talec .pick small{color:#b8c0c0;font-size:14px}.talec .chosen{margin:8px 0 2px;border-inline-start:3px solid #ffc46a;padding-inline-start:10px}.talec .fx{color:#8fe0a8}
+.lobby .feats li{display:grid;grid-template-columns:1fr auto;gap:0 12px;padding:6px 0;align-items:baseline}.lobby .feats b{font-size:16px}.lobby .feats span{font-size:14px;color:#c3b9a4;font-variant-numeric:tabular-nums}.lobby .feats small{grid-column:1/-1;font-size:13.5px;color:#a89c84}.lobby .feats i{grid-column:1/-1;height:4px;margin-top:4px;background:#ffffff1c;border-radius:2px;overflow:hidden}.lobby .feats u{display:block;height:100%;background:var(--gold)}.lobby .feats .done b{color:var(--gold)}

@@ -1,0 +1,12 @@
+{
+ "id": "raid",
+ "name": "هجوم النهار",
+ "_doc": "النهار: اهجم على مكان يحتله النظام. نفس أماكن الليل في ضوء النهار. ثلاثة مواقع ثم القائد (core/raid.js). time = ثواني الهجوم.",
+ "loop": "night",
+ "raid": true,
+ "time": 330,
+ "late": 60,
+ "look": { "sky": "dusty_day", "backdrop": "ring", "wet": 0, "rain": false, "fogDensity": 0.008 },
+ "start": { "weapons": ["knock", "roar"] },
+ "spaces": [{ "id": "quarter", "gen": "c_quarter", "at": [0, 0, 0], "size": {} }]
+}

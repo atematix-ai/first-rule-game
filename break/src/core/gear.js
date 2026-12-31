@@ -112,8 +112,9 @@ export function act(D, loop, bank, a) {
     case 'hq': { const S = stationOf(D, String(a.id)); if (!S) return no('bad'); const c = costOf(D, L, S.id); if (!c) return no('max'); if (!pay(c)) return no('poor'); L.hq[S.id] = lv(L, S.id) + 1; return yes(); }
     case 'perk': { const P = D.endless.perks.find((x) => x.id === a.id); if (!P) return no('bad'); const h = L.end.perks[P.id] || 0, c = perkCost(L, P.id); if (h >= D.endless.perkMax) return no('max'); if (L.end.seals < c) return no('poor'); L.end.seals -= c; L.end.perks[P.id] = h + 1; return yes(); }
     case 'quest': { // take a story on, or bring it back and be thanked
-      const Q = questOf(D, String(a.id)); if (!Q) return no('bad'); const s = questState(D, L, Q); if (s === 'new') { L.q[Q.id] = 1; return yes({ quest: 'on' }); } if (s !== 'back') return no('bad');
-      const g = { ...Q.gift }; if (g.gear) { if (!addItem(D, L, fromToken(D, g.gear))) return no('nofit'); delete g.gear; } bank += g.shard || 0; delete g.shard; for (const k in g) L.stash[k] = Math.min(9999, (L.stash[k] || 0) + g[k]); L.q[Q.id]++; return yes({ quest: 'end' });
+      const Q = questOf(D, String(a.id)); if (!Q) return no('bad'); const s = questState(D, L, Q); if (s === 'new') { L.q[Q.id] = 1; return yes({ quest: 'on' }); } if (s === 'done' && Q.choice && !L.ch[Q.id] && (a.c === 'a' || a.c === 'b')) { L.ch[Q.id] = a.c; return yes({ quest: 'choice' }); } if (s !== 'back') return no('bad'); // (a story finished before there were decisions may still take one)
+      if (Q.choice && a.c !== 'a' && a.c !== 'b') return no('choose');
+      const g = { ...Q.gift }; if (g.gear) { if (!addItem(D, L, fromToken(D, g.gear))) return no('nofit'); delete g.gear; } bank += g.shard || 0; delete g.shard; for (const k in g) L.stash[k] = Math.min(9999, (L.stash[k] || 0) + g[k]); L.q[Q.id]++; if (Q.choice) L.ch[Q.id] = a.c; return yes({ quest: 'end' });
     }
     case 'fix': { if (!it || it.k !== 'vest') return no('gone'); const w = defOf(D, it).wear; if (it.d >= w) return no('max'); if (!pay(cheaper(D, L, G.repair))) return no('poor'); it.d = w; return yes(); }
   }

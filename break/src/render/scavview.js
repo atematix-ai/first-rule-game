@@ -6,7 +6,8 @@ import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { color, uv, sin, time, smoothstep, length, float } from 'three/tsl';
-import { bagKg, bagRoom, lootKg } from '../core/daynight.js';
+import { bagKg, bagRoom, friendHurt, lootKg } from '../core/daynight.js';
+import { RAID } from '../core/raid.js';
 import { fromToken, kgOf, rarOf } from '../core/gear.js';
 import { gearName } from '../ui/loopui.js';
 
@@ -28,8 +29,8 @@ const KIND = {
   safe: { m: 'metal', body: () => [part(0.8, 0.95, 0.68, 0, 0.475, -0.03, '#30363c', 0.04), part(0.6, 0.72, 0.02, 0, 0.475, 0.315, '#0c0e10')], door: () => [part(0.72, 0.84, 0.1, 0.36, 0, 0, '#464e56', 0.03), cyl(0.12, 0.06, 0.44, 0, 0.07, '#c8a050', 'z'), part(0.3, 0.03, 0.03, 0.44, 0, 0.11, '#c8ccd0')], at: [-0.36, 0.475, 0.34], open: [0, -1.9, 0] },
   drop: { m: 'metal', body: () => [part(1.4, 0.6, 1.0, 0, 0.32, 0, '#3a4a5a', 0.05), ...[-0.5, 0.5].map((x) => part(0.1, 0.64, 1.04, x, 0.33, 0, '#d8a020'))], door: () => [part(1.4, 0.24, 1.0, 0, 0.12, 0.5, '#4a5c70', 0.05), part(0.4, 0.04, 0.4, 0, 0.25, 0.5, '#ff6a3a')], at: [0, 0.62, -0.5], open: [-1.8, 0, 0] },
 };
-const TASK_COL = { radio: 0x5ad0ff, cut: 0xff6a3a, save: 0x7dff9a };
-const VERB = { loot: 'ابحث في', secret: 'لوح مرتخٍ: اسحبه', home: '', task: { radio: 'خذ قطعة الراديو', cut: 'اقطع الهوائي', save: 'حرّر الناجي' } };
+const TASK_COL = { radio: 0x5ad0ff, cut: 0xff6a3a, save: 0x7dff9a, raid: 0xff8a4a };
+const VERB = { loot: 'ابحث في', secret: 'لوح مرتخٍ: اسحبه', home: '', task: { radio: 'خذ قطعة الراديو', cut: 'اقطع الهوائي', save: 'حرّر الناجي', raid: '' } };
 
 export class ScavView {
   constructor(gfx, sim, fx, audio, hudRoot, pid, game) {
@@ -47,13 +48,15 @@ export class ScavView {
     const ring = (r, hex) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }); const d = length(uv().sub(0.5)).mul(2); m.colorNode = color(hex).mul(smoothstep(float(0.72), float(0.95), d).mul(float(1).sub(smoothstep(float(0.96), float(1), d)))).mul(sin(time.mul(2.5)).mul(0.12).add(0.3)); const o = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2), m); o.renderOrder = 2; this.root.add(o); return o; };
     this.home = ring(this.V.home.r, 0xffc070); this.home.position.set(this.V.home.p[0], 0.04, this.V.home.p[2]);
     const tc = TASK_COL[this.V.task.id], tm = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5, emissive: tc, emissiveIntensity: 0.12 });
-    const TG = { radio: () => [part(0.5, 0.3, 0.2, 0, 0.35, 0, '#303840'), cyl(0.09, 0.03, -0.12, 0.36, 0.11, '#c8ccd0', 'z'), cyl(0.012, 0.5, 0.2, 0.7, 0, '#c8ccd0'), part(0.6, 0.2, 0.4, 0, 0.1, 0, '#5c3a24')], cut: () => [cyl(0.07, 2.4, 0, 1.2, 0, '#6a727a'), part(0.5, 0.6, 0.35, 0, 0.3, 0, '#2c3238'), part(0.9, 0.05, 0.05, 0, 2.0, 0, '#c8ccd0'), part(0.6, 0.05, 0.05, 0, 2.25, 0, '#c8ccd0'), cyl(0.05, 0.1, 0, 2.45, 0, '#ff5a3a')], save: () => [part(1.4, 0.1, 0.25, 0, 0.6, 0.3, '#6a4a2c'), part(1.4, 0.1, 0.25, 0.1, 1.0, 0.32, '#6a4a2c'), part(0.5, 0.45, 0.4, 0, 0.25, 0, '#5a6a8a', 0.12), cyl(0.13, 0.24, 0, 0.62, 0, '#c89a78')] }[this.V.task.id];
+    const TG = { radio: () => [part(0.5, 0.3, 0.2, 0, 0.35, 0, '#303840'), cyl(0.09, 0.03, -0.12, 0.36, 0.11, '#c8ccd0', 'z'), cyl(0.012, 0.5, 0.2, 0.7, 0, '#c8ccd0'), part(0.6, 0.2, 0.4, 0, 0.1, 0, '#5c3a24')], cut: () => [cyl(0.07, 2.4, 0, 1.2, 0, '#6a727a'), part(0.5, 0.6, 0.35, 0, 0.3, 0, '#2c3238'), part(0.9, 0.05, 0.05, 0, 2.0, 0, '#c8ccd0'), part(0.6, 0.05, 0.05, 0, 2.25, 0, '#c8ccd0'), cyl(0.05, 0.1, 0, 2.45, 0, '#ff5a3a')], save: () => [part(1.4, 0.1, 0.25, 0, 0.6, 0.3, '#6a4a2c'), part(1.4, 0.1, 0.25, 0.1, 1.0, 0.32, '#6a4a2c'), part(0.5, 0.45, 0.4, 0, 0.25, 0, '#5a6a8a', 0.12), cyl(0.13, 0.24, 0, 0.62, 0, '#c89a78')], raid: () => [part(1.1, 0.35, 0.7, 0, 0.18, 0, '#3a4046', 0.05), cyl(0.05, 3.2, 0, 1.6, 0, '#7a828a'), part(0.9, 0.62, 0.04, 0.48, 2.8, 0, '#b83424', 0.01), part(0.5, 0.4, 0.4, -0.35, 0.52, 0, '#2c3238', 0.04), cyl(0.07, 0.12, 0, 3.26, 0, '#ff5a3a')] }[this.V.task.id];
     const tg = mergeGeometries(TG()); this.tasks = this.V.task.spots.map(() => { const G = new THREE.Group(), m = new THREE.Mesh(tg, tm), r = ring(0.9, tc); m.castShadow = true; r.position.y = 0.05; this.root.remove(r); G.add(m, r); this.root.add(G); return { G, m, r }; });
+    if (this.V.raid) this.home.visible = false; const mk3 = (hex) => { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshBasicNodeMaterial({ color: hex, transparent: true, opacity: 0.85, depthTest: false, fog: false })); m.renderOrder = 9; m.visible = false; this.root.add(m); return m; };
+    this.marks = this.V.raid ? this.V.task.spots.map(() => mk3(0xff8a4a)) : []; this.capM = this.V.raid ? mk3(0xff3a2a) : null; this.gM = this.V.task.id === 'save' ? mk3(0x7dff9a) : null;
     this.bagG = mergeGeometries([part(0.5, 0.55, 0.3, 0, 0.3, 0, '#5a5030', 0.1), part(0.36, 0.25, 0.12, 0, 0.22, 0.18, '#6a6040', 0.04)]); this.bags = new Map();
     const el = this.el = document.createElement('div'); el.className = 'scavp';
     el.innerHTML = '<div class="top"><small></small><b></b><div class="jb"></div><div class="lv"><i></i></div></div><div class="bagp"><div class="bh"><span>الحقيبة</span><em></em></div><i class="wg"><u></u></i><div class="its"></div><div class="st"></div></div><div class="sr"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="26"/><circle class="p" cx="30" cy="30" r="26"/></svg></div>';
     hudRoot.appendChild(el); this.q = Object.fromEntries(['.top small', '.top b', '.jb', '.lv', '.lv i', '.bh em', '.wg', '.wg u', '.its', '.st', '.sr', '.sr .p'].map((s) => [s, el.querySelector(s)])); this.txt = {};
-    this.q['.top small'].textContent = `الليلة ${this.V.day} · ${this.V.plan.name}`;
+    this.q['.top small'].textContent = `${this.V.raid ? 'هجوم النهار' : 'الليلة'} ${this.V.day}، ${this.V.raid ? sim.D.city.places.find((p) => p.id === this.V.plan.place)?.name || '' : this.V.plan.name}`;
   }
   set(k, v) { if (this.txt[k] !== v) { this.txt[k] = v; this.q[k].textContent = v; } }
   pose(B, c, i, a) { // a: 0 closed .. 1 open
@@ -67,14 +70,21 @@ export class ScavView {
     switch (ev.t) {
       case 'loot': A.play(ev.kind === 'safe' ? 'crash' : 'mantle', ev.p, { vol: ev.kind === 'safe' ? 0.35 : 0.6, rate: 1.2 }); if (me) { const N = this.names(ev.got || {}); for (const n of N) hud?.feed(`<b>${n}</b>`, 'combo'); if (N.length) A.play('pickup', null, { vol: 0.5 }); if (ev.full) hud?.feed('الحقيبة ممتلئة. أفرغها عند باب السينما'); } break;
       case 'secret': A.play('creak', ev.p, { vol: 1 }); F.puff([ev.p[0], ev.p[1] + 0.6, ev.p[2]], 8, [0.5, 0.45, 0.38], 1.2, 0.8, 2); hud?.flash('مخزن مخفي!', 2); break;
-      case 'taskp': A.play('goal', null, { vol: 0.6 }); if (ev.n > 1) hud?.flash(`${this.V.task.name}: ${ev.k} من ${ev.n}`, 2); break;
-      case 'taskdone': A.play('reward', null, { vol: 0.8 }); hud?.message(`<b>${ev.id === 'save' ? 'الناجي في طريقه إلى السينما' : 'اكتملت مهمة الليلة'}</b><small>+${ev.pay} شظية</small>`, 3); break;
+      case 'taskp': A.play('goal', null, { vol: 0.6 }); if (ev.id === 'raid') hud?.message(`<b>النقطة لكم</b><small>${ev.k} من ${ev.n}</small>`, 2.4); else if (ev.n > 1) hud?.flash(`${this.V.task.name}: ${ev.k} من ${ev.n}`, 2); break;
+      case 'taskdone': A.play('reward', null, { vol: 0.8 }); hud?.message(`<b>${ev.id === 'save' ? 'الناجي معكم. أوصله إلى السينما' : ev.id === 'raid' ? 'سقط القائد. حُرّر المكان' : 'اكتملت مهمة الليلة'}</b><small>+${ev.pay} شظية</small>`, 3); break;
       case 'note': { const N = this.sim.D.quests.notes.find((x) => x.id === ev.id); A.play('mantle', ev.p, { vol: 0.5, rate: 1.4 }); if (N) { const d = this.noteEl ||= this.el.appendChild(document.createElement('div')); d.className = 'nt on'; d.textContent = ''; const b = document.createElement('b'), p = document.createElement('p'); b.textContent = N.name; p.textContent = N.t; d.append(b, p); this.noteT = 5 + N.t.length * 0.05; } } break;
       case 'storyon': A.play('goal', null, { vol: 0.7 }); hud?.message(`<b>${this.V.tale.q.S.goal}</b><small>ابقَ قربه. ابتعادك يوقف العمل</small>`, 3); break;
       case 'storydone': { const q = this.V.tale.q; A.play('reward', null, { vol: 0.8 }); hud?.message(`<b>${q.S.item}</b><small>حكاية «${q.Q.name}». عُد قبل الفجر</small>`, 3); this.lines = q.S.say.map((l) => [...l]); this.lineT = 1.6; } break;
       case 'supply': A.play('thunder', null, { vol: 0.5 }); F.flashLight([ev.p[0], 6, ev.p[2]], 0xff6a3a, 10, 40, 1.5); hud?.message('<b>إمداد للنظام سقط في الحي</b><small>غنيّ، ومحروس</small>', 3); break;
       case 'hunt': A.play('boss_bell_voice', null, { vol: 0.7 }); hud?.message('<b>فرقة صيد تبحث عنك</b>', 2.6); break;
-      case 'dawnwarn': A.play('bell_toll', null, { vol: 0.5 }); hud?.message(ev.s >= 60 ? `<b>${ev.s === 120 ? 'بقيت دقيقتان' : 'بقيت دقيقة'} على الفجر</b>` : '<b>الفجر يقترب. عُد الآن!</b>', 2.6); break;
+      case 'captain': hud?.message('<b>القائد قادم ليستردّ النقاط</b><small>أسقطه ويصير المكان لكم</small>', 3.2, 'big'); break;
+      case 'guestdown': A.play('rule_warn', null, { vol: 0.7 }); hud?.message('<b>سقط الناجي!</b><small>أنعشه قبل فوات الأوان</small>', 3); break;
+      case 'guestup': hud?.flash('نهض الناجي', 1.6); break;
+      case 'guestlost': A.play('sting_lose', null, { vol: 0.5 }); hud?.message('<b>لم ننقذه في الوقت</b>', 3); break;
+      case 'guesthome': A.play('reward', null, { vol: 0.8 }); hud?.message('<b>وصل الناجي إلى السينما</b><small>ينضمّ إلى المقر إن عدتم قبل الفجر</small>', 3); break;
+      case 'weather': hud?.message({ rain: '<b>بدأ المطر</b><small>يخفي صوتك ويقصّر نظرهم</small>', fog: '<b>نزل الضباب</b><small>لا يرونك من بعيد، ولا تراهم</small>', clear: '<b>صفت السماء</b><small>صاروا يرون أبعد</small>' }[ev.id], 3); break;
+      case 'wary': if (this.sim.time - (this.waryT || -99) > 20) { this.waryT = this.sim.time; hud?.feed(ev.k === 'body' ? 'وجدوا واحدًا سقط، وبدأوا البحث' : 'لاحظوا ما فتحته، وبدأوا البحث'); } break;
+      case 'dawnwarn': if (ev.raid) { A.play('bell_toll', null, { vol: 0.5 }); hud?.message(`<b>${ev.s >= 60 ? 'بقيت دقيقة' : 'بقيت ثلاثون ثانية'} على وصول المدد</b>`, 2.6); break; } A.play('bell_toll', null, { vol: 0.5 }); hud?.message(ev.s >= 60 ? `<b>${ev.s === 120 ? 'بقيت دقيقتان' : 'بقيت دقيقة'} على الفجر</b>` : '<b>الفجر يقترب. عُد الآن!</b>', 2.6); break;
       case 'dawn': A.play('wave', null, { vol: 0.9 }); hud?.message('<b>طلع الفجر</b><small>الباب يُغلق بعد دقيقة</small>', 3.5, 'big'); break;
       case 'bagdrop': if (me) hud?.feed('سقطت حقيبتك حيث وقعت'); break;
       case 'bagback': if (me) { A.play('pickup', null, { vol: 0.6 }); hud?.feed('استعدت الحقيبة'); } break;
@@ -87,20 +97,33 @@ export class ScavView {
     const V = this.V, P = this.sim.player(this.pid), S = this.sim, L = S.D.loot;
     for (const B of Object.values(this.byKind)) B.list.forEach((c, i) => { const want = c.state === 1 || c.state === 2 ? 1 : 0, a = this.op.get(c) ?? 0, moving = c.kind === 'drop' && (c.fall > 0 || this.txt['d' + c.i] !== c.state); if (a !== want || moving) { if (this.sim.net && c.kind === 'drop' && this.txt['d' + c.i] === 3 && c.state === 0) c.fall = 1.5; this.txt['d' + c.i] = c.state; const b = a < want ? Math.min(want, a + dt * 2.6) : Math.max(want, a - dt * 2.6); this.op.set(c, b); if (this.sim.net && c.fall > 0) c.fall -= dt; this.pose(B, c, i, 1 - (1 - b) ** 3); } });
     V.secrets.forEach((s, i) => { const m = this.panels[i]; if (s.open && m.position.x < s.p[0] + 1.6) m.position.x = Math.min(s.p[0] + 1.6, m.position.x + dt * 1.6); });
-    this.tasks.forEach((t, i) => { const s = V.task.spots[i]; if (!s) return; t.G.position.set(...s.p); t.r.visible = !s.done; t.m.visible = V.task.id === 'cut' || !s.done; if (V.task.id === 'cut') t.m.rotation.z += ((s.done ? 0.9 : 0) - t.m.rotation.z) * Math.min(1, dt * 3); });
+    this.tasks.forEach((t, i) => { const s = V.task.spots[i]; if (!s) return; t.G.position.set(...s.p); t.r.visible = !s.done; t.m.visible = V.task.id === 'cut' || !!V.raid || !s.done; if (V.raid) { t.r.scale.setScalar(RAID.r / 0.9 * (s.on === 2 ? 1 : 1 - (s.k || 0) * 0.6)); const m = this.marks[i]; m.visible = !s.done; m.position.set(s.p[0], s.p[1] + 4.1 + Math.sin(S.time * 2 + i) * 0.12, s.p[2]); m.rotation.y += dt * 1.5; } if (V.task.id === 'cut') t.m.rotation.z += ((s.done ? 0.9 : 0) - t.m.rotation.z) * Math.min(1, dt * 3); });
     const seen = new Set(); for (const b of V.bags) { seen.add(b.id); if (!this.bags.has(b.id)) { const m = new THREE.Mesh(this.bagG, this.mats.wood); m.position.set(...b.p); m.castShadow = true; this.root.add(m); this.bags.set(b.id, m); } } for (const [id, m] of this.bags) if (!seen.has(id)) { this.root.remove(m); this.bags.delete(id); }
     // the panel
     const t = Math.max(0, V.t), late = V.phase === 'late'; this.set('.top b', `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`); this.q['.top b'].className = late || t < 60 ? 'hurry' : ''; const done = V.task.spots.filter((s) => s.done).length;
-    this.set('.jb', V.task.done ? 'اكتملت مهمة الليلة' : `${V.task.name}${V.task.spots.length > 1 ? ` · ${done} / ${V.task.spots.length}` : ''}`);
+    this.escort(dt, P); this.set('.jb', V.raid ? this.raidText(P) : V.guest ? this.guestText() : V.task.done ? 'اكتملت مهمة الليلة' : `${V.task.name}${V.task.spots.length > 1 ? ` · ${done} / ${V.task.spots.length}` : ''}`);
     this.q['.lv'].classList.toggle('on', V.calling); if (V.calling) this.q['.lv i'].style.width = (V.out * 100).toFixed(0) + '%';
     const B = P?.bag || {}, LT = P?.loot || [], kg = bagKg(S.D, B) + lootKg(S.D, LT), room = P ? bagRoom(S.D, P) : L.bag; this.set('.bh em', `${kg.toFixed(1)} / ${room} كغ`); this.q['.wg u'].style.width = Math.min(100, kg / room * 100).toFixed(0) + '%'; this.q['.wg'].classList.toggle('full', kg > room - 1);
     this.set('.its', Object.entries(B).filter(([, n]) => n > 0)
       .map(([k, n]) => `${L.items[k].name} ${n}`).concat(LT.length ? [`عتاد ${LT.length}`] : []).join(' · ') || 'فارغة'); if (this.bagV && this.bagK !== (this.bagK = JSON.stringify([B, LT]))) this.drawBag(P);
     const st = Object.entries(P?.store || {}).filter(([, n]) => n > 0).map(([k, n]) => `${L.items[k].name} ${n}`).concat(P?.kept?.length ? [`عتاد ${P.kept.length}`] : []).join(' · '); this.set('.st', st ? 'في المخزن: ' + st : '');
+    if (V.raid) this.set('.st', `سقطات الفريق: ${V.raid.falls} من ${RAID.lives}`);
     this.tales(dt, hud, P); const n = P && P.alive && !P.down && !V.result ? V.near(P) : null; let pr = '';
-    if (n) pr = n.kind === 'loot' ? `[F] ${VERB.loot} ${n.o.C.name}${n.o.state === 2 ? ' (بقيت أشياء)' : ''}${n.o.C.noise > 15 ? ' — صوته عالٍ' : ''}` : n.kind === 'secret' ? `[F] ${VERB.secret}` : n.kind === 'note' ? `[F] اقرأ: ${n.o.N.name}` : n.kind === 'story' ? `[F] ${n.o.S.kind === 'hold' ? 'شغّل' : 'خذ'} ${n.o.S.item}` : n.kind === 'task' ? `[F] ${VERB.task[V.task.id]}` : V.load(P) ? '[F] ضع الغنائم في المخزن' : '[F] أنهِ الليلة وادخل السينما';
+    if (n) pr = n.kind === 'loot' ? `[F] ${VERB.loot} ${n.o.C.name}${n.o.state === 2 ? ' (بقيت أشياء)' : ''}${n.o.C.noise > 15 ? ' — صوته عالٍ' : ''}` : n.kind === 'secret' ? `[F] ${VERB.secret}` : n.kind === 'note' ? `[F] اقرأ: ${n.o.N.name}` : n.kind === 'story' ? `[F] ${n.o.S.kind === 'hold' ? 'شغّل' : 'خذ'} ${n.o.S.item}` : n.kind === 'guest' ? '[F] أنعش الناجي' : n.kind === 'task' ? `[F] ${VERB.task[V.task.id]}` : V.load(P) ? '[F] ضع الغنائم في المخزن' : '[F] أنهِ الليلة وادخل السينما';
+    if (!pr && P?.alive && !P.down && !V.result && P.bag?.med > 0) { const Q = friendHurt(S, P); if (Q) pr = `[H] ضمّد ${Q.isGuest ? 'الناجي' : Q.char?.name || 'رفيقك'}`; }
     this.q['.sr'].classList.toggle('on', (P?.useP || 0) > 0.01); this.q['.sr .p'].style.strokeDashoffset = (163.4 * (1 - (P?.useP || 0))).toFixed(1);
     if (hud) hud.extPrompt = pr;
+  }
+  raidText(P) {
+    const V = this.V, sp = V.task.spots, n = sp.filter((s) => s.done).length; if (V.task.done) return 'حُرّر المكان'; if (V.raid.cap != null) return 'أسقط القائد';
+    const near = sp.find((s) => !s.done && s.on), far = P && sp.filter((s) => !s.done).map((s) => Math.hypot(s.p[0] - P.body.p[0], s.p[2] - P.body.p[2])).sort((a, b) => a - b)[0];
+    return near ? (near.on === 2 ? 'أبعدهم عن النقطة أولًا' : `اثبت هنا: ${Math.floor(near.k * 100)}%`) : `النقاط: ${n} من ${sp.length}، والأقرب على ${Math.round(far || 0)} م`;
+  }
+  guestText() { const g = this.V.guest; return g.state === 1 ? `أوصل الناجي إلى السينما، صحته ${Math.ceil(g.hp)}` : g.state === 2 ? `الناجي ساقط! أنعشه خلال ${Math.ceil(g.downT)} ث` : g.state === 3 ? 'وصل الناجي إلى السينما' : 'فقدنا الناجي'; }
+  // a light over the captain, and over the rescued person when they are hurt or far behind
+  escort(dt, P) {
+    const V = this.V, g = V.guest; if (this.capM) { const c = V.raid.cap != null && this.sim.enemies.find((e) => e.id === V.raid.cap && e.alive); this.capM.visible = !!c; if (c) { this.capM.position.set(c.body.p[0], c.body.p[1] + 2.7, c.body.p[2]); this.capM.rotation.y += dt * 2; } }
+    if (this.gM) { const far = g && P ? Math.hypot(g.body.p[0] - P.body.p[0], g.body.p[2] - P.body.p[2]) : 0; this.gM.visible = !!g && (g.state === 2 || (g.state === 1 && far > 9)); if (g) { this.gM.position.set(g.body.p[0], g.body.p[1] + 2.15, g.body.p[2]); this.gM.rotation.y += dt * 2; } }
   }
   // tonight's story and the two notes: a thing on a crate, a light above it, a line under the job
   tales(dt, hud, P) {

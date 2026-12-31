@@ -24,7 +24,7 @@ export function cleanSave(s) {
   s = isObj(s) ? s : {}; const num = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0), list = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string'))] : []), recs = (o, ok) => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([k, v]) => ok(k) && isObj(v)));
   s.done = recs(s.done, (k) => ORDER.includes(k)); for (const d of Object.values(s.done)) { d.time = num(d.time); d.deaths = num(d.deaths); } s.nights = recs(s.nights, (k) => /^[1-4]$/.test(k));
   s.open = ORDER.filter((d, i) => i === 0 || list(s.open).includes(d) || !!s.done[ORDER[i - 1]]); s.endings = list(s.endings).filter((e) => ENDINGS[e]); s.ups = list(s.ups); s.heard = list(s.heard); s.bank = num(s.bank); s.scrap = num(s.scrap);
-  if (s.last != null && !ORDER.includes(s.last)) delete s.last; if (s.char != null && typeof s.char !== 'string') delete s.char;
+  if (s.last != null && !ORDER.includes(s.last)) delete s.last; if (s.mates != null && ![0, 1, 2, 3].includes(s.mates)) delete s.mates; if (s.char != null && typeof s.char !== 'string') delete s.char;
   if (s.fits != null && !isObj(s.fits)) delete s.fits; if (s.dyes != null) s.dyes = isObj(s.dyes) ? Object.fromEntries(Object.entries(s.dyes).filter(([, v]) => Array.isArray(v))) : {}; return s;
 }
 export function load() {
@@ -74,4 +74,7 @@ export function next(s = load()) { if (!Object.keys(s.done).length) return 'd1';
 export function loop(D) { return cleanLoop(load().loop, D); }
 export function gearAct(D, a) { const s = load(), q = act(D, cleanLoop(s.loop, D), s.bank, a); if (q.ok) { s.loop = q.loop; s.bank = q.bank; save(s); } return q; }
 export function settleLoop(D, kit, r) { const s = load(), q = settle(D, cleanLoop(s.loop, D), kit, r); s.loop = q.loop; save(s); return q; }
+export const MATES = 1; // friends who come along when nothing was chosen
+export function mates() { return load().mates ?? MATES; }
+export function setMates(n) { const s = load(); s.mates = n; save(s); }
 export function setLost(x) { const s = load(); s.lost = x ? 1 : 0; save(s); }

@@ -42,7 +42,7 @@ export class BaseLife {
   pendingTalk() { return this.done0 > 0 && (this.D.base?.talks || []).some((T) => T.stage === this.stage && !this.done.has(T.id)); }
   // what somebody has to say right now: the lines that fit, each once, then round again
   line(f) {
-    const n = this.done0, h = this.hq, day = this.o.day || 1, key = f.street ? 'street' : f.who.startsWith('surv') ? 'any' : f.who, L = this.C.lines.filter((l) => l.who === key && n >= (l.s0 ?? 0) && n <= (l.s1 ?? 9) && (!l.st || (h[l.st] || 0) >= l.lv) && day >= (l.day || 0) && (this.o.people || 0) >= (l.people || 0) && (!l.lost || this.o.lost) && (!l.ph || (l.ph === 'day') === !!this.lit) && (!l.by || l.by === f.nm));
+    const n = this.done0, h = this.hq, day = this.o.day || 1, key = f.street ? 'street' : f.who.startsWith('surv') ? 'any' : f.who, L = this.C.lines.filter((l) => l.who === key && n >= (l.s0 ?? 0) && n <= (l.s1 ?? 9) && (!l.st || (h[l.st] || 0) >= l.lv) && day >= (l.day || 0) && (this.o.people || 0) >= (l.people || 0) && (!l.lost || this.o.lost) && (!l.ph || (l.ph === 'day') === !!this.lit) && (!l.by || l.by === f.nm) && (!l.ch || (h.ch || {})[l.ch.slice(0, -2)] === l.ch.slice(-1)));
     if (!L.length) return null; let R = L.filter((l) => !this.said.has(l.t)); if (!R.length) { for (const l of L) this.said.delete(l.t); R = L; } const l = R[Math.floor(Math.random() * R.length)]; this.said.add(l.t); return l.t;
   }
   // the person the player is closest to turns their head to look (people notice you)

@@ -58,7 +58,7 @@ export class WorldView {
     this.atlas = new NeonAtlas(); this.mcache = {}; this.groups = {}; this.anims = []; this.emitters = [];
     beamReset(); shadeReset(); cityReset(); this.buildSky(); this.buildStatic(); this.buildDecos(); this.buildCity(); this.buildProps();
     mirrorPlaces(this.sim.level.parts);
-    const drz = DRIZZLE[this.sim.level.id || this.sim.level.data.id] || 0; rainReset(gfx); if (this.look.rain || drz) this.buildRain(drz); // upgrade 51
+    const drz = DRIZZLE[this.sim.level.id || this.sim.level.data.id] || 0; rainReset(gfx); if (this.look.rain || this.look.rainLater || drz) this.buildRain(drz); this.dry = !this.look.rain && !!this.look.rainLater; if (this.dry) this.rain.visible = false; // upgrade 51
     this.atlas.draw();
     shadowSetup(this); // upgrade 6, once everything that casts exists
     gfx.sun = this.sun; // upgrade 7 keeps its shadow map still while it draws the mirror view
@@ -260,8 +260,10 @@ export class WorldView {
       if (done) { G.anim = null; this.anims.splice(i, 1); }
     }
   }
+  // the weather turns in the middle of a night (core/daynight.js turnOf): rain on or off, the fog thickens or lifts slowly
+  turn(W) { this.dry = !W.rain; this.fogK = [1, W.fogDensity / (this.look.fogDensity || W.fogDensity)]; }
   buildRain(drz) {
-    const G = this.rain = new THREE.Group(); G.renderOrder = 5; const sky2 = skyOver(this.sim.level.parts); this.rainNew = newRain(this, sky2, this.look.rain ? 1 : drz); G.add(this.rainNew); this.cover = sky2; this.g.scene.add(G); rainStart(this); if (!this.look.rain) { this.rainAt = uniform(new THREE.Vector3()); rainSwitch(); return; }
+    const G = this.rain = new THREE.Group(); G.renderOrder = 5; const sky2 = skyOver(this.sim.level.parts); this.rainNew = newRain(this, sky2, this.look.rain || this.look.rainLater ? 1 : drz); G.add(this.rainNew); this.cover = sky2; this.g.scene.add(G); rainStart(this); if (!this.look.rain && !this.look.rainLater) { this.rainAt = uniform(new THREE.Vector3()); rainSwitch(); return; }
     const n = Math.round(2600 * this.g.q.particles); this.rainAt = uniform(new THREE.Vector3());
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     const i = instanceIndex.toFloat(), h1 = hash(i), h2 = hash(i.add(17.3)), h3 = hash(i.add(41.7));
@@ -397,7 +399,7 @@ export class WorldView {
   }
   update(dt, t, cam) {
     cityTick(cam, dt, this.g.scene.fog?.density || 0); beamTick(t); if (!this.lodAt) { this.lodAt = 1; lodOrder(this); } if (cam) lodTick(this, cam, dt); wallsTick(cam, this.g.qName || this.g.q?.name); volumeTick(this.sim, cam, dt); // upgrade 10: thicker dust under a roof
-    this.stepAnims(dt);
+    this.stepAnims(dt); if (this.fogK && this.g.scene.fog && this.fogK[0] !== this.fogK[1]) { const [a, b] = this.fogK, n = Math.abs(b - a) < 0.01 ? b : a + (b - a) * Math.min(1, dt * 0.35); this.g.scene.fog.density *= n / a; this.fogK[0] = n; }
     if (this.flipPiv && this.flipT < 1) { this.flipT = Math.min(1, this.flipT + dt / 2.6); const k = this.flipT * this.flipT * (3 - 2 * this.flipT); this.flipPiv.rotation.z = k * Math.PI; }
     if (this.skyTint && this.tintTo) { const c = this.skyTint.value, k = Math.min(1, dt * 1.5); c.r += (this.tintTo[0] - c.r) * k; c.g += (this.tintTo[1] - c.g) * k; c.b += (this.tintTo[2] - c.b) * k; }
     if (cam) {

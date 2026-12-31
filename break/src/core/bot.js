@@ -3,10 +3,11 @@
 // error, shoots, reloads, switches weapons for range, kicks, dashes and uses powers on groups.
 import { gunOf } from './weapons.js';
 import { aimDir } from './weapons.js';
+import { friendHurt } from './daynight.js';
 
 export class Bot {
   constructor(sim, id, o = {}) {
-    this.sim = sim; this.id = id; this.skill = o.skill ?? 0.7; this.ending = o.ending || 'mine'; this.goal = null; this.stuck = 0; this.last = null; this.t = 0;
+    this.sim = sim; this.id = id; this.skill = o.skill ?? 0.7; this.ending = o.ending || 'mine'; this.lead = o.lead || null; this.goal = null; this.stuck = 0; this.last = null; this.t = 0;
     this.yaw = 0; this.pitch = 0; this.tgt = null; this.react = 0; this.strafe = 1; this.strafeT = 0; this.path = null; this.pi = 0; this.pathT = 0;
   }
   think(dt) {
@@ -14,6 +15,7 @@ export class Bot {
     const inp = { yaw: this.yaw, pitch: this.pitch, mz: 0, mx: 0 };
     if (!P.alive) return inp;
     if (P.down) return inp;
+    const L = this.lead && S.player(this.lead); if (L) this.shadow(S, P, L, dt); // a companion of a single player
     // revive a downed friend
     const down = S.players.find((o) => o !== P && o.down);
     if (down && Math.hypot(down.body.p[0] - b.p[0], down.body.p[2] - b.p[2]) < 2.2) { inp.use = true; inp.mz = 0.2; return inp; }
@@ -27,7 +29,7 @@ export class Bot {
       this.react = 0.25 + (1 - this.skill) * 0.35;
       let best = null, bd = 1e9;
       for (const e of S.enemies) {
-        if (!e.alive || e.spawnT > 0 || e.reflectAll) continue;
+        if (!e.alive || e.spawnT > 0 || e.reflectAll) continue; if (L && S.scav && !e.aware && this.t > (this.hot || 0)) continue; // not the one who starts it
         if (e.type === 'engine' && this.ending !== 'free') continue;
         if (e.boss && SB?.adam && this.ending !== 'mine') continue;
         const d = Math.hypot(e.body.p[0] - b.p[0], e.body.p[1] - b.p[1], e.body.p[2] - b.p[2]) + (e.shell && this.skill > 0.5 ? 12 : 0);
@@ -73,14 +75,16 @@ export class Bot {
     // a night: build what the scrap allows (turrets first), then hold the square in front of the door
     const N = S.night;
     if (N && !down && !N.result) {
-      if (N.phase === 'build' || (!e && N.scrap >= 40)) {
+      if (L) { if (!e) { if (!this.goal || Math.hypot(this.goal[0] - b.p[0], this.goal[2] - b.p[2]) < 2) this.goal = S.nav.randomNear([0, 0, 12], 9, S.rng) || [0, 0, 12]; goal = this.goal; } } // building is the player's to decide
+      else if (N.phase === 'build' || (!e && N.scrap >= 40)) {
         const pri = { turret: 0, fire: 1, mirror: 2, float: 3, silence: 4, barrier: 5 };
         const pd = N.pads.filter((q) => !q.built && N.B[q.kind].cost <= N.scrap).sort((a, c) => pri[a.kind] - pri[c.kind] || Math.hypot(a.p[0] - b.p[0], a.p[2] - b.p[2]) - Math.hypot(c.p[0] - b.p[0], c.p[2] - b.p[2]))[0];
         if (pd) { goal = pd.p; if (Math.hypot(pd.p[0] - b.p[0], pd.p[2] - b.p[2]) < 1.4) inp.use = (this.t * 4 | 0) % 2 === 0; }
         else if (N.phase === 'build') { goal = N.door.p; if (Math.hypot(N.door.p[0] - b.p[0], N.door.p[2] - b.p[2]) < 4) inp.use = (this.t * 4 | 0) % 2 === 0; }
       } else if (!e) { if (!this.goal || Math.hypot(this.goal[0] - b.p[0], this.goal[2] - b.p[2]) < 2) this.goal = S.nav.randomNear([0, 0, 12], 9, S.rng) || [0, 0, 12]; goal = this.goal; }
     }
-    if (S.scav && !down) goal = this.scavGoal(S, P, b, inp, e) || goal;
+    if (S.scav && !down) goal = (L ? this.follow(S, P, L, e) : S.scav.raid ? this.raidGoal(S, b, e) : this.scavGoal(S, P, b, inp, e)) || goal;
+    const Q = P.bag?.med > 0 && !(P.medCd > 0) && !down && (!e || this.tgtD > 9) ? this.patient(S, P) : null; if (Q) { goal = Q.body.p; const dx = goal[0] - b.p[0], dz = goal[2] - b.p[2]; if (Math.hypot(dx, dz) < 2.2) { this.yaw = inp.yaw = Math.atan2(-dx, -dz); this.pitch *= 0.8; inp.pitch = this.pitch; if (friendHurt(S, P)) inp.heal = (this.t * 4 | 0) % 2 === 0; return inp; } }
     if (P.bag?.med > 0 && P.hp < P.maxHp * 0.45) inp.heal = (this.t * 4 | 0) % 2 === 0;
     if (!goal) {
       // pickups first, then wander between marks
@@ -98,7 +102,7 @@ export class Bot {
     this.onRoute = false;
     if ((!direct || Math.abs(goal[1] - b.p[1]) > 1.2) && (Math.abs(goal[1] - b.p[1]) > 1 || Math.hypot(goal[0] - b.p[0], goal[2] - b.p[2]) > (S.scav ? 1.2 : 10))) {
       this.pathT -= dt;
-      if ((!this.path && !(S.scav && this.pathT > 0)) || this.pathT <= 0) { this.path = S.nav.path(b.p, goal, { jumpUp: 2.2, maxIter: 9000 }); this.pi = 1; this.pathT = 0.8; }
+      if ((!this.path && !(S.scav && this.pathT > 0)) || this.pathT <= 0) { this.path = (S.scav && S.nav.path(b.p, goal, { jumpUp: 1.2, dropDown: 0.5, maxIter: 9000 })) || S.nav.path(b.p, goal, { jumpUp: 2.2, maxIter: 9000 }); this.pi = 1; this.pathT = 0.8; }
       if (this.path && this.path.length > 1) {
         while (this.pi < this.path.length - 1 && Math.hypot(this.path[this.pi][0] - b.p[0], this.path[this.pi][2] - b.p[2]) < 1 && (!S.scav || Math.abs(this.path[this.pi][1] - b.p[1]) < 1.5)) this.pi++;
         const w = this.path[this.pi]; tx = w[0]; tz = w[2];
@@ -167,7 +171,7 @@ export class Bot {
     if (this.stuck > 1.2) { this.goal = null; this.path = null; this.stuck = 0; this.strafe *= -1; }
     // panic: low hp or rule heat -> dash away
     if ((P.hp < 35 || P.heat > 0.5) && S.rng.chance(dt * 2) && !careful) inp.dash = true;
-    if (S.rng.chance(dt * 0.3) && !inp.jump && !careful) inp.crouch = true; // occasional slide
+    if (L) { if (!e && L.body.h < 1.5 && !L.body.sliding) inp.crouch = true; } else if (S.rng.chance(dt * 0.3) && !inp.jump && !careful) inp.crouch = true; // occasional slide
     return inp;
   }
 }
@@ -190,12 +194,30 @@ Bot.prototype.routeGoal = function (S, P, b) {
   while (this.ri < maxI) { const w = R[this.ri]; if (Math.hypot(w.p[0] - b.p[0], w.p[2] - b.p[2]) < (w.zip ? 1.2 : 1.8) && Math.abs(w.p[1] - b.p[1]) < 1.6) { if (w.lift && Math.abs(R[this.ri + 1].p[1] - b.p[1]) > 1.2 && Math.hypot(w.p[0] - b.p[0], w.p[2] - b.p[2]) < 1.8) { this.onLift = true; break; } this.ri++; } else break; }
   this.routeP = R[this.ri].p; return this.routeP;
 };
+// ---- a companion: hears its lead shoot, never gets left behind
+Bot.prototype.shadow = function (S, P, L, dt) {
+  if (L.arsenal?.fireT > 0 && S.W[L.arsenal.cur]?.kind !== 'melee' && L.inp?.fire) this.hot = this.t + 5;
+  const p = P.body.p, q = L.body.p, d = Math.hypot(q[0] - p[0], q[2] - p[2]) + Math.abs(q[1] - p[1]) * 2; this.far = L.alive && !L.down && d > 34 ? (this.far || 0) + dt : 0;
+  if (this.far > 5 && L.body.onGround) { const b = P.body, at = S.nav?.randomNear(q, 2.5, S.rng) || q; b.p = [at[0], at[1] + 0.05, at[2]]; b.v = [0, 0, 0]; this.far = 0; this.path = null; } // lost on the way: catches up out of sight
+};
+Bot.prototype.follow = function (S, P, L, e) {
+  const V = S.scav, b = P.body, h = V.home.p; if (V.calling) return Math.hypot(h[0] - b.p[0], h[2] - b.p[2]) < 1.6 ? [...b.p] : h; if (!L.alive || L.down) return null;
+  const q = L.body.p, d = Math.hypot(q[0] - b.p[0], q[2] - b.p[2]) + Math.abs(q[1] - b.p[1]) * 2; if (e && d < 16) return null;
+  const n = S.players.indexOf(P); if (d < (this.rest ? 5 : 2.6 + n * 0.5)) { this.rest = true; return [...b.p]; } this.rest = false; return q;
+};
+// the friend or the rescued person close by who needs the bandage
+Bot.prototype.patient = function (S, P) { const b = P.body.p, G = S.scav?.guest; let o = null, bd = 9; for (const Q of G?.state === 1 ? [...S.players, G] : S.players) { if (Q === P || !Q.alive || Q.down || Q.hp > Q.maxHp * 0.5 || P.hp / P.maxHp < Q.hp / Q.maxHp + 0.15) continue; const d = Math.hypot(Q.body.p[0] - b[0], Q.body.p[2] - b[2]) + Math.abs(Q.body.p[1] - b[1]) * 3; if (d < bd) { bd = d; o = Q; } } return o; };
+// the day attack: the nearest post not yet taken, then the captain
+Bot.prototype.raidGoal = function (S, b, e) {
+  const V = S.scav, R = V.raid, D = (p) => Math.hypot(p[0] - b.p[0], p[2] - b.p[2]); if (R.cap != null) { const c = S.enemies.find((x) => x.id === R.cap); return e ? null : c?.body.p; }
+  const s = V.task.spots.filter((x) => !x.done).sort((x, y) => D(x.p) - D(y.p))[0]; if (!s) return null; const d = D(s.p); if (e && this.tgtD < 22) return d < 5 ? (d > 3 ? s.p : [...b.p]) : null; return d < 3 ? [...b.p] : s.p;
+};
 // the night search: open the nearest thing worth opening, do tonight's job when it is close, be home in time
 Bot.prototype.scavGoal = function (S, P, b, inp, e) {
   const V = S.scav; if (V.result) return null; const kg = P.bag ? Object.entries(P.bag).reduce((a, [k, n]) => a + n * (S.D.loot.items[k]?.kg || 0), 0) : 0, D = (p) => Math.hypot(p[0] - b.p[0], p[2] - b.p[2]) + Math.abs(p[1] - b.p[1]) * 6;
   const h = V.home.p, need = 25 + D(h) / 4, go = V.phase === 'late' || V.t < need || kg > S.D.loot.bag - 3 || V.calling || V.cs.every((c) => c.state) || (P.store && Object.values(P.store).reduce((a, n) => a + n, 0) > 60);
   this.skip ||= new Map(); for (const [k, t] of this.skip) if (this.t > t) this.skip.delete(k);
-  let o = null, bd = 1e9; if (!go) { for (const c of V.cs) if (c.state === 0 && !this.skip.has(c)) { const d = D(c.p); if (d < bd) { bd = d; o = c; } } if (!V.task.done) for (const s of V.task.spots) if (!s.done && !this.skip.has(s) && D(s.p) * 0.8 < bd) { bd = D(s.p) * 0.8; o = s; } for (const s of V.secrets) if (!s.open && !this.skip.has(s) && D(s.p) < bd) { bd = D(s.p); o = s; } }
+  let o = null, bd = 1e9; if (!go) { for (const c of V.cs) if (c.state === 0 && !this.skip.has(c)) { const d = D(c.p); if (d < bd) { bd = d; o = c; } } if (!V.task.done) for (const s of V.task.spots) if (!s.done && !this.skip.has(s) && D(s.p) * 0.8 < bd) { bd = D(s.p) * 0.8; o = s; } if (V.guest?.state === 2 && D(V.guest.body.p) < 40) { bd = 0; o = this.gst ||= { get p() { return V.guest.body.p; } }; } for (const s of V.secrets) if (!s.open && !this.skip.has(s) && D(s.p) < bd) { bd = D(s.p); o = s; } }
   const p = o ? o.p : h, d = Math.hypot(p[0] - b.p[0], p[2] - b.p[2]);
   if (this.scO !== o) { this.scO = o; this.scT = 0; } this.scT += 1 / 60; if (o && (this.scT > 25 || (this.scT > 2 && !this.path && D(o.p) > 3))) this.skip.set(o, this.t + 60);
   if (e && this.tgtD < 14 && !go && P.useP < 0.5) return null; // fight what is close

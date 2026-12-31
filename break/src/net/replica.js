@@ -7,6 +7,7 @@ import { rayEnemies } from '../core/combat.js';
 import { baseline, boxState, decMe, patch, E_FLAG, E_NUM, ST } from './replicate.js';
 import { INTERP, packInput, unpackInput, PREDICTED } from './protocol.js';
 import { predictTick, shadowSim } from './predict.js';
+import { Guest } from '../core/guest.js';
 
 const lerp = (a, b, k) => a + (b - a) * k;
 const lerp3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
@@ -18,7 +19,7 @@ const NOW = new Set(['hit', 'kill', 'pdmg', 'pdown', 'pdeath', 'prespawn', 'revi
 export class Replica {
   constructor(data, S) {
     this.D = data; this.S = S; this.pid = S.pid; this.seed = S.seed;
-    const sim = this.sim = new Sim(data, { seed: S.seed, level: S.level, space: S.space, night: S.night, stage: S.stage, difficulty: S.diff, day: S.day, place: S.place, quest: S.quest, contract: S.contract });
+    const sim = this.sim = new Sim(data, { seed: S.seed, level: S.level, space: S.space, night: S.night, stage: S.stage, difficulty: S.diff, day: S.day, place: S.place, quest: S.quest, contract: S.contract, freed: S.freed, eased: S.eased });
     this.base = baseline(sim); sim.drainEvents(); sim.net = this;
     for (const p of S.players) { sim.addPlayer(p.id, p.char); if (p.fit) sim.player(p.id).fit = p.fit; }
     if (sim.night) sim.night.structs = [];
@@ -142,7 +143,7 @@ export class Replica {
     if (A.ms) this.viewMission(A.ms, B.ms || A.ms, k);
     if (A.cx && sim.cx) [sim.cx.k, sim.cx.falls, sim.cx.over] = A.cx;
     if (A.nt && sim.night) this.viewNight(A.nt);
-    if (A.sc && sim.scav) this.viewScav(A.sc);
+    if (A.sc && sim.scav) this.viewScav(A.sc, B.sc || A.sc, k);
     if (A.dr && sim.director) Object.assign(sim.director, { state: A.dr.state, t: A.dr.t, wave: A.dr.wave, queue: new Array(A.dr.q).fill(0) });
   }
   viewMission(a, b, k) {
@@ -158,9 +159,11 @@ export class Replica {
     X.sweep = O.sweep ? { len: O.sweep.len, a: Q.sweep ? lerpAng(O.sweep.a, Q.sweep.a, k) : O.sweep.a } : null;
     X.hands = O.hands ? O.hands.map((h, i) => ({ ...h, a: Q.hands?.[i] ? lerpAng(h.a, Q.hands[i].a, k) : h.a })) : null;
   }
-  viewScav(a) {
+  viewScav(a, b, k) {
     const V = this.sim.scav; V.phase = a.ph; V.t = a.t; V.result = a.r; V.calling = !!a.call; V.out = a.out; V.task.done = !!a.tk;
-    V.task.spots = a.ts.map(([x, y, z, d], i) => Object.assign(V.task.spots[i] || {}, { p: [x, y, z], done: !!d }));
+    V.task.spots = a.ts.map(([x, y, z, d, pr, on], i) => Object.assign(V.task.spots[i] || {}, { p: [x, y, z], done: !!d, k: pr || 0, on: on || 0 }));
+    V.turned = !!a.wx; if (V.raid && a.rd) [V.raid.cap, V.raid.falls] = a.rd;
+    if (a.gu) (V.guest ||= new Guest(V, a.gu)).dec(a.gu, b.gu || a.gu, k); else V.guest = null;
     const tq = V.tale.q; if (tq) { tq.st = a.tl[0]; tq.t = a.tl[1]; tq.e = a.tl[2]; tq.on = !!a.tl[3]; if (tq.e != null) { const e = this.sim.enemies.find((x) => x.id === tq.e); if (e) tq.p = [...e.body.p]; } } V.tale.notes.forEach((n, i) => { n.got = !!a.tl[4 + i]; });
     V.secrets.forEach((s, i) => { s.open = !!a.sec[i]; }); for (const c of V.cs) c.state = a.cs[c.i] ?? (c.kind === 'drop' ? 3 : 0);
     V.bags = Object.keys(a.bg).map((id) => ({ id: +id, p: a.bg[id].p, who: a.bg[id].w }));
